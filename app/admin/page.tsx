@@ -1,37 +1,47 @@
-import { AlertTriangle, CalendarRange, CalendarSync, ClipboardList, ConciergeBell, FileClock, Home, IdCard, MailWarning, Siren, Tag, TrendingUp, UserX, Wrench } from "lucide-react";
+import { AlertTriangle, BrushCleaning, CalendarRange, CalendarSync, ClipboardList, ConciergeBell, FileClock, Home, IdCard, MailWarning, Send, Siren, Tag, TrendingUp, UserX, Wrench } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
+import { Indicators } from "@/components/admin/dashboard/Indicators";
+import { isoDay } from "@/lib/admin/calendar";
+import { canSeeDashboardIndicators } from "@/lib/admin/sections";
+import { resolvePeriod } from "@/lib/dashboard/period";
+import { ID_RE } from "@/lib/ids";
 import { todayInTimeZone } from "@/lib/dates";
 import { formatDate, formatDateTime, formatMad, pluralize } from "@/lib/format";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
-import { dashboardCounts, expiringLicenses, LICENSE_ALERT_DAYS } from "@/lib/server/admin/dashboard";
+import { dashboardCounts, dashboardIndicators, expiringLicenses, lateCleanings, LICENSE_ALERT_DAYS } from "@/lib/server/admin/dashboard";
 import { requireAdminPage } from "@/lib/server/authz";
 import { urgentTickets } from "@/lib/server/operations/tickets";
 import { undeclaredArrivals } from "@/lib/server/declarations/travelers";
 import { syncAlerts } from "@/lib/server/channels/conflicts";
 import { conciergeStats } from "@/lib/server/concierge/requests";
+import { toSendCount } from "@/lib/server/messaging/auto";
 import { TicketBadges } from "@/components/admin/tickets/TicketBadges";
 
 export const metadata: Metadata = { title: "Tableau de bord" };
 
-export default function Page() {
+export default function Page({ searchParams }: PageProps<"/admin">) {
   return (
     <Suspense fallback={<AdminPageFallback />}>
-      <Dashboard />
+      <Dashboard searchParams={searchParams} />
     </Suspense>
   );
 }
 
 const DAY = 86_400_000;
 
-async function Dashboard() {
+async function Dashboard({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const access = await requireAdminPage("/admin");
   const { user, organizationId } = access;
+  const sp = await searchParams;
   const today = todayInTimeZone(MARRAKECH_TIMEZONE);
   const admin = user.role === "ADMIN";
-  const [counts, alerts, urgent, undeclared, sync, concierge] = await Promise.all([
+  // Indicators (Lot 8b): the Finances section's roles (associés). Agents keep their day-to-day cards.
+  const indicators = canSeeDashboardIndicators(user.role);
+  const bien = typeof sp.bien === "string" && ID_RE.test(sp.bien) ? sp.bien : null;
+  const [counts, alerts, urgent, undeclared, sync, concierge, kpis, late, toSend] = await Promise.all([
     dashboardCounts(organizationId, today),
     expiringLicenses(organizationId, today),
     urgentTickets(access),
@@ -41,6 +51,10 @@ async function Dashboard() {
     admin ? syncAlerts(organizationId) : null,
     // Conciergerie (Lot 4b): requests and margins are the associés'.
     admin ? conciergeStats(organizationId, today) : null,
+    indicators ? dashboardIndicators(organizationId, resolvePeriod(sp, isoDay(today)), bien) : null,
+    // Late cleanings and messages waiting in « À envoyer » (Lot 8b): Opérations and Messagerie are the associés'.
+    admin ? lateCleanings(organizationId) : null,
+    admin ? toSendCount(organizationId) : null,
   ]);
 
   const cards = [
@@ -91,6 +105,34 @@ async function Dashboard() {
       href: "/admin/pannes?priorite=urgente",
       linkLabel: "Voir les pannes",
     },
+    ...(late !== null
+      ? [
+          {
+            label: "Ménages en retard",
+            value: late.count,
+            icon: BrushCleaning,
+            testId: "count-late-cleanings",
+            note: "créneau passé, ménage pas encore fait",
+            alert: late.count > 0,
+            href: late.items.length ? `/admin/operations?type=menage&statut=a_faire&jours=14&du=${isoDay(late.items[0].scheduledDate)}` : "/admin/operations?type=menage&jours=7",
+            linkLabel: "Voir les opérations",
+          },
+        ]
+      : []),
+    ...(toSend !== null
+      ? [
+          {
+            label: "Messages à envoyer",
+            value: toSend,
+            icon: Send,
+            testId: "count-messages-to-send",
+            note: "messages préparés qui attendent un envoi à la main (ou en échec)",
+            alert: toSend > 0,
+            href: "/admin/messagerie/a-envoyer",
+            linkLabel: "Voir « À envoyer »",
+          },
+        ]
+      : []),
     ...(sync
       ? [
           {
@@ -152,6 +194,12 @@ async function Dashboard() {
 
   return (
     <AdminPage title="Tableau de bord" intro={`Bonjour ${user.name}. Situation au ${formatDate(today)}.`}>
+      {kpis && <Indicators data={kpis} />}
+      {kpis && (
+        <h2 className="mb-3 text-title font-semibold" id="alerts-title">
+          Alertes et suivi du jour <span className="text-body font-normal text-ink-muted">(tous les biens)</span>
+        </h2>
+      )}
       {urgent.length > 0 && (
         <section className="mb-6 rounded-lg border-2 border-error bg-white" aria-labelledby="urgent-title" data-testid="urgent-tickets">
           <h2 id="urgent-title" className="flex items-center gap-2 border-b border-line px-5 py-4 text-title-s font-semibold text-error">
@@ -221,6 +269,32 @@ async function Dashboard() {
           </li>
         ))}
       </ul>
+
+      {late && late.items.length > 0 && (
+        <section className="mt-8 rounded-lg border-2 border-error bg-white" aria-labelledby="late-title" data-testid="late-cleanings">
+          <h2 id="late-title" className="flex items-center gap-2 border-b border-line px-5 py-4 text-title-s font-semibold text-error">
+            <BrushCleaning className="size-5" aria-hidden="true" />
+            Ménages en retard ({late.count})
+          </h2>
+          <ul className="divide-y divide-line">
+            {late.items.map((t) => (
+              <li key={t.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="late-cleaning">
+                <div className="min-w-0">
+                  <Link href={`/admin/operations/${t.id}`} className="font-semibold hover:underline">
+                    {t.listingTitle}
+                  </Link>
+                  <p className="truncate text-caption text-ink-muted">
+                    Prévu le {formatDate(t.scheduledDate)}, à finir avant {formatDateTime(t.endsAt).slice(-5)} · {t.status === "IN_PROGRESS" ? "en cours" : "à faire"} · {t.assigneeName ?? "sans agent"}
+                  </p>
+                </div>
+                <p className={`shrink-0 text-body ${t.imminent ? "font-semibold text-error" : ""}`}>
+                  {t.nextArrival ? `Prochaine arrivée le ${formatDate(t.nextArrival)}` : "Aucune arrivée prévue sous 30 jours"}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mt-8 rounded-lg border border-line bg-white" aria-labelledby="licenses-title">
         <h2 id="licenses-title" className="border-b border-line px-5 py-4 text-title-s font-semibold">

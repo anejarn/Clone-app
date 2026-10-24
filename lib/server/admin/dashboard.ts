@@ -1,6 +1,11 @@
 import "server-only";
+import { isoDay } from "@/lib/admin/calendar";
 import { LICENSE_ALERT_DAYS } from "@/lib/admin/license";
+import { nextArrivals } from "@/lib/dashboard/alerts";
+import { computeMetrics, summarizeReviews, type DashboardMetrics, type ReviewSummary } from "@/lib/dashboard/metrics";
+import type { DashboardPeriod } from "@/lib/dashboard/period";
 import { todayInTimeZone } from "@/lib/dates";
+import { localInstant } from "@/lib/operations/schedule";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { db } from "../db";
 import { taskCounts } from "../operations/tasks";
@@ -61,4 +66,131 @@ export async function expiringLicenses(organizationId: string, today = todayInTi
     take,
   });
   return rows.map((r) => ({ ...r, licenseExpiresAt: r.licenseExpiresAt! }));
+}
+
+// ---------- Indicators (Lot 8b): associés only ----------
+
+export interface DashboardIndicators {
+  period: DashboardPeriod;
+  /** The home filtered on, or null for every home. */
+  listingId: string | null;
+  listings: { id: string; title: string }[];
+  metrics: DashboardMetrics;
+  reviews: { period: ReviewSummary; allTime: ReviewSummary };
+}
+
+/**
+ * Occupancy, ADR, RevPAR, revenue by source and by home, and reviews, for one organization and period
+ * (lib/dashboard/metrics.ts says how each is counted). Three queries whatever the number of stays: the homes, the
+ * stays overlapping the period with their split (one join), and the reviews grouped by rating (period, all time).
+ * The caller checks the role (canSeeDashboardIndicators); `listingId` must be one of the organization's homes, else
+ * the filter is dropped.
+ */
+export async function dashboardIndicators(organizationId: string, period: DashboardPeriod, listingId: string | null = null): Promise<DashboardIndicators> {
+  const all = await db.listing.findMany({ where: { organizationId, category: "HOME" }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }] });
+  const filter = listingId && all.some((l) => l.id === listingId) ? listingId : null;
+  const ids = filter ? [filter] : all.map((l) => l.id);
+  const from = new Date(`${period.from}T00:00:00Z`);
+  const end = new Date(`${period.end}T00:00:00Z`);
+  // Reviews are instants: the period's local midnights in Marrakech.
+  const createdAt = { gte: localInstant(from, 0, MARRAKECH_TIMEZONE), lt: localInstant(end, 0, MARRAKECH_TIMEZONE) };
+  const reviewWhere = { organizationId, ...(filter && { listingId: filter }), listing: { category: "HOME" as const } };
+  const [bookings, periodReviews, allReviews] = await Promise.all([
+    db.booking.findMany({
+      where: {
+        organizationId,
+        listingId: { in: ids },
+        checkIn: { lt: end },
+        checkOut: { gt: from },
+        // A cancelled booking only matters when something was kept of it (a complete split).
+        OR: [{ status: "CONFIRMED" }, { finance: { is: { status: "COMPLETE" } } }],
+      },
+      select: {
+        listingId: true,
+        source: true,
+        status: true,
+        channelBlock: true,
+        checkIn: true,
+        checkOut: true,
+        finance: { select: { status: true, grossCents: true, cleaningSigmaCents: true, cleaningOwnerCents: true, platformFeeCents: true } },
+      },
+    }),
+    db.review.groupBy({ by: ["rating"], where: { ...reviewWhere, createdAt }, _count: { _all: true } }),
+    db.review.groupBy({ by: ["rating"], where: reviewWhere, _count: { _all: true } }),
+  ]);
+  const metrics = computeMetrics({
+    from: period.from,
+    end: period.end,
+    listingIds: ids,
+    bookings: bookings.map((b) => ({
+      listingId: b.listingId,
+      source: b.source,
+      status: b.status,
+      channelBlock: b.channelBlock,
+      checkIn: isoDay(b.checkIn),
+      checkOut: isoDay(b.checkOut),
+      amounts:
+        b.finance?.status === "COMPLETE"
+          ? { grossCents: b.finance.grossCents, cleaningCents: b.finance.cleaningSigmaCents + b.finance.cleaningOwnerCents, platformFeeCents: b.finance.platformFeeCents }
+          : null,
+    })),
+  });
+  const groups = (rows: { rating: number; _count: { _all: number } }[]) => rows.map((r) => ({ rating: r.rating, count: r._count._all }));
+  return { period, listingId: filter, listings: all, metrics, reviews: { period: summarizeReviews(groups(periodReviews)), allTime: summarizeReviews(groups(allReviews)) } };
+}
+
+export interface LateCleaning {
+  id: string;
+  listingTitle: string;
+  scheduledDate: Date;
+  endsAt: Date;
+  status: "TODO" | "IN_PROGRESS";
+  assigneeName: string | null;
+  nextArrival: Date | null;
+  imminent: boolean;
+}
+
+/** How far ahead the next arrival after a late cleaning is looked for. */
+export const LATE_CLEANING_ARRIVAL_DAYS = 30;
+
+/**
+ * Cleanings whose window is over and that are still à faire or en cours, oldest first, with the next arrival in the
+ * home (lib/dashboard/alerts.ts). Two queries: the late cleanings (and their count), then the arrivals of their homes.
+ */
+export async function lateCleanings(organizationId: string, now = new Date(), take = 10): Promise<{ count: number; items: LateCleaning[] }> {
+  const where = { organizationId, type: "CLEANING" as const, status: { in: ["TODO" as const, "IN_PROGRESS" as const] }, endsAt: { lt: now } };
+  const [count, rows] = await Promise.all([
+    db.task.count({ where }),
+    db.task.findMany({
+      where,
+      select: { id: true, listingId: true, scheduledDate: true, endsAt: true, status: true, assignee: { select: { name: true } }, listing: { select: { title: true } } },
+      orderBy: [{ endsAt: "asc" }, { id: "asc" }],
+      take,
+    }),
+  ]);
+  if (!rows.length) return { count, items: [] };
+  const today = todayInTimeZone(MARRAKECH_TIMEZONE, now.getTime());
+  const earliest = rows.reduce((d, r) => (r.scheduledDate < d ? r.scheduledDate : d), rows[0].scheduledDate);
+  const arrivals = await db.booking.findMany({
+    where: { organizationId, listingId: { in: [...new Set(rows.map((r) => r.listingId))] }, status: "CONFIRMED", channelBlock: false, checkIn: { gte: earliest, lte: new Date(today.getTime() + LATE_CLEANING_ARRIVAL_DAYS * DAY) } },
+    select: { listingId: true, checkIn: true },
+  });
+  const next = nextArrivals(
+    rows.map((r) => ({ id: r.id, listingId: r.listingId, scheduledDate: isoDay(r.scheduledDate) })),
+    arrivals.map((a) => ({ listingId: a.listingId, checkIn: isoDay(a.checkIn) })),
+    isoDay(today),
+  );
+  return {
+    count,
+    items: rows.map((r, i) => ({
+      id: r.id,
+      listingTitle: r.listing.title,
+      scheduledDate: r.scheduledDate,
+      endsAt: r.endsAt,
+      status: r.status as "TODO" | "IN_PROGRESS",
+      assigneeName: r.assignee?.name ?? null,
+      nextArrival: next[i].nextArrival ? new Date(`${next[i].nextArrival}T00:00:00Z`) : null,
+      imminent: next[i].imminent,
+    })),
+  };
 }

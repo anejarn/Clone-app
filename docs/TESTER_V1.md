@@ -97,6 +97,17 @@ Aucun fournisseur WhatsApp, e-mail ou traduction n'est choisi : **rien ne part t
 7. Pour que les messages automatiques partent à leur heure, le traitement en arrière-plan doit tourner : `pnpm worker` (ou `pnpm worker --job=auto-messages` pour un passage tout de suite).
 8. Connecte-toi avec `agent1@demo.sigma.test` : la Messagerie n'apparaît pas (associés seulement en V1).
 
+### Tester le tableau de bord
+
+1. Connecte-toi avec `amine@demo.sigma.test` : la page **Tableau de bord** commence par les **Indicateurs** du mois en cours (toutes les nuits du mois, celles à venir comprises) : taux d'occupation, prix moyen par nuit (ADR), revenu par nuit disponible (RevPAR) et revenu d'hébergement (hors ménage et hors taxe de séjour).
+2. Sous les chiffres, la note explique le calcul : les nuits **bloquées par les propriétaires** sont retirées des nuits disponibles ; les nuits vendues sans montant (réservation iCal pas encore complétée dans Finances) comptent dans l'occupation mais pas dans le revenu.
+3. **Chiffre d'affaires par source** : Directe, Airbnb, Booking.com, Agoda, Trip.com (les autres plateformes s'ajoutent quand elles ont des séjours) avec nuits, revenu, part, prix moyen et frais de plateformes. **Par bien** : occupation, revenu, ADR et RevPAR de chaque logement. **Avis** : note moyenne et répartition des avis de la période, ou « Aucun avis sur la période ».
+4. Change la **période** : « Le mois dernier », « Les 30 derniers jours », « Depuis le 1er janvier », puis « Dates choisies » avec deux dates (affichées en JJ/MM/AAAA). Mets une date de fin avant la date de début : un message s'affiche et le mois en cours revient.
+5. Choisis un **bien** : les chiffres ne portent plus que sur lui.
+6. Vérifie un séjour à cheval sur deux mois : saisis une réservation directe du 30 au 2 du mois suivant (Réservations → Nouvelle saisie), puis compare « Dates choisies » sur chacun des deux mois : 2 nuits d'un côté, 1 de l'autre, le revenu partagé de même.
+7. Plus bas, les **alertes** (tous les biens) : autorisations 80-14 expirées ou qui expirent sous 60 jours, pannes, **ménages en retard** (créneau passé, ménage pas fait, avec la prochaine arrivée), synchronisation des calendriers, **messages à envoyer**.
+8. Connecte-toi avec `agent1@demo.sigma.test` : son tableau de bord n'a ni indicateurs, ni montants, ni ces alertes réservées aux associés.
+
 ## 5. Valeurs provisoires à confirmer avant la vraie mise en service
 
 - Délai de conservation des pièces d'identité (365 jours provisoire) — avocat / CNDP.
@@ -111,4 +122,4 @@ Aucun fournisseur WhatsApp, e-mail ou traduction n'est choisi : **rien ne part t
 
 ## Pas encore dans la V1.0 (prévu V1.1)
 
-Tableau de bord complet (lot 8). Paiement en ligne des services : V2 (CMI).
+Le lot 8 est terminé (messagerie et tableau de bord). Restent pour la suite : les lots 9 à 13 (expérience voyageur, logement connecté, qualité, gestion des revenus) et le choix des fournisseurs WhatsApp, e-mail et traduction. Paiement en ligne des services : V2 (CMI).

@@ -111,6 +111,17 @@ export const SYNC_PATH: AdminPath = "/admin/synchronisation";
 /** Finances (Lot 6): every page, action and export of the section, and a booking's split on its page. */
 export const FINANCES_PATH: AdminPath = "/admin/finances";
 
+/**
+ * The dashboard's indicators (Lot 8b: occupancy, ADR, RevPAR, revenue by source and by home, reviews) are figures of
+ * the finances: on /admin they are shown to the roles of the Finances section only (associés), and their API
+ * (/api/admin/dashboard/indicateurs) checks those roles. Agents keep their day-to-day cards; owners have their portal.
+ */
+export const DASHBOARD_INDICATORS_PATH: AdminPath = FINANCES_PATH;
+
+export function canSeeDashboardIndicators(role: Role): boolean {
+  return (adminSection(DASHBOARD_INDICATORS_PATH).roles as readonly Role[]).includes(role);
+}
+
 /** Conciergerie (Lot 4b): the catalogue (read), its management (partners, services) and the guests' requests. */
 export const CONCIERGE_PATH: AdminPath = "/admin/conciergerie";
 export const CONCIERGE_MANAGE_PATH: AdminPath = "/admin/conciergerie/gestion";
