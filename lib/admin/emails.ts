@@ -30,6 +30,7 @@ export const EMAIL_OUTCOME_LABEL: Record<string, string> = {
   CONFLICT: "Double réservation : un conflit est ouvert (Synchronisation → Conflits).",
   CONFLICT_CLOSED: "Conflit fermé : la réservation a été annulée sur la plateforme.",
   SAME_CONTENT: "Même contenu qu'un e-mail déjà reçu.",
+  INBOX: "Message du voyageur ajouté à la Messagerie.",
 };
 
 export const EMAIL_KIND_LABEL: Record<InboundEmailKind, string> = {

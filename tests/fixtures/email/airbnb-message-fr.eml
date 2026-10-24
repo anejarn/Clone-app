@@ -1,0 +1,14 @@
+From: Airbnb <automated@airbnb.com>
+To: reservations@sigma-test.example
+Subject: =?utf-8?B?Tm91dmVhdSBtZXNzYWdlIGRlIENhbWlsbGUgVGVzdGV1cg==?=
+Date: Sat, 10 Jul 2027 09:00:00 +0000
+Message-ID: <fixture-airbnb-message-fr@airbnb.example>
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Camille Testeur vous a envoy=C3=A9 un message au sujet de la r=C3=A9servati=
+on HMTEST1234 :
+
+=C2=AB Bonjour ! Pouvons-nous arriver vers 13 h ? Merci. =C2=BB
+
+R=C3=A9pondre dans l'application

@@ -1,0 +1,14 @@
+From: Booking.com <noreply@booking.com>
+To: reservations@sigma-test.example
+Subject: You have a new message from a guest
+Date: Sun, 11 Jul 2027 18:30:00 +0000
+Message-ID: <fixture-booking-message-en@booking.example>
+Content-Type: text/plain; charset=utf-8
+
+Booking number: 4012345678
+
+Jordan Example wrote:
+Is there a parking space near the riad?
+We arrive by car.
+
+Reply to this message in the extranet.

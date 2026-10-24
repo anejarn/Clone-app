@@ -30,12 +30,23 @@ export interface DeliveryResult {
 
 export interface Notifier {
   readonly name: string;
+  /**
+   * The channels this notifier really delivers (Lot 8: the Messagerie shows which channel would deliver a message and
+   * offers the manual links — wa.me, mailto — for the others). Empty or missing: none.
+   */
+  readonly channels?: readonly Channel[];
   send(notification: Notification): Promise<DeliveryResult>;
+}
+
+/** Whether the current notifier delivers on `channel` (else the team sends by hand). */
+export function delivers(channel: Channel, n: Notifier = notifier()): boolean {
+  return !!n.channels?.includes(channel);
 }
 
 /** The default: no provider configured, nothing is sent. */
 export class NoopNotifier implements Notifier {
   readonly name = "none";
+  readonly channels: readonly Channel[] = [];
   async send(): Promise<DeliveryResult> {
     return { delivered: false, channel: null };
   }
@@ -44,6 +55,7 @@ export class NoopNotifier implements Notifier {
 /** Development helper: writes the message to the server log. Not "delivered": nobody received it. */
 export class ConsoleNotifier implements Notifier {
   readonly name = "console";
+  readonly channels: readonly Channel[] = [];
   async send(n: Notification): Promise<DeliveryResult> {
     console.info(`[notification:${n.kind}] to ${n.to.email ?? n.to.phone ?? "?"} — ${n.subject}\n${n.text}`);
     return { delivered: false, channel: null };

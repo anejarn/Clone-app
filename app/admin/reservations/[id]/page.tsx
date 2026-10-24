@@ -10,6 +10,10 @@ import { GuideLinkCard } from "@/components/admin/guide/GuideForms";
 import { TaxSummary } from "@/components/admin/declarations/TaxSummary";
 import { SplitCard } from "@/components/admin/finances/FinanceViews";
 import { AuditList } from "@/components/admin/users/AuditList";
+import { OpenConversationButton } from "@/components/admin/messaging/MessagingPanels";
+import { AUTO_STATUS_LABEL, SKIP_REASON_LABEL, TRIGGER_LABEL } from "@/lib/messaging/labels";
+import { bookingAutoMessages } from "@/lib/server/messaging/auto";
+import { formatDateTime } from "@/lib/format";
 import { ENTRY_KIND_LABEL, ENTRY_KINDS, type EntryKind } from "@/lib/admin/booking-form";
 import { addDays, isoDay, parseDay } from "@/lib/admin/calendar";
 import { canSeeBookingAmounts, canWriteBookings } from "@/lib/admin/sections";
@@ -50,6 +54,8 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
   const [declaration, tax] = canWrite && b.source !== "OWNER" ? await Promise.all([travelerSummary(organizationId, b.id), getBookingTax(organizationId, b.id)]) : [null, null];
   // The financial split (Lot 6): associés only, never for an owner block.
   const finance = canWrite && b.source !== "OWNER" ? await getBookingFinance(organizationId, b.id) : null;
+  // Messagerie (Lot 8): the stay's automatic messages and its conversation, associés only.
+  const autoMessages = canWrite && b.source !== "OWNER" ? await bookingAutoMessages(organizationId, b.id) : null;
   const editable = canWrite && b.status === "CONFIRMED" && parseDay(b.checkOut)! > staffToday();
   // The calendar opened a few days before the arrival.
   const calendarHref = `/admin/calendrier?du=${isoDay(addDays(parseDay(b.checkIn)!, -3))}`;
@@ -99,6 +105,29 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
             </Link>
             <h3 className="mb-2 mt-5 font-semibold">Taxe de séjour</h3>
             <TaxSummary bookingId={b.id} tax={tax} writable />
+          </section>
+        )}
+        {autoMessages && (
+          <section className="rounded-lg border border-line bg-white p-4 md:p-6" aria-labelledby="messages-title" data-testid="booking-messages">
+            <h2 id="messages-title" className="text-title-s font-semibold">
+              Messages au voyageur
+            </h2>
+            {autoMessages.length === 0 ? (
+              <p className="mt-1 text-ink-muted">Aucun message automatique pour ce séjour.</p>
+            ) : (
+              <ul className="mt-2 space-y-1 text-caption">
+                {autoMessages.map((m) => (
+                  <li key={m.id}>
+                    <strong>{TRIGGER_LABEL[m.trigger]}</strong> · {AUTO_STATUS_LABEL[m.status]}
+                    {m.status === "SCHEDULED" && ` le ${formatDateTime(m.scheduledAt)}`}
+                    {m.status === "SKIPPED" && m.skippedReason && ` (${SKIP_REASON_LABEL[m.skippedReason] ?? m.skippedReason})`}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-3">
+              <OpenConversationButton bookingId={b.id} />
+            </div>
           </section>
         )}
         {finance && <SplitCard bookingId={b.id} f={finance} source={b.source} />}

@@ -75,6 +75,11 @@ const EXPECTED: Record<string, Expected> = {
   },
   "unknown-platform-fr.eml": { platform: null, kind: "CONFIRMATION", code: null, checkIn: "2027-12-14", checkOut: "2027-12-18", bookingLike: true, missing: ["code"] },
   "spam-en.eml": { platform: null, kind: "UNKNOWN", code: null, bookingLike: false },
+  // Lot 8: guests' messages and a mailing, for the inbox (tests/unit/messaging-email.test.ts): no booking here.
+  "airbnb-message-fr.eml": { platform: "AIRBNB", kind: "UNKNOWN", code: "HMTEST1234", checkIn: null },
+  "booking-message-en.eml": { platform: "BOOKING", kind: "UNKNOWN", code: "4012345678", checkIn: null },
+  "guest-direct-fr.eml": { platform: null, kind: "UNKNOWN", code: null, checkIn: null },
+  "newsletter-bulk-en.eml": { platform: null, kind: "UNKNOWN", code: null, bookingLike: false },
 };
 
 describe("booking e-mail samples", () => {

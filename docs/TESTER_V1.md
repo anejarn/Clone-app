@@ -49,6 +49,7 @@ Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relan
   - Synchronisation : liens iCal, conflits, « Déposer un e-mail », prix à reporter.
   - Conciergerie (voir ci-dessous).
   - Finances (voir ci-dessous).
+  - Messagerie (voir ci-dessous).
 - **Guide d'accueil voyageur** (démo) :
   - séjour en cours, codes visibles : http://localhost:3000/guide/demo-guide-current-stay-0000000000000000000
   - séjour à venir, en anglais : http://localhost:3000/guide/demo-guide-upcoming-stay-000000000000000000
@@ -83,6 +84,19 @@ Les partenaires et les prix de démonstration sont **fictifs** (noms « (démo) 
 6. Déconnecte-toi, connecte-toi avec `hassan.benjelloun@demo.sigma.test` : tu arrives sur **/proprietaire** (sur téléphone aussi). Regarde l'accueil (occupation, revenus, prochaines arrivées sans nom de voyageur), Mes biens et leurs réservations, Revenus, Relevés (ouvre le relevé, puis le PDF), Documents (le mandat, les justificatifs de dépenses). Clique sur **ع** : la page passe en arabe, de droite à gauche ; **EN** pour l'anglais.
 7. Copie l'adresse d'un relevé de Hassan, déconnecte-toi, connecte-toi avec `nadia.elfassi@demo.sigma.test` et colle-la : « Page introuvable ».
 
+### Tester la messagerie
+
+Aucun fournisseur WhatsApp, e-mail ou traduction n'est choisi : **rien ne part tout seul**. Sigma prépare les messages, tu les envoies d'un clic depuis ton téléphone ou ta messagerie, puis tu les marques comme envoyés. La démo contient un séjour Airbnb **qui arrive demain** (voyageuse fictive « Elena DEMO-Messagerie », en espagnol).
+
+1. Connecte-toi avec `amine@demo.sigma.test` et ouvre **Messagerie** : la conversation d'Elena (Airbnb, 1 non lu) est rattachée à sa réservation. Ouvre-la : son message « ¿podemos llegar hacia las 13:00? ». Filtres : non lues, canal, bien, chargé, statut.
+2. **Répondre** : le canal proposé est Airbnb, et la page indique « Non disponible — API officielle requise (V3-8) ». Écris, « Envoyer », puis « Copier » (à coller dans l'application Airbnb) et « Marquer envoyé ». Change le canal pour WhatsApp : « Ouvrir WhatsApp » ouvre wa.me avec le texte. Essaie un **modèle** (Arrivée anticipée, Transfert aéroport…), ajoute une **note interne**, une **traduction** saisie à la main, « Mettre en attente », « Fermer », attribue la conversation.
+3. **À envoyer** : le message J-1 d'Elena, en espagnol, avec le lien du guide (jamais de code). Envoie-le d'un clic, puis « Marquer envoyé ». Plus bas, les messages automatiques prévus dans les 3 jours : « Préparer maintenant » ou « Ne pas envoyer ».
+4. **Modèles et messages automatiques** : modifie le texte ou l'heure d'un moment (J-1, arrivée…) en français, espagnol, anglais (sans traduction, le français est utilisé). Essaie d'écrire `{code_porte}` : refusé, les codes passent uniquement par le guide. En bas, coupe les messages automatiques d'un bien.
+5. Saisis une réservation directe (Réservations → Nouvelle saisie) avec un téléphone : sa page montre « Messages au voyageur » (confirmation, J-3, J-1…) avec leurs dates ; change ses dates puis annule-la : les messages suivent.
+6. **Synchronisation → Déposer un e-mail** : colle un e-mail « Nouveau message de … » d'Airbnb avec un code de réservation existant, ou un e-mail d'un voyageur : il arrive dans la Messagerie (les e-mails de réservation, eux, restent dans Synchronisation).
+7. Pour que les messages automatiques partent à leur heure, le traitement en arrière-plan doit tourner : `pnpm worker` (ou `pnpm worker --job=auto-messages` pour un passage tout de suite).
+8. Connecte-toi avec `agent1@demo.sigma.test` : la Messagerie n'apparaît pas (associés seulement en V1).
+
 ## 5. Valeurs provisoires à confirmer avant la vraie mise en service
 
 - Délai de conservation des pièces d'identité (365 jours provisoire) — avocat / CNDP.
@@ -92,8 +106,9 @@ Les partenaires et les prix de démonstration sont **fictifs** (noms « (démo) 
 - Partenaires, services et prix de la conciergerie (ceux de la démo sont fictifs) ; envoi automatique aux partenaires dès qu'un fournisseur WhatsApp / e-mail est choisi.
 - Règles financières (à valider avec le comptable) : commission calculée sur le revenu net des frais de plateforme, hors ménage et taxe de séjour ; ménage gardé par Sigma par défaut ; séjour à cheval réparti par nuits ; frais de plateforme par défaut (Airbnb 15,5 %, Booking.com 17 %, Agoda 18 %, Trip.com 15 %, Expedia 15 %) ; taux de change à retenir ; taxe de séjour comptée comme collectée par Sigma pour toutes les réservations ; annulation = rien gardé sauf saisie.
 - En-tête des relevés (raison sociale, ICE, RC, IF, logo) et textes arabes de l'espace propriétaire à relire par un arabophone.
-- Choix à faire : hébergeur (et pays des données), fournisseur e-mail / WhatsApp, service de réception des e-mails de réservation.
+- Choix à faire : hébergeur (et pays des données), fournisseur e-mail / WhatsApp (WhatsApp Business : webhook `/api/messaging/whatsapp` prêt, désactivé), service de réception des e-mails de réservation, service de traduction (messagerie).
+- Textes des messages automatiques (modèles Sigma fr/es/en à relire) et leurs heures d'envoi.
 
 ## Pas encore dans la V1.0 (prévu V1.1)
 
-Messagerie et tableau de bord complet (lot 8). Paiement en ligne des services : V2 (CMI).
+Tableau de bord complet (lot 8). Paiement en ligne des services : V2 (CMI).

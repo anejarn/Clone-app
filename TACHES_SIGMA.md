@@ -124,8 +124,8 @@ L'application Sigma est le calendrier central de chaque bien. Chaque plateforme 
 
 ## Lot 8 — Messagerie et tableau de bord
 
-- [ ] Boîte de réception unique : WhatsApp, e-mail, et les messages des plateformes qui arrivent par e-mail de notification. Les messages Airbnb et Booking.com en direct ne seront possibles qu'avec leurs API officielles (V3-8) : prévoir l'emplacement dans la couche `lib/channels/`.
-- [ ] Messages automatiques avant, pendant et après le séjour, dans la langue du voyageur.
+- [x] Boîte de réception unique : WhatsApp, e-mail, et les messages des plateformes qui arrivent par e-mail de notification. Les messages Airbnb et Booking.com en direct ne seront possibles qu'avec leurs API officielles (V3-8) : prévoir l'emplacement dans la couche `lib/channels/`. — **Messagerie** (associés) : conversations par séjour, messages chiffrés, notes internes, traduction saisie à la main, « À envoyer » avec wa.me / mailto / copier ; adaptateurs `lib/channels/messaging/` (Airbnb, Booking.com, Agoda, Trip.com : « API officielle requise (V3-8) »). **Fournisseurs à choisir** (choix des associés, transfert loi 09-08) : WhatsApp Business (webhook prêt, désactivé), envoi d'e-mails, service de traduction.
+- [x] Messages automatiques avant, pendant et après le séjour, dans la langue du voyageur. — Modèles fr/es/en par organisation (confirmation, J-3, J-1, matin de l'arrivée, milieu de séjour, départ, J+1 avis), réglage par bien, planifiés à chaque réservation et envoyés par le traitement en arrière-plan toutes les 10 minutes ; sans fournisseur, ils attendent dans « À envoyer ».
 - [ ] Tableau de bord Sigma : occupation, revenu par nuit disponible, chiffre d'affaires par source, avis, alertes (autorisation 80-14 qui expire, panne ouverte, ménage en retard).
 
 ## Lot 9 — Expérience voyageur de niveau mondial

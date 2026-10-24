@@ -1,0 +1,28 @@
+From: Ana Exemple <ana.exemple@example.test>
+To: reservations@sigma-test.example
+Subject: =?utf-8?B?UXVlc3Rpb24gc3VyIGxlIHBhcmtpbmc=?=
+Date: Mon, 12 Jul 2027 08:00:00 +0000
+Message-ID: <fixture-guest-direct-fr@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="sigma-mix-01"
+
+--sigma-mix-01
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Bonjour,
+
+Y a-t-il un parking pr=C3=A8s du riad ? Je joins le plan.
+
+Ana
+
+Le dim. 11 juil. 2027 =C3=A0 10:00, Sigma a =C3=A9crit :
+> Bienvenue !
+
+--sigma-mix-01
+Content-Type: image/png; name="plan.png"
+Content-Disposition: attachment; filename="plan.png"
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==
+--sigma-mix-01--

@@ -105,6 +105,10 @@ model Organization {
   ownerStatements      OwnerStatement[]
   ownerPayouts         OwnerPayout[]
   ownerDocuments       OwnerDocument[]
+  conversations        Conversation[]
+  messages             Message[]
+  messageTemplates     MessageTemplate[]
+  autoMessages         AutoMessage[]
 
   @@map("organizations")
 }
@@ -165,6 +169,8 @@ model User {
   ownerStatements     OwnerStatement[]
   ownerPayouts        OwnerPayout[]
   ownerDocuments      OwnerDocument[]
+  /// Messagerie (Lot 8): the conversations this associé is in charge of.
+  conversationsAssigned Conversation[]
 
   /// Target of listings' (ownerId, organizationId) foreign key: an owner is always in the listing's organization.
   @@unique([id, organizationId])
@@ -400,6 +406,10 @@ model Listing {
   subleaseRentCents      Int?
   subleaseRentFrom       DateTime?       @db.Date
   isGuestFavorite        Boolean         @default(false)
+  /// Messagerie (Lot 8): automatic messages to this home's guests (before, during, after the stay). false = none at
+  /// all; autoMessagesOff = the triggers turned off for this home only (the organization's templates say which exist).
+  autoMessagesEnabled    Boolean         @default(true)
+  autoMessagesOff        AutoMessageTrigger[] @default([])
   /// Denormalised from Review; kept in sync by lib/server/reviews.ts.
   ratingAvg              Float?
   reviewCount            Int             @default(0)
@@ -430,6 +440,9 @@ model Listing {
   expenses             Expense[]
   /// Documents shared with the owner about this home (mandat, autorisation 80-14…, Lot 6b).
   ownerDocuments       OwnerDocument[]
+  /// Messagerie (Lot 8): conversations about this home, automatic messages of its stays.
+  conversations        Conversation[]
+  autoMessages         AutoMessage[]
 
   /// Target of bookings' (listingId, organizationId) foreign key: a booking is always in its listing's organization.
   @@unique([id, organizationId])
@@ -596,6 +609,9 @@ model Booking {
   serviceRequests   ServiceRequest[]
   /// The financial split of this stay (Lot 6).
   finance           BookingFinance?
+  /// Messagerie (Lot 8): the conversation with this stay's guest, and its automatic messages.
+  conversation      Conversation?
+  autoMessages      AutoMessage[]
 
   @@unique([organizationId, source, externalRef])
   /// Target of tasks' (bookingId, organizationId) foreign key.
@@ -2152,4 +2168,209 @@ model OwnerDocument {
 
   @@index([organizationId, ownerId])
   @@map("owner_documents")
+}
+
+// ---------- Messagerie (Lot 8) ----------
+
+/// Where a message travels. EMAIL and WHATSAPP: Sigma's own channels (a provider is still to choose: until then the
+/// team sends by hand, wa.me / mailto); AIRBNB, BOOKING, AGODA, TRIPCOM: the platform's messaging — received as the
+/// platform's notification e-mails, answered by copying the text into the platform's app (their official APIs: V3-8);
+/// SMS: kept for a provider; NOTE: an internal note of the team, never sent.
+enum MessageChannel {
+  EMAIL
+  WHATSAPP
+  AIRBNB
+  BOOKING
+  AGODA
+  TRIPCOM
+  SMS
+  NOTE
+}
+
+enum MessageDirection {
+  IN
+  OUT
+}
+
+/// Outgoing messages only. QUEUED: being handed to a provider; SENT: a provider accepted it, or the team marked it
+/// sent by hand (sentVia says how); DELIVERED: the provider confirmed delivery; FAILED: the provider refused it;
+/// MANUAL: no provider can deliver it — waiting in « À envoyer » for the team (wa.me, mailto or copy).
+enum MessageDelivery {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  MANUAL
+}
+
+/// OPEN: to answer; PENDING: waiting for the guest or a third party; CLOSED: done (a new message reopens it).
+enum ConversationStatus {
+  OPEN
+  PENDING
+  CLOSED
+}
+
+/// The moments of a stay that send an automatic message (lib/messaging/schedule.ts).
+enum AutoMessageTrigger {
+  BOOKING_CONFIRMED
+  BEFORE_ARRIVAL_3D
+  BEFORE_ARRIVAL_1D
+  ARRIVAL_DAY
+  MID_STAY
+  DEPARTURE_DAY
+  AFTER_DEPARTURE_1D
+}
+
+/// SCHEDULED: planned at scheduledAt; CREATED: its message exists (sent by a provider, or waiting « À envoyer »);
+/// SKIPPED: not sent (too late, covered by another message, turned off — skippedReason); CANCELLED: the stay was
+/// cancelled before it went.
+enum AutoMessageStatus {
+  SCHEDULED
+  CREATED
+  SKIPPED
+  CANCELLED
+}
+
+/// Which channel an automatic message goes by: AUTO = the booking's platform for platform bookings, else WhatsApp
+/// when the guest has a phone, else e-mail.
+enum TemplateChannel {
+  AUTO
+  WHATSAPP
+  EMAIL
+  PLATFORM
+}
+
+/// A thread with a guest (Lot 8, lib/messaging/, lib/server/messaging/): one per stay when it is about a booking
+/// (bookingId unique), else per sender (an e-mail address, a WhatsApp number, a platform's reservation code not yet
+/// known). The guest's name, phone and e-mail are in guestEnc, one AES-256-GCM envelope bound to the organization and
+/// the conversation (lib/secrets/messaging.ts, ACCESS_CODES_KEY); guestKey is a salted SHA-256 of the normalised
+/// e-mail or phone (« email:… », « phone:… ») to thread the next message from the same sender — never the value.
+/// platformRef: the platform's reservation code when the conversation came from a platform's message e-mail
+/// (threads the next ones, and links the booking once it is known). channels: every channel used in it.
+model Conversation {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  bookingId      String?
+  booking        Booking?           @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  listingId      String?
+  listing        Listing?           @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  guestEnc       String?
+  guestKey       String?
+  platformRef    String?
+  channels       MessageChannel[]   @default([])
+  status         ConversationStatus @default(OPEN)
+  assigneeId     String?
+  assignee       User?              @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  unreadCount    Int                @default(0)
+  lastMessageAt  DateTime           @default(now())
+  createdAt      DateTime           @default(now())
+  closedAt       DateTime?
+
+  messages Message[]
+
+  @@unique([bookingId, organizationId])
+  @@unique([id, organizationId])
+  @@index([organizationId, status, lastMessageAt])
+  @@index([organizationId, guestKey])
+  @@index([organizationId, platformRef])
+  @@map("conversations")
+}
+
+/// One message of a conversation. bodyEnc: the text (and an e-mail's subject) in one AES-256-GCM envelope bound to the
+/// organization, the conversation and the message (lib/secrets/messaging.ts) — never in clear (messages_body_check);
+/// translationEnc likewise, with its language. language: the original language when known (the guest's locale for
+/// automatic messages, a guess for received ones). externalId: the provider's or the e-mail's id, unique per
+/// organization and channel (a webhook delivered twice adds one message). Outgoing messages (not notes) have a
+/// deliveryStatus (messages_delivery_check); sentVia says how it left (« manual:whatsapp », « manual:email »,
+/// « manual:copy », or the provider's name). attachments: [{ key, name, contentType, size }] in lib/storage,
+/// encrypted (lib/secrets/messaging.ts). authorId / sentById: plain ids of the team member (null: the system).
+model Message {
+  id               String           @id @default(cuid())
+  organizationId   String
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversationId   String
+  conversation     Conversation     @relation(fields: [conversationId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  direction        MessageDirection
+  channel          MessageChannel
+  bodyEnc          String
+  language         String?
+  translationEnc   String?
+  translationLanguage String?
+  attachments      Json             @default("[]")
+  externalId       String?
+  inboundEmailId   String?
+  deliveryStatus   MessageDelivery?
+  sentVia          String?
+  sentAt           DateTime?
+  sentById         String?
+  authorId         String?
+  /// The automatic message it was made from, if any.
+  autoMessage      AutoMessage?
+  createdAt        DateTime         @default(now())
+
+  @@unique([organizationId, channel, externalId])
+  @@index([conversationId, createdAt])
+  @@index([organizationId, deliveryStatus])
+  @@map("messages")
+}
+
+/// A message model of the organization (Lot 8): with a trigger, the automatic message of that moment of the stay (one
+/// per trigger: message_templates_trigger_key); without, a reply the team inserts in the composer. bodies: { fr, es,
+/// en } (French required, the others fall back to French), with placeholders {prenom}, {logement}, {date_arrivee},
+/// {date_depart}, {heure_arrivee}, {heure_depart}, {lien_guide}, {wifi}, {conciergerie} ({x?}: optional, left empty
+/// without a value) — never an access code (lib/messaging/template.ts refuses them: they only go through the guide
+/// link, shown from the arrival). subjects: the e-mail subject per language. sendAtMinutes: the local time it goes
+/// (minutes after midnight, the home's time zone); null for BOOKING_CONFIRMED (at once) and replies.
+model MessageTemplate {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  trigger        AutoMessageTrigger?
+  name           String
+  bodies         Json
+  subjects       Json                @default("{}")
+  enabled        Boolean             @default(true)
+  sendAtMinutes  Int?
+  channel        TemplateChannel     @default(AUTO)
+  position       Int                 @default(0)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([organizationId, trigger])
+  @@index([organizationId])
+  @@map("message_templates")
+}
+
+/// An automatic message of a stay (Lot 8): planned with every booking write (lib/messaging/plan.ts, from
+/// syncBookingTasks), one per stay and trigger (automatic_messages_booking_trigger_key: never twice), moved when the
+/// stay's dates change, cancelled with the stay. The worker (lib/server/jobs/worker.ts, every 10 minutes) renders the
+/// due ones in the guest's language and hands them to the channel's adapter: without a provider they wait in
+/// « À envoyer » (Message.deliveryStatus MANUAL).
+model AutoMessage {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  bookingId      String
+  booking        Booking            @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  listingId      String
+  listing        Listing            @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  trigger        AutoMessageTrigger
+  status         AutoMessageStatus  @default(SCHEDULED)
+  scheduledAt    DateTime
+  /// Why it was skipped (LATE, COVERED, DISABLED, NO_TEMPLATE, BLOCK, PREPARED_TOO_LATE…).
+  skippedReason  String?
+  messageId      String?            @unique
+  message        Message?           @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  /// Placeholders that had no value when it was rendered (e.g. lien_guide): shown to the team.
+  missing        String[]           @default([])
+  /// What the plan was made from (dates, times: lib/messaging/schedule.ts planKey): a change re-plans it.
+  planKey        String             @default("")
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([bookingId, trigger])
+  @@index([organizationId, status, scheduledAt])
+  @@index([status, scheduledAt])
+  @@map("automatic_messages")
 }

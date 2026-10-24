@@ -518,6 +518,9 @@ export function buildChannelBookings(listings: FixtureListing[], today: Date): {
  * known — `current` on a stay in progress (codes shown), `upcoming` on a stay to come (« disponible à partir du… »).
  * Public: never use them on a real booking. `pnpm guide:link <bookingId>` issues a fresh link for any booking.
  */
+/** Messagerie (Lot 8): the Airbnb code of the demo stay arriving tomorrow, with a guest message and its J-1 message. */
+export const DEMO_MESSAGING_REF = "HMDEMOMSG1";
+
 export const DEMO_GUIDE_TOKENS = {
   current: "demo-guide-current-stay-0000000000000000000",
   upcoming: "demo-guide-upcoming-stay-000000000000000000",

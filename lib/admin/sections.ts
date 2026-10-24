@@ -35,6 +35,7 @@ export type AdminPath =
   | "/admin/conciergerie"
   | "/admin/conciergerie/gestion"
   | "/admin/conciergerie/demandes"
+  | "/admin/messagerie"
   | "/admin/finances"
   | "/admin/utilisateurs"
   | "/admin/parametres"
@@ -67,6 +68,10 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { href: "/admin/conciergerie/gestion", label: "Partenaires et services", roles: ["ADMIN"], ready: true, nav: false },
   // Guests' requests from the welcome guide: sent to the partner, followed, paid on the spot. Associés only.
   { href: "/admin/conciergerie/demandes", label: "Demandes de services", roles: ["ADMIN"], ready: true, nav: true },
+  // Messagerie (Lot 8): the unified inbox (WhatsApp, e-mail, the platforms' messages received by e-mail), the messages
+  // to send by hand, the templates and automatic messages. Associés only in V1: guests' messages carry personal data and
+  // the replies commit Sigma; agents keep their tasks (giving them the conversations of their own stays is for later).
+  { href: "/admin/messagerie", label: "Messagerie", roles: ["ADMIN"], ready: true, nav: true },
   // Finances (Lot 6): split of every booking, expenses and receipts, monthly overview by home and owner, closing,
   // journal and accounting export. Associés only (agents never see an amount).
   { href: "/admin/finances", label: "Finances", roles: ["ADMIN"], ready: true, nav: true },
@@ -110,6 +115,9 @@ export const FINANCES_PATH: AdminPath = "/admin/finances";
 export const CONCIERGE_PATH: AdminPath = "/admin/conciergerie";
 export const CONCIERGE_MANAGE_PATH: AdminPath = "/admin/conciergerie/gestion";
 export const CONCIERGE_REQUESTS_PATH: AdminPath = "/admin/conciergerie/demandes";
+
+/** Messagerie (Lot 8): inbox, « À envoyer », templates. */
+export const MESSAGING_PATH: AdminPath = "/admin/messagerie";
 
 /** Associés see and work on every task of the organization; an agent only on the tasks assigned to them. */
 export function canSeeAllTasks(role: Role): boolean {

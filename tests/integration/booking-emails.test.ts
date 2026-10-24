@@ -269,7 +269,7 @@ describe("the receiving webhook", () => {
     expect(webhookUrl).toMatch(/^http:\/\/localhost:3100\/api\/inbound-email\/[A-Za-z0-9_-]{43}$/);
     const token = tokenOf(webhookUrl);
 
-    const spam = "From: promo@deals.test\r\nSubject: You won!\r\nMessage-ID: <spam-" + RUN + "@deals.test>\r\n\r\nClick here.";
+    const spam = "From: promo@deals.test\r\nPrecedence: bulk\r\nSubject: You won!\r\nMessage-ID: <spam-" + RUN + "@deals.test>\r\n\r\nClick here.";
     const r1 = await post(token, spam);
     expect(r1.status).toBe(202);
     expect(r1.headers.get("cache-control")).toBe("no-store");
@@ -507,10 +507,14 @@ describe("cancellation, conflicts and the queue", () => {
     expect((await db.inboundEmail.findUniqueOrThrow({ where: { id: unknown.emailId } })).status).toBe("PROCESSED");
     expect((await emailAct.createBookingFromEmailAction(unknown.emailId!, {}, form)).error).toMatch(/déjà été traité/);
 
-    const spam = await drop("From: promo@deals.test\r\nSubject: Big sale\r\nMessage-ID: <sp2-" + RUN + "@deals.test>\r\n\r\nBuy now.");
+    const spam = await drop("From: promo@deals.test\r\nList-Unsubscribe: <https://deals.test/u>\r\nSubject: Big sale\r\nMessage-ID: <sp2-" + RUN + "@deals.test>\r\n\r\nBuy now.");
     expect(spam.message).toMatch(/E-mail ignoré/);
     const message = await drop("From: Airbnb <automated@airbnb.com>\r\nSubject: New message from a guest\r\nMessage-ID: <msg-" + RUN + "@airbnb.test>\r\n\r\nHello, can we arrive early?");
-    expect(message.message).toMatch(/E-mail ignoré/);
+    // Lot 8: a guest's message is no booking e-mail, it goes to the Messagerie (a conversation waiting for its stay).
+    expect(message.message).toMatch(/ajouté à la Messagerie/);
+    const inboxMsg = await db.message.findFirstOrThrow({ where: { organizationId: sigma, inboundEmailId: message.emailId! }, select: { conversationId: true, channel: true, direction: true } });
+    expect(inboxMsg).toMatchObject({ channel: "AIRBNB", direction: "IN" });
+    await db.conversation.delete({ where: { id: inboxMsg.conversationId } });
 
     const agodaName = `Riad Agoda ${RUN}`;
     const code = num(47, 1);

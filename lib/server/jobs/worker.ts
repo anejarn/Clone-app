@@ -9,6 +9,7 @@ import { inboundEmailSources } from "@/lib/channels/email/sources";
 import { ingestInboundEmail } from "../channels/email/process";
 import { purgeDonePriceReminders, purgeInboundEmails } from "../channels/email/purge";
 import { jobLocker } from "./locks";
+import { runAutoMessages } from "../messaging/auto";
 
 /**
  * The background worker (scripts/worker.ts, `pnpm worker`: a process of its own, never inside a web request). Each
@@ -17,6 +18,8 @@ import { jobLocker } from "./locks";
  * - tells the associés about feeds not read successfully for more than an hour (once per feed);
  * - reads the booking e-mails of the pull sources (lib/channels/email/sources.ts: none until a receiving service is
  *   chosen; a push service posts to /api/inbound-email/<token> instead);
+ * - every 10 minutes, the automatic messages of the stays (Lot 8, lib/server/messaging/auto.ts): plans, makes the due
+ *   ones in the guest's language and hands them to their channel (without a provider: « À envoyer » in the inbox);
  * - runs the daily jobs that are due (DAILY_JOBS), at their hour in Marrakech.
  * Every job and feed runs under its Postgres advisory lock: several workers can run side by side, never the same job
  * twice at once. scheduled_jobs keeps when each daily job runs next and how its last run went.
@@ -61,6 +64,44 @@ export const DAILY_JOBS: readonly DailyJob[] = [
     run: async () => ({ ...(await purgeDonePriceReminders()) }),
   },
 ];
+
+/** Jobs run every few minutes (not daily): name, interval, what they do. scheduled_jobs keeps their next run. */
+export interface IntervalJob {
+  name: string;
+  everyMs: number;
+  run: () => Promise<Record<string, unknown>>;
+}
+
+export const AUTO_MESSAGES_EVERY_MS = 10 * 60_000;
+
+export const INTERVAL_JOBS: readonly IntervalJob[] = [{ name: "auto-messages", everyMs: AUTO_MESSAGES_EVERY_MS, run: async () => ({ ...(await runAutoMessages()) }) }];
+
+/** Runs an interval job when it is due (its row's nextRunAt), under its lock. Returns whether it ran. */
+export async function runIntervalJob(job: IntervalJob, opts: { locker?: Locker; now?: Date; force?: boolean } = {}): Promise<boolean> {
+  const r = await runExclusive(opts.locker ?? jobLocker(), `job:${job.name}`, async () => {
+    const now = opts.now ?? new Date();
+    const row = await db.scheduledJob.findUnique({ where: { name: job.name } });
+    if (row && !opts.force && !isDue(row.nextRunAt, now.getTime())) return false;
+    if (!row) await db.scheduledJob.create({ data: { name: job.name, nextRunAt: now } });
+    await db.scheduledJob.update({ where: { name: job.name }, data: { lastStartedAt: now } });
+    let ok = true;
+    let details: Record<string, unknown> = {};
+    let error: string | null = null;
+    try {
+      details = await job.run();
+    } catch (e) {
+      ok = false;
+      error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+      console.error(`[worker] job ${job.name} failed: ${error}`);
+    }
+    await db.scheduledJob.update({
+      where: { name: job.name },
+      data: { lastFinishedAt: new Date(), lastOk: ok, lastError: error, lastDetails: details as Prisma.InputJsonObject, runCount: { increment: 1 }, nextRunAt: new Date(Date.now() + job.everyMs) },
+    });
+    return true;
+  });
+  return r.ran && r.value;
+}
 
 /** Reads every pull source of booking e-mails (none until a receiving service is chosen). */
 export async function pollInboundEmails(): Promise<{ received: number; failed: number }> {
@@ -151,6 +192,13 @@ export async function tick(): Promise<void> {
     if (inboundEmailSources().length) await runExclusive(jobLocker(), "job:inbound-email-poll", () => pollInboundEmails());
   } catch (e) {
     console.error(`[worker] booking e-mails: ${(e as Error).message}`);
+  }
+  for (const job of INTERVAL_JOBS) {
+    try {
+      await runIntervalJob(job);
+    } catch (e) {
+      console.error(`[worker] job ${job.name}: ${(e as Error).message}`);
+    }
   }
   for (const job of DAILY_JOBS) {
     try {

@@ -18,6 +18,7 @@ import { decryptDocument, decryptIdentity, documentNeedsRotation, encryptDocumen
 import { fileStorage } from "../lib/storage";
 import { bytesKeyId, envelopeKeyId } from "../lib/secrets/envelope";
 import { decryptEmailDetails, decryptRawEmail, encryptEmailDetails, encryptRawEmail } from "../lib/secrets/inbound-email";
+import { decryptBody, decryptGuest, decryptTranslation, encryptBody, encryptGuest, encryptTranslation } from "../lib/secrets/messaging";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 const ring = keyringFromEnv();
@@ -74,6 +75,32 @@ async function main() {
     } catch (e) {
       failed += 1;
       console.error(`inbound e-mail ${m.id}: ${(e as Error).message}`);
+    }
+  }
+  // Messagerie (Lot 8): the guests' identity of each conversation, message texts and translations (attachments: not yet).
+  for (const c of await prisma.conversation.findMany({ where: { guestEnc: { not: null } }, select: { id: true, organizationId: true, guestEnc: true } })) {
+    if (envelopeKeyId(c.guestEnc!) === ring.current.id) continue;
+    try {
+      const ctx = { organizationId: c.organizationId, conversationId: c.id };
+      await prisma.conversation.update({ where: { id: c.id }, data: { guestEnc: encryptGuest(decryptGuest(c.guestEnc, ctx, ring), ctx, ring) } });
+      rotated += 1;
+    } catch (e) {
+      failed += 1;
+      console.error(`conversation ${c.id}: ${(e as Error).message}`);
+    }
+  }
+  for (const m of await prisma.message.findMany({ select: { id: true, organizationId: true, bodyEnc: true, translationEnc: true } })) {
+    const ctx = { organizationId: m.organizationId, messageId: m.id };
+    try {
+      const body = envelopeKeyId(m.bodyEnc) !== ring.current.id ? encryptBody(decryptBody(m.bodyEnc, ctx, ring), ctx, ring) : null;
+      const tr = m.translationEnc && envelopeKeyId(m.translationEnc) !== ring.current.id ? encryptTranslation(decryptTranslation(m.translationEnc, ctx, ring), ctx, ring) : null;
+      if (body || tr) {
+        await prisma.message.update({ where: { id: m.id }, data: { ...(body && { bodyEnc: body }), ...(tr && { translationEnc: tr }) } });
+        rotated += 1;
+      }
+    } catch (e) {
+      failed += 1;
+      console.error(`message ${m.id}: ${(e as Error).message}`);
     }
   }
   // Identity fiches and scans (Lot 5).

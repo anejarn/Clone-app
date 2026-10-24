@@ -135,3 +135,14 @@ Routes (never cached; anything not allowed is the same `404`, so an answer never
 - `GET /api/owner-documents/<id>` → a document shared with an owner, for the associés and that owner.
 - `GET /api/finances/expenses/<id>/receipt` → also for the home's owner once the expense is validated (Lot 6a).
 - `GET /proprietaire/langue?l=fr|ar|en&retour=/proprietaire/…` → keeps the portal's language in the cookie `sigma_owner_lang`, then 303 to the portal page.
+
+## Messagerie (Lot 8a)
+
+| Method & path | Who | Returns |
+|---|---|---|
+| `GET /api/admin/messagerie/pieces/<messageId>/<index>` | ADMIN (2FA) of the message's organization | An attachment of a received message (JPEG/PNG/WebP inline, PDF as a download), decrypted · `private, no-store`, sandboxed, `nosniff` · `404` for anything else (another organization's included) |
+| `GET /api/messaging/whatsapp` · `POST` | the WhatsApp Business provider (none chosen) | Without a provider: `404 WHATSAPP_DISABLED`. With one (`setWhatsappWebhookProvider`): GET = the provider's handshake answer (else `403`); POST = signature checked (`401 BAD_SIGNATURE`), 1 MB, each message threaded to the sender's stay or conversation, idempotent on its id → `200 { received, duplicates, failed }` · `no-store` |
+
+Server actions in `app/admin/messagerie/actions.ts` (ADMIN with double authentification, `requireAdminAction("/admin/messagerie")`; another organization's ids are « introuvable »): `sendReplyAction(conversationId)` (`channel` WHATSAPP/EMAIL/AIRBNB/BOOKING/AGODA/TRIPCOM/SMS, `text` ≤ 8 000, `subject`) → `{ sentId, delivered }` (MANUAL without a provider), `addNoteAction(conversationId)` (`note`), `markSentAction(messageId, route)` (`whatsapp`/`email`/`copy`), `setConversationStatusAction(id, OPEN|PENDING|CLOSED)`, `assignConversationAction(id)` (`assigneeId`, an active ADMIN, empty = nobody), `markReadAction(id)`, `translateAction(messageId)` (`language`, `translation`, `intent` = `manual` or `auto` — no provider: refused), `openBookingConversationAction(bookingId)` (redirects to the conversation), `prepareAutoMessageAction(id)`, `skipAutoMessageAction(id)`, `saveTemplateAction(templateId | null)` (`name`, `trigger`, `body_fr|es|en`, `subject_fr|es|en`, `enabled`, `sendAt` HH:MM, `channel` AUTO/WHATSAPP/EMAIL/PLATFORM; unknown placeholders and any code or password refused), `deleteTemplateAction(id)`, `createDefaultTemplatesAction()`, `setListingAutoMessagesAction(listingId)` (`enabled`, `on_<TRIGGER>`).
+
+`POST /api/inbound-email/<token>` (Lot 7b) now also answers `PROCESSED` with outcome `INBOX` for a guest's message (a platform's message notification or a direct e-mail), added to the Messagerie.

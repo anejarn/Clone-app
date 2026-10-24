@@ -3,6 +3,7 @@ import { platformAmounts, ENTRY_LIMITS } from "@/lib/admin/booking-form";
 import { isPlatformSource, type PlatformSource } from "@/lib/admin/booking-sources";
 import { addDays, isoDay } from "@/lib/admin/calendar";
 import { contentKey, matchListing, messageKey, parseBookingEmail, rawHash, type ParsedBookingEmail } from "@/lib/channels/email";
+import { readInboxEmail, type InboxEmail } from "@/lib/channels/messaging/email-inbox";
 import { todayInTimeZone } from "@/lib/dates";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { BookingSource, InboundEmailKind, InboundEmailStatus, InboundEmailVia } from "@/lib/generated/prisma/enums";
@@ -15,6 +16,7 @@ import { db } from "../../db";
 import { refreshExistingBookingTax } from "../../declarations/tax";
 import { AppError } from "../../errors";
 import { notifyConflicts, notifyEmailQueue, type ConflictAlert } from "../alerts";
+import { recordInboxEmail } from "../../messaging/inbound";
 import { ensureFeed } from "../feeds";
 
 /**
@@ -34,7 +36,10 @@ import { ensureFeed } from "../feeds";
  * - nights already taken → a ChannelConflict (origin EMAIL) like an import, notified, exported as busy;
  * - anything not certain (unknown platform, home not recognized or ambiguous, code or dates unreadable, a failed
  *   DKIM/DMARC check, the cancellation of a booking Sigma doesn't have) → PENDING in « E-mails à traiter », notified;
- *   spam and guest messages → IGNORED.
+ *   spam and automatic mailings → IGNORED;
+ * - a guest's message (Lot 8: a platform's « Nouveau message de … » notification, or an e-mail written to the address
+ *   by a guest or anyone) → the inbox (lib/server/messaging/inbound.ts), PROCESSED with the outcome INBOX: threaded to
+ *   the stay by the platform's reservation code or the sender's address, its text and attachments encrypted.
  * Idempotent: one row per (organization, Message-ID) — a message received again returns the first outcome —, the
  * same content forwarded again is a DUPLICATE, and re-applying an e-mail to its booking changes nothing. Every
  * message and every change is audited (codes and outcomes, never the guest's name or the text).
@@ -381,6 +386,15 @@ export interface IngestInput {
   today?: Date;
 }
 
+function inboxOf(raw: Uint8Array, parsed: ParsedBookingEmail): InboxEmail | null {
+  try {
+    return readInboxEmail(raw, parsed);
+  } catch (e) {
+    console.error(`inbox e-mail unreadable: ${(e as Error).message}`);
+    return null;
+  }
+}
+
 function readSafely(raw: Uint8Array, now: Date): ParsedBookingEmail {
   try {
     return parseBookingEmail(raw, now);
@@ -407,7 +421,9 @@ export async function ingestInboundEmail(input: IngestInput): Promise<IngestResu
   const resultSelect = { id: true, status: true, reason: true, outcome: true, bookingId: true } as const;
   const seen = await db.inboundEmail.findUnique({ where: { organizationId_messageIdHash: { organizationId, messageIdHash } }, select: resultSelect });
   if (seen) return asResult(seen, true);
-  const ck = contentKey(parsed);
+  const inbox = inboxOf(raw, parsed);
+  // Guests' messages are told apart by their Message-ID only: two messages about one booking have the same « content ».
+  const ck = inbox ? null : contentKey(parsed);
   const encCtx = { organizationId, messageIdHash };
   const base = {
     organizationId,
@@ -432,7 +448,14 @@ export async function ingestInboundEmail(input: IngestInput): Promise<IngestResu
       const { row, decision } = await db.$transaction(
         async (tx) => {
           const prior = ck ? await tx.inboundEmail.findFirst({ where: { organizationId, contentKey: ck, status: "PROCESSED" }, select: { id: true, listingId: true, bookingId: true }, orderBy: { receivedAt: "asc" } }) : null;
-          const decision: Decision = prior ? { status: "DUPLICATE", outcome: "SAME_CONTENT", listingId: prior.listingId, bookingId: prior.bookingId } : await applyParsed(tx, parsed, { organizationId, actorId: input.actorId ?? null, today: input.today });
+          let messageId: string | null = null;
+          let decision: Decision;
+          if (prior) decision = { status: "DUPLICATE", outcome: "SAME_CONTENT", listingId: prior.listingId, bookingId: prior.bookingId };
+          else if (inbox) {
+            const r = await recordInboxEmail(tx, inbox, { organizationId, externalId: `email:${messageIdHash}`, receivedAt: now, actorId: input.actorId ?? null });
+            messageId = r.messageId;
+            decision = { status: "PROCESSED", outcome: "INBOX", listingId: r.listingId, bookingId: r.bookingId };
+          } else decision = await applyParsed(tx, parsed, { organizationId, actorId: input.actorId ?? null, today: input.today });
           const row = await tx.inboundEmail.create({
             data: {
               ...base,
@@ -446,6 +469,7 @@ export async function ingestInboundEmail(input: IngestInput): Promise<IngestResu
             },
             select: resultSelect,
           });
+          if (messageId) await tx.message.update({ where: { id: messageId }, data: { inboundEmailId: row.id } });
           await recordAudit(tx, {
             organizationId,
             actorId: input.actorId ?? null,

@@ -22,11 +22,15 @@ import { DEFAULT_CHECKLISTS } from "../lib/operations/checklist";
 import { encryptSecret } from "../lib/secrets/access-codes";
 import { encryptIdentity } from "../lib/secrets/identity";
 import { computeStayTax, taxGuests } from "../lib/tax/engine";
-import { backfillTasks } from "../lib/operations/sync";
 import { postExpense, syncBookingFinance } from "../lib/finance/post";
 import { priceStay, type PricingRule } from "../lib/pricing";
 import { lineTotals } from "../lib/concierge/pricing";
 import { localInstant } from "../lib/operations/schedule";
+import { backfillTasks, syncBookingTasks } from "../lib/operations/sync";
+import { DEFAULT_TEMPLATES } from "../lib/messaging/defaults";
+import { materializeAutoMessage } from "../lib/messaging/auto";
+import { syncBookingAutoMessages } from "../lib/messaging/plan";
+import { appendMessage, bookingConversation } from "../lib/messaging/store";
 import {
   AMENITIES,
   buildBookings,
@@ -37,6 +41,7 @@ import {
   DEMO_BACKUP_CODES,
   DEMO_CONCIERGE,
   DEMO_GUIDE_TOKENS,
+  DEMO_MESSAGING_REF,
   DEMO_RECOMMENDATIONS,
   demoAccessCodes,
   demoGuideTexts,
@@ -87,6 +92,10 @@ async function main() {
     // Guides, codes, photos and links go with their listings and bookings; the organizations' common recommendations don't.
     prisma.guideRecommendation.deleteMany(),
     prisma.wishlistItem.deleteMany(),
+    // Messagerie (Lot 8): conversations of a stay and automatic messages go with their bookings; the senders' own
+    // conversations and the templates are the organizations'.
+    prisma.conversation.deleteMany(),
+    prisma.messageTemplate.deleteMany(),
     prisma.booking.deleteMany(),
     prisma.review.deleteMany(),
     prisma.listingAmenity.deleteMany(),
@@ -233,15 +242,66 @@ async function main() {
   const requests = await seedConcierge(organizationId, guideLinks.find((g) => g.what === "séjour en cours")?.bookingId ?? null, today);
   // After the declarations: the splits carry the demo stay's taxe de séjour.
   const finance = await seedFinances(organizationId, listings, waiting.id, today);
+  const messaging = await seedMessaging(organizationId, today);
 
   console.log(
     `Seeded organization "${SIGMA_ORG.slug}", ${places.length} places, ${staff.length + owners.length + guests.length} users ` +
       `(${staff.length} staff, ${owners.length} owners), ${listings.length} listings ` +
       `(${listings.filter((l) => l.managementType === "SUBLEASE").length} sub-let), ` +
       `${reviews.length} reviews, ${bookings.length + platform.length + ownerBlocks.length} bookings ` +
-      `(${bookings.length} direct, ${platform.length} from platforms, ${ownerBlocks.length} owner blocks), ${rules.length} price rules, ${tasks.created} field tasks, 2 breakdown reports, ${guideLinks.length} demo guide links, ${travelers} fictitious travellers and a demo taxe de séjour rate, ${DEMO_PARTNERS.length} demo partners, ${DEMO_SERVICES.length} services and ${requests} service requests, ${finance.splits} booking splits and ${finance.expenses} expenses.`,
+      `(${bookings.length} direct, ${platform.length} from platforms, ${ownerBlocks.length} owner blocks), ${rules.length} price rules, ${tasks.created} field tasks, 2 breakdown reports, ${guideLinks.length} demo guide links, ${travelers} fictitious travellers and a demo taxe de séjour rate, ${DEMO_PARTNERS.length} demo partners, ${DEMO_SERVICES.length} services and ${requests} service requests, ${finance.splits} booking splits and ${finance.expenses} expenses, ${messaging.templates} message templates and ${messaging.auto} automatic messages planned.`,
   );
   for (const g of guideLinks) console.log(`  Guide (${g.what}): ${(process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/guide/${g.token}`);
+}
+
+/**
+ * Messagerie (Lot 8): Sigma's default templates (fr/es/en), the automatic messages of every stay not over yet planned
+ * by the app's own code (as stays already there: no confirmation message), and, dev and test databases only, a demo
+ * Airbnb stay arriving tomorrow (« DEMO » guest, Spanish) with a guest's message received from Airbnb's notification
+ * e-mail threaded to it and its J-1 message prepared, waiting in « À envoyer ».
+ */
+async function seedMessaging(organizationId: string, today: Date): Promise<{ templates: number; auto: number }> {
+  await prisma.messageTemplate.createMany({
+    data: DEFAULT_TEMPLATES.map((t, position) => ({ organizationId, trigger: t.trigger, name: t.name, bodies: t.bodies, subjects: t.subjects, channel: t.channel ?? "AUTO", position })),
+  });
+  const now = new Date();
+  const ids = await prisma.booking.findMany({ where: { organizationId, status: "CONFIRMED", source: { not: "OWNER" }, checkOut: { gte: today } }, select: { id: true } });
+  for (const { id } of ids) await prisma.$transaction((tx) => syncBookingAutoMessages(tx, id, { now, backfill: true }));
+  if (process.env.NODE_ENV !== "production") {
+    const DAY = 86_400_000;
+    const from = new Date(today.getTime() + DAY);
+    const to = new Date(today.getTime() + 4 * DAY);
+    const home = await prisma.listing.findFirst({
+      where: { organizationId, category: "HOME", minNights: { lte: 3 }, // Nothing within a week of the stay: the demo stays of other tests keep their neighbours.
+        bookings: { none: { checkIn: { lt: new Date(to.getTime() + 7 * DAY) }, checkOut: { gt: new Date(today.getTime() - 7 * DAY) } } } },
+      orderBy: { id: "asc" },
+      select: { id: true },
+    });
+    if (home) {
+      const b = await prisma.booking.create({
+        data: { organizationId, listingId: home.id, source: "AIRBNB", externalRef: DEMO_MESSAGING_REF, guestName: "Elena DEMO-Messagerie", guestPhone: "+34 600 000 042", guestLocale: "es", checkIn: from, checkOut: to, adults: 2, createdAt: new Date(now.getTime() - 6 * DAY) },
+        select: { id: true },
+      });
+      await prisma.$transaction(async (tx) => {
+        await syncBookingTasks(tx, b.id, { now, backfill: true });
+        const conv = await bookingConversation(tx, organizationId, b.id);
+        await appendMessage(tx, {
+          organizationId,
+          conversationId: conv.id,
+          direction: "IN",
+          channel: "AIRBNB",
+          text: "Hola, ¿podemos llegar hacia las 13:00? Gracias.",
+          subject: "Nuevo mensaje de Elena",
+          language: "es",
+          externalId: "demo:airbnb-message",
+          createdAt: new Date(now.getTime() - 3_600_000),
+        });
+      });
+      const j1 = await prisma.autoMessage.findFirst({ where: { bookingId: b.id, trigger: "BEFORE_ARRIVAL_1D", status: "SCHEDULED" }, select: { id: true } });
+      if (j1) await prisma.$transaction((tx) => materializeAutoMessage(tx, j1.id, { now, canSend: () => false, force: true }));
+    }
+  }
+  return { templates: DEFAULT_TEMPLATES.length, auto: await prisma.autoMessage.count({ where: { organizationId, status: { in: ["SCHEDULED", "CREATED"] } } }) };
 }
 
 /**

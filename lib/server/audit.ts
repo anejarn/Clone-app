@@ -37,6 +37,11 @@ import { db } from "./db";
  * generated (owner, month, version, SHA-256, net due), every transfer to an owner recorded or reversed (amount, date,
  * bank reference, reason), the statements' header (organization branding), documents shared with owners (added,
  * deleted: kind, title, size — never the file).
+ * The messaging (Lot 8, lib/messaging/, lib/server/messaging/): conversations created, linked to a stay, assigned, their
+ * status; every message received (channel, conversation, stay), written, marked sent (how, whether a provider delivered
+ * it), every internal note and translation typed — never a text, a name, a phone or an address; templates created,
+ * changed (which fields), deleted; a home's automatic messages turned on or off; every automatic message created
+ * (trigger, channel, delivery), skipped by hand or prepared ahead.
  */
 
 export type AuditAction =
@@ -151,13 +156,29 @@ export type AuditAction =
   | "owner_payout.reversed"
   | "owner_document.added"
   | "owner_document.deleted"
-  | "organization.branding_updated";
+  | "organization.branding_updated"
+  | "conversation.created"
+  | "conversation.status_changed"
+  | "conversation.assigned"
+  | "conversation.linked"
+  | "message.received"
+  | "message.created"
+  | "message.sent"
+  | "message.note_added"
+  | "message.translation_set"
+  | "message_template.created"
+  | "message_template.updated"
+  | "message_template.deleted"
+  | "listing.auto_messages_updated"
+  | "auto_message.created"
+  | "auto_message.skipped"
+  | "auto_message.prepared";
 
 export interface AuditEntry {
   organizationId: string;
   actorId: string | null;
   action: AuditAction;
-  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document";
+  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message";
   targetId: string;
   details?: Prisma.InputJsonObject;
 }

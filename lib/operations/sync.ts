@@ -1,6 +1,7 @@
 import { todayInTimeZone } from "../dates";
 import { syncBookingFinance } from "../finance/post";
 import type { Prisma } from "../generated/prisma/client";
+import { syncBookingAutoMessages } from "../messaging/plan";
 import { DEFAULT_CHECKLISTS, templateItems, type ChecklistTemplateItem } from "./checklist";
 import { stayTaskSpecs, stayTimes, type TaskKind } from "./schedule";
 
@@ -25,6 +26,7 @@ import { stayTaskSpecs, stayTimes, type TaskKind } from "./schedule";
  *
  * The same call keeps the stay's financial split and journal entries up to date (Lot 6, lib/finance/post.ts:
  * syncBookingFinance), so that no booking write can miss them; `actorId` is the associé who acted (null: the system).
+ * And the stay's automatic messages (Lot 8, lib/messaging/plan.ts: syncBookingAutoMessages).
  */
 
 type Tx = Prisma.TransactionClient;
@@ -60,7 +62,7 @@ export function itemsData(organizationId: string, taskId: string, items: readonl
 export async function syncBookingTasks(
   tx: Tx,
   bookingId: string,
-  opts: { today?: Date; now?: Date; previous?: { checkIn: Date; checkOut: Date }; actorId?: string | null } = {},
+  opts: { today?: Date; now?: Date; previous?: { checkIn: Date; checkOut: Date }; actorId?: string | null; backfill?: boolean } = {},
 ): Promise<SyncResult> {
   const result: SyncResult = { created: 0, moved: 0, cancelled: 0 };
   const b = await tx.booking.findUnique({
@@ -114,6 +116,8 @@ export async function syncBookingTasks(
   }
   await refreshTurnovers(tx, b.listingId, days);
   await syncBookingFinance(tx, b.id, { actorId: opts.actorId ?? null, now });
+  // The stay's automatic messages (Lot 8): planned, moved with the dates, cancelled with the stay.
+  await syncBookingAutoMessages(tx, b.id, { now, backfill: opts.backfill });
   return result;
 }
 
@@ -156,7 +160,7 @@ export async function backfillTasks(client: Tx, opts: { organizationId?: string;
   });
   const total: SyncResult & { bookings: number } = { created: 0, moved: 0, cancelled: 0, bookings: bookings.length };
   for (const { id } of bookings) {
-    const r = await syncBookingTasks(client, id, { today: opts.today });
+    const r = await syncBookingTasks(client, id, { today: opts.today, backfill: true });
     total.created += r.created;
     total.moved += r.moved;
     total.cancelled += r.cancelled;

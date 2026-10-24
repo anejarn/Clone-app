@@ -317,3 +317,47 @@ write("airbnb-dkim-fail-fr.eml",
     "Message-ID: <fixture-airbnb-dkim-fail@forged.example>\n"
     "Content-Type: text/plain; charset=utf-8\n\n"
     "Camille Testeur a annulé sa réservation HMTEST1234.\nArrivée : 12/07/2027\nDépart : 15/07/2027\n")
+
+# ---------- Guests' messages (Lot 8: inbox) ----------
+
+write("airbnb-message-fr.eml",
+    "From: Airbnb <automated@airbnb.com>\n"
+    "To: reservations@sigma-test.example\n"
+    f"Subject: {ew('Nouveau message de Camille Testeur')}\n"
+    "Date: Sat, 10 Jul 2027 09:00:00 +0000\n"
+    "Message-ID: <fixture-airbnb-message-fr@airbnb.example>\n"
+    "Content-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n"
+    + qp("Camille Testeur vous a envoyé un message au sujet de la réservation HMTEST1234 :\n\n« Bonjour ! Pouvons-nous arriver vers 13 h ? Merci. »\n\nRépondre dans l'application\n"))
+
+write("booking-message-en.eml",
+    "From: Booking.com <noreply@booking.com>\n"
+    "To: reservations@sigma-test.example\n"
+    "Subject: You have a new message from a guest\n"
+    "Date: Sun, 11 Jul 2027 18:30:00 +0000\n"
+    "Message-ID: <fixture-booking-message-en@booking.example>\n"
+    "Content-Type: text/plain; charset=utf-8\n\n"
+    "Booking number: 4012345678\n\nJordan Example wrote:\nIs there a parking space near the riad?\nWe arrive by car.\n\nReply to this message in the extranet.\n")
+
+write("guest-direct-fr.eml",
+    "From: Ana Exemple <ana.exemple@example.test>\n"
+    "To: reservations@sigma-test.example\n"
+    f"Subject: {ew('Question sur le parking')}\n"
+    "Date: Mon, 12 Jul 2027 08:00:00 +0000\n"
+    "Message-ID: <fixture-guest-direct-fr@example.test>\n"
+    "MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=\"sigma-mix-01\"\n\n"
+    "--sigma-mix-01\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n"
+    + qp("Bonjour,\n\nY a-t-il un parking près du riad ? Je joins le plan.\n\nAna\n\nLe dim. 11 juil. 2027 à 10:00, Sigma a écrit :\n> Bienvenue !\n") +
+    "\n--sigma-mix-01\nContent-Type: image/png; name=\"plan.png\"\nContent-Disposition: attachment; filename=\"plan.png\"\nContent-Transfer-Encoding: base64\n\n"
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\n"
+    "--sigma-mix-01--\n")
+
+write("newsletter-bulk-en.eml",
+    "From: City Guide <news@city-guide.test>\n"
+    "To: reservations@sigma-test.example\n"
+    "Subject: This week in Marrakech\n"
+    "List-Unsubscribe: <https://city-guide.test/unsubscribe>\n"
+    "Precedence: bulk\n"
+    "Date: Mon, 12 Jul 2027 07:00:00 +0000\n"
+    "Message-ID: <fixture-newsletter@city-guide.test>\n"
+    "Content-Type: text/plain; charset=utf-8\n\n"
+    "Concerts, markets and more this week.\n")
