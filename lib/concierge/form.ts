@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PartnerChannel, ServiceCategory, ServicePaymentMethod, ServicePricingModel } from "@/lib/generated/prisma/enums";
+import type { PartnerChannel, ServiceCategory, ServicePaymentMethod, ServicePricingModel, StayAdjustment } from "@/lib/generated/prisma/enums";
 import { GUEST_LOCALES } from "@/lib/i18n/locales";
 import { readLocalized, type Localized } from "@/lib/i18n/localized";
 import { dirhamsToCentimes } from "@/lib/money";
@@ -148,7 +148,12 @@ export interface ServiceInput {
   leadTimeHours: number;
   position: number;
   active: boolean;
+  /** Lot 9b: an early check-in / late check-out (both null for any other service). */
+  stayAdjustment: StayAdjustment | null;
+  stayAdjustMinutes: number | null;
 }
+
+export const STAY_ADJUST_LIMITS = { minMinutes: 30, maxMinutes: 720 } as const;
 
 const OPTION_ID_RE = /^[a-z0-9]{1,16}$/;
 
@@ -209,10 +214,23 @@ export function parseServiceForm(values: Record<string, string>, newId: () => st
     errors.option0_sale = "Sur devis : les options n'ont pas de prix (le devis les comprend)";
   }
 
+  // Lot 9b: early check-in / late check-out sold as a service: how many minutes it moves the time, one unit or trip.
+  const adj = (values.stayAdjustment ?? "").trim();
+  let stayAdjustment: StayAdjustment | null = null;
+  let stayAdjustMinutes: number | null = null;
+  if (adj === "EARLY_CHECKIN" || adj === "LATE_CHECKOUT") {
+    stayAdjustment = adj;
+    const raw = (values.stayAdjustMinutes ?? "").trim();
+    const n = /^\d{1,4}$/.test(raw) ? Number(raw) : NaN;
+    if (!(n >= STAY_ADJUST_LIMITS.minMinutes && n <= STAY_ADJUST_LIMITS.maxMinutes)) errors.stayAdjustMinutes = `Décalage : un nombre de minutes entre ${STAY_ADJUST_LIMITS.minMinutes} et ${STAY_ADJUST_LIMITS.maxMinutes}`;
+    else stayAdjustMinutes = n;
+    if (pricingModel.success && pricingModel.data !== "PER_UNIT" && pricingModel.data !== "PER_TRIP") errors.pricingModel = "Arrivée anticipée / départ tardif : tarification à l'unité ou au trajet (une seule fois par séjour)";
+  } else if (adj !== "") errors.stayAdjustment = "Type : choisissez dans la liste";
+
   if (Object.keys(errors).length || !category.success || !pricingModel.success) return { ok: false, fieldErrors: errors };
   return {
     ok: true,
-    input: { partnerId, category: category.data, title, description, availability, pricingModel: pricingModel.data, salePriceCents, partnerPriceCents, options, leadTimeHours, position, active: values.active === "on" },
+    input: { partnerId, category: category.data, title, description, availability, pricingModel: pricingModel.data, salePriceCents, partnerPriceCents, options, leadTimeHours, position, active: values.active === "on", stayAdjustment, stayAdjustMinutes },
   };
 }
 

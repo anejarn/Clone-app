@@ -58,6 +58,8 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
             leadTimeHours: service.leadTimeHours,
             position: service.position,
             active: service.active,
+            stayAdjustment: service.stayAdjustment,
+            stayAdjustMinutes: service.stayAdjustMinutes,
           }}
         />
         <ServicePhotoForm serviceId={service.id} photoUrl={service.photoUrl} />

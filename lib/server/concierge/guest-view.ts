@@ -5,16 +5,21 @@ import { earliestDay } from "@/lib/concierge/request";
 import { todayInTimeZone } from "@/lib/dates";
 import { formatDate } from "@/lib/format";
 import type { Prisma } from "@/lib/generated/prisma/client";
-import type { ServiceCategory, ServicePricingModel, ServiceRequestStatus } from "@/lib/generated/prisma/enums";
+import type { ServiceCategory, ServicePricingModel, ServiceRequestStatus, StayAdjustment } from "@/lib/generated/prisma/enums";
 import type { GuestLocale } from "@/lib/i18n/locales";
 import { pickLocalized } from "@/lib/i18n/localized";
 import { formatTimeOfDay } from "@/lib/operations/schedule";
+import { stayAdjustmentCheck } from "@/lib/upsell/proposals";
 import { db } from "../db";
 
 /**
  * What the guest's welcome guide shows of the conciergerie (Lot 4b): the organization's active services in the guest's
  * language and the requests of this stay with their status, for a link already resolved by lib/server/guide/guest.ts.
  * Built field by field: the sale price, never the partner's price, the margin, the partner or the team's note.
+ *
+ * Lot 9b: an early check-in / late check-out service is listed only while the cleaning schedule allows it (and its
+ * time is still the lead time away), not already asked by the stay, with its day and time fixed (the arrival day at
+ * the earlier time, the departure day at the later one).
  */
 
 export interface GuestService {
@@ -29,6 +34,8 @@ export interface GuestService {
   options: { id: string; label: string; priceCents: number; perUnit: boolean }[];
   leadTimeHours: number;
   hasPhoto: boolean;
+  /** Lot 9b: an early check-in / late check-out, with its fixed day (yyyy-MM-dd, and JJ/MM/AAAA) and time. */
+  adjustment: { kind: StayAdjustment; day: string; dateLabel: string; time: string } | null;
 }
 
 export interface GuestServiceRequest {
@@ -69,6 +76,8 @@ const guestServiceSelect = {
   options: true,
   leadTimeHours: true,
   photoKey: true,
+  stayAdjustment: true,
+  stayAdjustMinutes: true,
 } satisfies Prisma.ServiceSelect;
 
 function toGuestService(s: Prisma.ServiceGetPayload<{ select: typeof guestServiceSelect }>, locale: GuestLocale): GuestService {
@@ -83,6 +92,7 @@ function toGuestService(s: Prisma.ServiceGetPayload<{ select: typeof guestServic
     options: readServiceOptions(s.options).map((o) => ({ id: o.id, label: pickLocalized(o.label, locale)?.text ?? "", priceCents: o.saleCents, perUnit: o.perUnit })),
     leadTimeHours: s.leadTimeHours,
     hasPhoto: !!s.photoKey,
+    adjustment: null,
   };
 }
 
@@ -114,6 +124,7 @@ export async function guestConcierge(
         titleSnapshot: true,
         saleTotalCents: true,
         paidAt: true,
+        serviceId: true,
         service: { select: { title: true } },
       },
       orderBy: [{ scheduledAt: "asc" }, { id: "asc" }],
@@ -121,8 +132,21 @@ export async function guestConcierge(
     }),
   ]);
   const localToday = todayInTimeZone(booking.listing.place.timezone, opts.now.getTime());
+  const asked = new Set(requests.filter((r) => r.status !== "CANCELLED" && r.status !== "REFUSED").map((r) => r.serviceId));
+  const shown: GuestService[] = [];
+  for (const s of services) {
+    const g = toGuestService(s, locale);
+    if (!g.title) continue;
+    if (s.stayAdjustment && s.stayAdjustMinutes) {
+      if (!opts.open || asked.has(s.id)) continue;
+      const f = await stayAdjustmentCheck(db, link.bookingId, s.stayAdjustment, s.stayAdjustMinutes);
+      if (!f.ok || f.at.getTime() < opts.now.getTime() + s.leadTimeHours * 3_600_000) continue;
+      g.adjustment = { kind: s.stayAdjustment, day: iso(f.day), dateLabel: formatDate(f.day), time: formatTimeOfDay(f.minutes) };
+    }
+    shown.push(g);
+  }
   return {
-    services: services.map((s) => toGuestService(s, locale)).filter((s) => s.title),
+    services: shown,
     requests: requests.map((r) => ({
       id: r.id,
       reference: requestReference(r.id),

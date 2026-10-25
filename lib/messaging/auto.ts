@@ -4,6 +4,9 @@ import type { BookingSource, MessageChannel, TemplateChannel } from "../generate
 import { checkinUrl, generateGuideToken, guideUrl, hashGuideToken } from "../guide/token";
 import { formatTimeOfDay, stayTimes } from "../operations/schedule";
 import { decryptSecret, encryptSecret, SecretDecryptError } from "../secrets/access-codes";
+import { proposalBlock } from "../upsell/message";
+import { isUpsellTrigger } from "../upsell/moments";
+import { stayProposals } from "../upsell/proposals";
 import { triggerDeadline, triggerInstant, type StayTiming } from "./schedule";
 import { audit, bookingConversation, bookingGuest, appendMessage } from "./store";
 import { firstName, readTexts, renderTemplate, type PlaceholderValues } from "./template";
@@ -18,6 +21,12 @@ import { firstName, readTexts, renderTemplate, type PlaceholderValues } from "./
  * The channel (lib/messaging/auto.ts resolveChannel): the template's choice; AUTO = the platform's messaging for a
  * platform booking (Airbnb, Booking.com, Agoda, Trip.com), else WhatsApp when the guest has a phone, else e-mail.
  * The message is QUEUED when `canSend(channel)` (a provider will deliver it), else MANUAL (« À envoyer »).
+ *
+ * Lot 9b, « ventes au bon moment »: when the organization proposes services at this moment (lib/upsell/proposals.ts:
+ * the moment's setting, the home not opted out, early check-in / late check-out only if the cleaning schedule allows
+ * it), a proposal block is added at the end of the text (lib/upsell/message.ts: each service, its sale price and a link
+ * to the guide with it preselected) and the proposal is recorded (upsell_offers, with the message) to measure what it
+ * brings in (lib/upsell/stats.ts).
  */
 
 type Tx = Prisma.TransactionClient;
@@ -67,7 +76,11 @@ async function stayGuideToken(tx: Tx, organizationId: string, bookingId: string)
 }
 
 /** The values of a stay's placeholders. */
-export async function stayValues(tx: Tx, bookingId: string, opts: { withGuideLink?: boolean } = {}): Promise<{ values: PlaceholderValues; locale: string | null; contact: { name: string | null; phone: string | null; email: string | null } }> {
+export async function stayValues(
+  tx: Tx,
+  bookingId: string,
+  opts: { withGuideLink?: boolean } = {},
+): Promise<{ values: PlaceholderValues; locale: string | null; contact: { name: string | null; phone: string | null; email: string | null }; guideToken: string | null }> {
   const b = await tx.booking.findUniqueOrThrow({
     where: { id: bookingId },
     select: {
@@ -87,6 +100,7 @@ export async function stayValues(tx: Tx, bookingId: string, opts: { withGuideLin
   return {
     locale: g.locale,
     contact: { name: g.name, phone: g.phone, email: g.email },
+    guideToken: token,
     values: {
       prenom: firstName(g.name),
       nom: g.name,
@@ -99,6 +113,8 @@ export async function stayValues(tx: Tx, bookingId: string, opts: { withGuideLin
       lien_guide: token ? guideUrl(origin, token, g.locale) : null,
       // Lot 9a: the online check-in, a page of the same guide link.
       lien_enregistrement: token ? checkinUrl(origin, token, g.locale) : null,
+      // Lot 9b: the review form of the guide, open after the departure.
+      lien_avis: token ? `${guideUrl(origin, token, g.locale)}#avis` : null,
       wifi: b.listing.guide?.wifiName ?? null,
       conciergerie: b.organization.conciergePhone ?? b.organization.conciergeWhatsapp ?? null,
       organisation: b.organization.name,
@@ -150,8 +166,12 @@ export async function materializeAutoMessage(tx: Tx, autoMessageId: string, opts
   const at = triggerInstant({ trigger: row.trigger, sendAtMinutes: t.sendAtMinutes }, timing) ?? row.scheduledAt;
   if (now >= triggerDeadline(row.trigger, timing, at)) return skip("LATE");
 
-  const { values, locale, contact } = await stayValues(tx, row.bookingId);
+  const { values, locale, contact, guideToken } = await stayValues(tx, row.bookingId);
   const r = renderTemplate({ bodies: readTexts(t.bodies), subjects: readTexts(t.subjects) }, locale, values);
+  // Lot 9b: the moment's service proposals, at the end of the message (never without the guide link they point to).
+  const upsellTrigger = isUpsellTrigger(row.trigger) ? row.trigger : null;
+  const proposals = guideToken && upsellTrigger ? (await stayProposals(tx, row.bookingId, upsellTrigger, { now, locale: r.locale })).services : [];
+  const text = guideToken && upsellTrigger && proposals.length ? `${r.text}\n\n${proposalBlock(proposals, { locale: r.locale, origin: publicOriginFromEnv(), token: guideToken, trigger: upsellTrigger })}` : r.text;
   const channel = resolveChannel(t.channel, b.source, contact);
   const conv = await bookingConversation(tx, row.organizationId, row.bookingId, { actorId: opts.actorId ?? null });
   const queued = opts.canSend(channel);
@@ -160,7 +180,7 @@ export async function materializeAutoMessage(tx: Tx, autoMessageId: string, opts
     conversationId: conv.id,
     direction: "OUT",
     channel,
-    text: r.text,
+    text,
     subject: r.subject,
     language: r.locale,
     externalId: `auto:${row.id}`,
@@ -169,13 +189,21 @@ export async function materializeAutoMessage(tx: Tx, autoMessageId: string, opts
     createdAt: now,
   });
   await tx.autoMessage.update({ where: { id: row.id }, data: { messageId: m.id, missing: r.missing } });
+  if (proposals.length) {
+    const serviceIds = proposals.map((p) => p.id);
+    await tx.upsellOffer.upsert({
+      where: { bookingId_trigger: { bookingId: row.bookingId, trigger: row.trigger } },
+      create: { organizationId: row.organizationId, bookingId: row.bookingId, trigger: row.trigger, serviceIds, messageId: m.id, sentAt: now },
+      update: { serviceIds, messageId: m.id, sentAt: now },
+    });
+  }
   await audit(tx, {
     organizationId: row.organizationId,
     actorId: opts.actorId ?? null,
     action: opts.force ? "auto_message.prepared" : "auto_message.created",
     targetType: "auto_message",
     targetId: row.id,
-    details: { bookingId: row.bookingId, trigger: row.trigger, channel, delivery: queued ? "QUEUED" : "MANUAL", language: r.locale, missing: r.missing, scheduledAt: row.scheduledAt.toISOString() },
+    details: { bookingId: row.bookingId, trigger: row.trigger, channel, delivery: queued ? "QUEUED" : "MANUAL", language: r.locale, missing: r.missing, scheduledAt: row.scheduledAt.toISOString(), proposals: proposals.map((p) => p.id) },
   });
   return { kind: "CREATED", messageId: m.id, channel, queued };
 }

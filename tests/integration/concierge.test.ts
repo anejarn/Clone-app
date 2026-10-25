@@ -414,6 +414,7 @@ describe("a guest's request from the welcome guide", () => {
       options: [{ id: expect.any(String), label: "Massage 30 min", priceCents: 25_000, perUnit: true }],
       leadTimeHours: 4,
       hasPhoto: expect.any(Boolean),
+      adjustment: null,
     });
     expect(guide.services.services.find((s) => s.id === quoteId)).toMatchObject({ pricingModel: "ON_QUOTE", unitPriceCents: null });
     for (const secret of ["partnerPrice", "partnerCents", "partnerTotal", "margin", "unitPartner", PARTNER_PHONE, PARTNER_EMAIL, `Hammam partenaire ${TAG}`, "secret-note", "internalNote", "contactPhone", "+34 600 000 001", "22000", "28000"]) {

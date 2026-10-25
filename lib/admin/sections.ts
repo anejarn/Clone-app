@@ -35,7 +35,10 @@ export type AdminPath =
   | "/admin/conciergerie"
   | "/admin/conciergerie/gestion"
   | "/admin/conciergerie/demandes"
+  | "/admin/conciergerie/propositions"
   | "/admin/messagerie"
+  | "/admin/avis"
+  | "/admin/voyageurs-signales"
   | "/admin/finances"
   | "/admin/utilisateurs"
   | "/admin/parametres"
@@ -68,10 +71,16 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { href: "/admin/conciergerie/gestion", label: "Partenaires et services", roles: ["ADMIN"], ready: true, nav: false },
   // Guests' requests from the welcome guide: sent to the partner, followed, paid on the spot. Associés only.
   { href: "/admin/conciergerie/demandes", label: "Demandes de services", roles: ["ADMIN"], ready: true, nav: true },
+  // « Ventes au bon moment » (Lot 9b): service proposals by moment of the stay, their settings and conversion. Associés.
+  { href: "/admin/conciergerie/propositions", label: "Ventes au bon moment", roles: ["ADMIN"], ready: true, nav: false },
   // Messagerie (Lot 8): the unified inbox (WhatsApp, e-mail, the platforms' messages received by e-mail), the messages
   // to send by hand, the templates and automatic messages. Associés only in V1: guests' messages carry personal data and
   // the replies commit Sigma; agents keep their tasks (giving them the conversations of their own stays is for later).
   { href: "/admin/messagerie", label: "Messagerie", roles: ["ADMIN"], ready: true, nav: true },
+  // Reviews (Lot 9b): the site's, the guests' from the guide, the platforms' typed in; the team's replies. Associés.
+  { href: "/admin/avis", label: "Avis", roles: ["ADMIN"], ready: true, nav: true },
+  // The internal list of guests with a problem (Lot 9c, loi 09-08): associés only, never agents, owners or guests.
+  { href: "/admin/voyageurs-signales", label: "Voyageurs signalés", roles: ["ADMIN"], ready: true, nav: true },
   // Finances (Lot 6): split of every booking, expenses and receipts, monthly overview by home and owner, closing,
   // journal and accounting export. Associés only (agents never see an amount).
   { href: "/admin/finances", label: "Finances", roles: ["ADMIN"], ready: true, nav: true },
@@ -129,6 +138,20 @@ export const CONCIERGE_REQUESTS_PATH: AdminPath = "/admin/conciergerie/demandes"
 
 /** Messagerie (Lot 8): inbox, « À envoyer », templates. */
 export const MESSAGING_PATH: AdminPath = "/admin/messagerie";
+
+/** Lot 9b: « ventes au bon moment » (settings, conversion) and reviews (list, replies, platform reviews typed in). */
+export const UPSELL_PATH: AdminPath = "/admin/conciergerie/propositions";
+export const REVIEWS_PATH: AdminPath = "/admin/avis";
+
+/**
+ * Lot 9c: the internal list of guests with a problem. Its roles also decide who sees the warning on a booking's page
+ * and on the dashboard (canSeeGuestFlags): associés only.
+ */
+export const GUEST_FLAGS_PATH: AdminPath = "/admin/voyageurs-signales";
+
+export function canSeeGuestFlags(role: Role): boolean {
+  return (adminSection(GUEST_FLAGS_PATH).roles as readonly Role[]).includes(role);
+}
 
 /** Associés see and work on every task of the organization; an agent only on the tasks assigned to them. */
 export function canSeeAllTasks(role: Role): boolean {

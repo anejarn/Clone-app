@@ -1,0 +1,77 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { REVIEWS_PATH } from "@/lib/admin/sections";
+import { todayInTimeZone } from "@/lib/dates";
+import { formValues } from "@/lib/guide/form";
+import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
+import { parsePlatformReviewForm, parseReplyForm } from "@/lib/reviews/form";
+import { addPlatformReview, deleteTypedReview, replyToReview } from "@/lib/server/admin/reviews";
+import { requireAdminAction } from "@/lib/server/authz";
+import { AppError } from "@/lib/server/errors";
+import { ID_RE } from "@/lib/server/schemas";
+
+/**
+ * Avis (Lot 9b), associés only: every action checks the session, the role and double authentification again
+ * (requireAdminAction(REVIEWS_PATH)) and touches only the caller's organization (lib/server/admin/reviews.ts, which
+ * writes the audit trail).
+ */
+
+export interface ReviewFormState {
+  error?: string;
+  message?: string;
+  fieldErrors?: Record<string, string>;
+  values?: Record<string, string>;
+  saved?: number;
+}
+
+function failure(e: unknown): { error: string } {
+  if (e instanceof AppError) return { error: e.message };
+  throw e;
+}
+
+const NOT_FOUND = { error: "Avis introuvable." };
+
+export async function addPlatformReviewAction(prev: ReviewFormState, form: FormData): Promise<ReviewFormState> {
+  const a = await requireAdminAction(REVIEWS_PATH).catch(failure);
+  if ("error" in a) return a;
+  const values = formValues(form);
+  const parsed = parsePlatformReviewForm(values, todayInTimeZone(MARRAKECH_TIMEZONE));
+  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  try {
+    await addPlatformReview(a, parsed.input);
+  } catch (e) {
+    return { ...failure(e), values };
+  }
+  refresh();
+  return { message: "Avis enregistré.", saved: (prev.saved ?? 0) + 1 };
+}
+
+export async function replyReviewAction(reviewId: string, _prev: ReviewFormState, form: FormData): Promise<ReviewFormState> {
+  const a = await requireAdminAction(REVIEWS_PATH).catch(failure);
+  if ("error" in a) return a;
+  if (typeof reviewId !== "string" || !ID_RE.test(reviewId)) return NOT_FOUND;
+  const values = formValues(form);
+  const parsed = parseReplyForm(values);
+  if (!parsed.ok) return { error: parsed.error, values };
+  try {
+    await replyToReview(a, reviewId, parsed.reply);
+  } catch (e) {
+    return { ...failure(e), values };
+  }
+  refresh();
+  return { message: "Réponse enregistrée." };
+}
+
+export async function deleteReviewAction(reviewId: string): Promise<{ error?: string; message?: string }> {
+  const a = await requireAdminAction(REVIEWS_PATH).catch(failure);
+  if ("error" in a) return a;
+  if (typeof reviewId !== "string" || !ID_RE.test(reviewId)) return NOT_FOUND;
+  try {
+    await deleteTypedReview(a, reviewId);
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  return { message: "Avis supprimé." };
+}

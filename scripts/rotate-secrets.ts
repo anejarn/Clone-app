@@ -2,7 +2,7 @@
  * Re-encrypts every welcome-guide secret (access codes, Wi-Fi passwords, guide link tokens), the iCal feeds'
  * export tokens and import URLs (Lot 7), the booking e-mail webhook tokens and the stored booking e-mails (Lot 7b) with
  * the current
- * ACCESS_CODES_KEY, and every traveller's identity fiche and document scan (Lot 5) with the current IDENTITY_DOCS_KEY
+ * ACCESS_CODES_KEY (with the messaging and, Lot 9c, the notes of the list of guests with a problem), and every traveller's identity fiche and document scan (Lot 5) with the current IDENTITY_DOCS_KEY
  * (`pnpm secrets:rotate`). Rotation: set the new key in ACCESS_CODES_KEY / IDENTITY_DOCS_KEY, the old one in
  * ACCESS_CODES_PREVIOUS_KEYS / IDENTITY_DOCS_PREVIOUS_KEYS, restart the app, run this, then remove the old key.
  * Idempotent; values already on the current key are left alone. A value no key can read is reported and left as it
@@ -20,6 +20,7 @@ import { fileStorage } from "../lib/storage";
 import { bytesKeyId, envelopeKeyId } from "../lib/secrets/envelope";
 import { decryptEmailDetails, decryptRawEmail, encryptEmailDetails, encryptRawEmail } from "../lib/secrets/inbound-email";
 import { decryptBody, decryptGuest, decryptTranslation, encryptBody, encryptGuest, encryptTranslation } from "../lib/secrets/messaging";
+import { decryptFlagNote, encryptFlagNote } from "../lib/secrets/guest-flags";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 const ring = keyringFromEnv();
@@ -105,6 +106,18 @@ async function main() {
     }
   }
   // Identity fiches and scans (Lot 5).
+  // Lot 9c: the notes of the list of guests with a problem.
+  for (const f of await prisma.guestFlag.findMany({ select: { id: true, organizationId: true, noteEnc: true } })) {
+    if (envelopeKeyId(f.noteEnc) === ring.current.id) continue;
+    try {
+      const ctx = { organizationId: f.organizationId, flagId: f.id };
+      await prisma.guestFlag.update({ where: { id: f.id }, data: { noteEnc: encryptFlagNote(decryptFlagNote(f.noteEnc, ctx, ring), ctx, ring) } });
+      rotated += 1;
+    } catch (e) {
+      failed += 1;
+      console.error(`guest flag ${f.id}: ${(e as Error).message}`);
+    }
+  }
   for (const t of await prisma.traveler.findMany({ select: { id: true, organizationId: true, bookingId: true, identityEnc: true } })) {
     if (!identityNeedsRotation(t.identityEnc, identityRing)) continue;
     const ctx = { organizationId: t.organizationId, bookingId: t.bookingId, travelerId: t.id };

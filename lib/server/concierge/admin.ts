@@ -4,7 +4,7 @@ import { canSeePartnerPrices } from "@/lib/concierge/catalog";
 import { readServiceOptions, type PartnerInput, type ServiceInput, type ServiceOption } from "@/lib/concierge/form";
 import { marginBps } from "@/lib/concierge/pricing";
 import type { Prisma } from "@/lib/generated/prisma/client";
-import type { PartnerChannel, ServiceCategory, ServicePricingModel } from "@/lib/generated/prisma/enums";
+import type { PartnerChannel, ServiceCategory, ServicePricingModel, StayAdjustment } from "@/lib/generated/prisma/enums";
 import { readLocalized, type Localized } from "@/lib/i18n/localized";
 import { fileStorage } from "@/lib/storage";
 import { checkPhoto, IMAGE_EXTENSION } from "@/lib/storage/images";
@@ -150,6 +150,9 @@ export interface ServiceView {
   leadTimeHours: number;
   position: number;
   active: boolean;
+  /** Lot 9b: an early check-in / late check-out and its minutes. */
+  stayAdjustment: StayAdjustment | null;
+  stayAdjustMinutes: number | null;
   hasPhoto: boolean;
   photoUrl: string | null;
   /** Associés only. */
@@ -170,6 +173,8 @@ const serviceSelect = {
   leadTimeHours: true,
   position: true,
   active: true,
+  stayAdjustment: true,
+  stayAdjustMinutes: true,
   photoKey: true,
   partner: { select: { id: true, name: true, active: true } },
   _count: { select: { requests: true } },
@@ -194,6 +199,8 @@ function serviceView(actor: Authorized, s: Prisma.ServiceGetPayload<{ select: ty
     leadTimeHours: s.leadTimeHours,
     position: s.position,
     active: s.active,
+    stayAdjustment: s.stayAdjustment,
+    stayAdjustMinutes: s.stayAdjustMinutes,
     hasPhoto: !!s.photoKey,
     photoUrl: s.photoKey ? fileStorage().url(s.photoKey) : null,
     partner: full ? s.partner : null,
@@ -246,6 +253,8 @@ function serviceData(input: ServiceInput) {
     leadTimeHours: input.leadTimeHours,
     position: input.position,
     active: input.active,
+    stayAdjustment: input.stayAdjustment,
+    stayAdjustMinutes: input.stayAdjustMinutes,
   };
 }
 
@@ -260,6 +269,8 @@ function auditOf(input: ServiceInput | Prisma.ServiceGetPayload<{ select: typeof
     options: readServiceOptions(input.options).map((o) => ({ id: o.id, saleCents: o.saleCents, partnerCents: o.partnerCents, perUnit: o.perUnit })),
     leadTimeHours: input.leadTimeHours,
     active: input.active,
+    stayAdjustment: input.stayAdjustment,
+    stayAdjustMinutes: input.stayAdjustMinutes,
     partnerId: "partner" in input ? input.partner.id : input.partnerId,
   };
 }

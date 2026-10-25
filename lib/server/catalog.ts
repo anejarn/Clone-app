@@ -300,7 +300,9 @@ export async function getListing(orgId: string, id: string) {
       place: { select: placeSelect },
       photos: { select: { url: true, alt: true }, orderBy: { position: "asc" } },
       amenities: { select: { amenity: { select: { id: true, label: true, icon: true, group: true } } } },
+      // The site's reviews only (Lot 9b: guide and platform reviews are internal, for the team's dashboard).
       reviews: {
+        where: { source: "SITE" },
         select: { id: true, rating: true, body: true, createdAt: true, author: { select: { name: true, image: true } } },
         orderBy: { createdAt: "desc" },
         take: 6,

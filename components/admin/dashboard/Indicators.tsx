@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { SOURCE_LABEL } from "@/lib/admin/booking-sources";
 import { formatBps, type ListingRow } from "@/lib/dashboard/metrics";
 import { PERIOD_KEYS, PERIOD_LABEL, periodText } from "@/lib/dashboard/period";
+import { REVIEW_SOURCE_LABEL } from "@/lib/reviews/labels";
 import { formatMad, formatRating, pluralize } from "@/lib/format";
 import type { DashboardIndicators } from "@/lib/server/admin/dashboard";
 
@@ -175,6 +177,22 @@ export function Indicators({ data }: { data: DashboardIndicators }) {
                   {formatRating(reviews.period.averageHundredths! / 100)} / 5
                 </p>
                 <p className="text-caption text-ink-muted">{pluralize(reviews.period.count, "avis reçu", "avis reçus")} sur la période</p>
+                {reviews.bySource.length > 0 && (
+                  <table className="mt-4 w-full max-w-sm text-body" data-testid="reviews-by-source">
+                    <caption className="sr-only">Avis de la période par source</caption>
+                    <tbody>
+                      {reviews.bySource.map((s) => (
+                        <tr key={s.source}>
+                          <th scope="row" className="py-1 text-left font-normal">
+                            {REVIEW_SOURCE_LABEL[s.source]}
+                          </th>
+                          <td className="py-1 text-right tabular-nums">{s.count}</td>
+                          <td className="py-1 pl-3 text-right tabular-nums">{s.averageHundredths === null ? "—" : `${formatRating(s.averageHundredths / 100)} / 5`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
                 <table className="mt-4 w-full max-w-xs text-body">
                   <caption className="sr-only">Avis de la période par note</caption>
                   <tbody>
@@ -194,7 +212,12 @@ export function Indicators({ data }: { data: DashboardIndicators }) {
               {reviews.allTime.count === 0
                 ? "Aucun avis depuis l'ouverture."
                 : `Depuis l'ouverture : ${formatRating(reviews.allTime.averageHundredths! / 100)} / 5 sur ${pluralize(reviews.allTime.count, "avis", "avis")}.`}{" "}
-              Avis laissés sur le site Sigma ; ceux des plateformes viendront avec leurs API (V3).
+              Avis du site Sigma, du guide d&apos;accueil (après le départ) et des plateformes saisis à la main ; la lecture automatique des avis des plateformes viendra avec leurs API (V3).
+            </p>
+            <p className="mt-2 text-caption">
+              <Link href={reviews.toAnswer > 0 ? "/admin/avis?statut=a-repondre" : "/admin/avis"} className="font-semibold underline underline-offset-2" data-testid="reviews-to-answer">
+                {reviews.toAnswer > 0 ? `${pluralize(reviews.toAnswer, "avis sans réponse", "avis sans réponse")} (guide et plateformes)` : "Voir les avis et répondre"}
+              </Link>
             </p>
           </div>
         </section>

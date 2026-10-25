@@ -1,4 +1,6 @@
-# Tester la V1.0 de Sigma sur ton ordinateur
+# Tester la V1 de Sigma (V1.0 et V1.1) sur ton ordinateur
+
+Ce guide couvre tout ce qui est livré : la V1.0 (louer sans double réservation et en règle) et la V1.1 en cours (messagerie, tableau de bord, enregistrement en ligne, ventes au bon moment, avis, voyageurs signalés).
 
 ## 1. Installer (une seule fois)
 
@@ -37,7 +39,7 @@ Mot de passe de tous les comptes de démonstration : `sigma-demo-2026`.
 
 Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relance `pnpm db:seed`.
 
-## 4. Quoi tester (V1.0)
+## 4. Quoi tester (V1.0 et V1.1)
 
 - **Espace équipe** : http://localhost:3000/admin
   - Biens : créer un bien, ajouter des photos, autorisation 80-14, guide d'accueil, onglet Plateformes.
@@ -53,13 +55,14 @@ Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relan
 - **Guide d'accueil voyageur** (démo) :
   - séjour en cours, codes visibles : http://localhost:3000/guide/demo-guide-current-stay-0000000000000000000
   - séjour à venir, en anglais : http://localhost:3000/guide/demo-guide-upcoming-stay-000000000000000000
+  - séjour terminé hier, en espagnol (avis) : http://localhost:3000/guide/demo-guide-past-stay-0000000000000000000000
 - **Site voyageur** : http://localhost:3000 (recherche, fiche logement, réservation directe).
 
 ### Tester la conciergerie (catalogue et demandes)
 
 Les partenaires et les prix de démonstration sont **fictifs** (noms « (démo) », numéros +212 600 000 1xx qui n'existent pas).
 
-1. Connecte-toi avec `amine@demo.sigma.test` et ouvre **Conciergerie** : 8 services (voiture, Ourika, Agafay, transfert, chef, hammam, ménage, courses sur devis) avec prix de vente, prix partenaire et marge. Filtre par catégorie.
+1. Connecte-toi avec `amine@demo.sigma.test` et ouvre **Conciergerie** : 10 services (voiture, Ourika, Agafay, transfert, chef, hammam, ménage, courses sur devis, arrivée anticipée, départ tardif) avec prix de vente, prix partenaire et marge. Filtre par catégorie.
 2. **Partenaires** : ajoute un partenaire (au moins un contact, et celui du canal préféré). **Nouveau service** : titre en français (espagnol et anglais facultatifs), tarification (unité, personne, jour, trajet, sur devis), prix de vente et prix partenaire en dirhams — la marge s'affiche en direct ; une marge négative est refusée. Ajoute une option (par ex. « Siège bébé », par unité) et une photo.
 3. Ouvre le guide du séjour en cours (lien ci-dessus) → section **Services** : choisis un service, une date pendant le séjour, une heure, le nombre de personnes, les options, ton téléphone → « Envoyer la demande ». Essaie une date hors du séjour, ou trop proche (délai de prévenance) : la demande est refusée, dans la langue du guide (FR · ES · EN). La demande apparaît dans « Vos demandes » avec son statut et « À régler sur place ou à la conciergerie ».
 4. Dans **Demandes de services** : ouvre la demande. « Ouvrir WhatsApp » / « Ouvrir l'e-mail » ouvrent le message prérempli pour le partenaire (aucun envoi automatique tant qu'un fournisseur n'est pas choisi), puis « Marquer comme transmise ». Pour un service sur devis, fixe le **prix final** avant de confirmer. « Confirmer », puis **Paiement** (espèces, carte sur place, virement), puis « Marquer comme réalisée ». Chaque étape est dans le journal.
@@ -121,6 +124,32 @@ Le voyageur remplit avant d'arriver ce que l'équipe saisissait au check-in : un
 7. La page de la réservation montre le statut (non commencé / en cours / reçu / validé) et l'heure d'arrivée ; dans **Opérations** et **Mes tâches**, la tâche d'accueil indique « Arrivée prévue vers 18:30 ». L'agent de l'accueil (`agent1@demo.sigma.test`, tâche d'aujourd'hui ou demain) peut aussi valider depuis « Saisir les voyageurs », sans voir la signature ni les photos.
 8. Après la date d'arrivée, la page du voyageur est fermée (« Online check-in is closed ») ; un lien révoqué ou faux donne « Guide introuvable ».
 
+### Tester les ventes au bon moment
+
+Sigma propose automatiquement des services au bon moment du séjour : avec le message automatique de ce moment (un lien vers le guide, le service déjà choisi) et dans le guide tant que le moment dure. **Aucun service extérieur n'est appelé.** Les arrivées anticipées et départs tardifs ne sont proposés que si le planning de ménage le permet.
+
+1. Connecte-toi avec `amine@demo.sigma.test`, **Conciergerie → Ventes au bon moment** : pour chaque moment (à la réservation, J-3, J-1, jour de l'arrivée, milieu de séjour, jour du départ), la case et les services proposés. La démo : transfert à la réservation, « Arrivée anticipée (1 h plus tôt) » la veille, excursions et « Départ tardif (2 h plus tard) » à l'arrivée, hammam et chef au milieu du séjour. Plus bas, le **temps de préparation** entre deux séjours (180 minutes, à confirmer avec l'équipe de ménage) et les biens concernés (décoche un bien : plus aucune proposition pour ses voyageurs).
+2. Ouvre le guide du séjour en cours (lien ci-dessus) : en haut « Pour vous en ce moment », et dans **Services** les propositions du moment avec « Réserver » (le formulaire du service s'ouvre). Ajoute à l'adresse `?service=svc_demo_hammam&offre=arrivee` : le formulaire du hammam s'ouvre directement — c'est le lien qu'envoie le message.
+3. Saisis une réservation directe (Réservations → Nouvelle saisie) avec un téléphone : dans **Messagerie → À envoyer**, « Préparer maintenant » sur sa confirmation : le message se termine par « la conciergerie vous propose : » avec le transfert, son prix et son lien.
+4. **Arrivée anticipée et ménage** : saisis deux réservations qui se suivent sur le même bien (la première part le jour où la seconde arrive). Dans le guide de la seconde, Services liste « Arrivée anticipée (1 h plus tôt) » : « Arrivée le … à partir de 14:00 » (départ 11:00 + 3 h de préparation) ; la veille de l'arrivée, elle apparaît aussi dans « Pour vous en ce moment » et dans le message J-1. Si le voyageur de la première demande un départ tardif (dans son guide), l'arrivée anticipée de la seconde n'est plus proposée, et inversement. Dans Opérations, avance l'heure du linge : une arrivée plus tôt devient possible.
+5. **Demandes de services** : une demande d'arrivée anticipée indique « Arrivée anticipée à 14:00 », si le planning le permet toujours, et « Ventes au bon moment · … » quand elle vient d'une proposition. Transmets-la puis « Confirmer » : dans Opérations, l'accueil passe à 14:00 et le linge doit être fini à 14:00 ; le guide affiche les codes dès 14:00.
+6. La page **Ventes au bon moment** et le **tableau de bord** montrent la conversion : propositions envoyées, suivies d'une demande, taux, chiffre d'affaires et marge des demandes confirmées.
+
+### Tester les avis
+
+1. Ouvre le guide du séjour terminé hier (lien ci-dessus, en espagnol) : la section **Su opinión** ; choisis une note, un commentaire, « Enviar mi opinión ». Recharge : ton avis s'affiche, le formulaire a disparu (un seul avis par séjour). Le message automatique J+1 contient ce lien (`{lien_avis}`).
+2. Avec `amine@demo.sigma.test`, **Avis** : l'avis du guide, et deux avis de plateformes saisis à la main (démo). Filtre par source, par bien, « Sans réponse ». « Répondre » → choisis un modèle (positif, mitigé, négatif, remerciement) : le texte se remplit dans la langue de l'avis avec le prénom ; corrige-le et enregistre. Recharge le guide du voyageur : la réponse de l'équipe s'affiche. Le bouton « Brouillon par IA » est désactivé (fournisseur d'IA à choisir).
+3. **Saisir un avis d'une plateforme** : plateforme, logement, note, date, texte ; le code de réservation (facultatif) le rattache au séjour. Un code inconnu ou une date future sont refusés.
+4. Le **tableau de bord** : le bloc Avis compte toutes les sources, avec la répartition par source et « avis sans réponse ». Les avis du guide et des plateformes ne sont **pas publiés** sur le site.
+
+### Tester la liste des voyageurs signalés
+
+1. Avec `amine@demo.sigma.test`, **Voyageurs signalés** : la notice loi 09-08 (**texte provisoire à valider par l'avocat**), l'inscription de démonstration (« Règlement intérieur non respecté ») et son séjour. Clique sur le séjour : la page de la réservation montre « Voyageur signalé ».
+2. Saisis une réservation directe avec le téléphone **+34 600 000 077** : sa page affiche l'avertissement, et le tableau de bord « Arrivées de voyageurs signalés ».
+3. Sur une réservation, « Signaler ce voyageur » : motif, date du fait, note factuelle, case de confirmation. Une réservation sans e-mail ni téléphone est refusée.
+4. **Droit à l'effacement** : tape l'e-mail `sofia-avis@demo.sigma.test` → les inscriptions de ce voyageur sont supprimées. **Conservation** : 730 jours par défaut (provisoire), effacement automatique chaque nuit.
+5. Connecte-toi avec `agent1@demo.sigma.test` : la page n'existe pas pour lui, et la réservation n'affiche ni l'avertissement ni le formulaire.
+
 ## 5. Valeurs provisoires à confirmer avant la vraie mise en service
 
 - Délai de conservation des pièces d'identité (365 jours provisoire) — avocat / CNDP.
@@ -132,8 +161,11 @@ Le voyageur remplit avant d'arriver ce que l'équipe saisissait au check-in : un
 - En-tête des relevés (raison sociale, ICE, RC, IF, logo) et textes arabes de l'espace propriétaire à relire par un arabophone.
 - Choix à faire : hébergeur (et pays des données), fournisseur e-mail / WhatsApp (WhatsApp Business : webhook `/api/messaging/whatsapp` prêt, désactivé), service de réception des e-mails de réservation, service de traduction (messagerie).
 - Textes des messages automatiques (modèles Sigma fr/es/en à relire) et leurs heures d'envoi.
+- Ventes au bon moment : temps de préparation entre deux séjours (180 minutes), services et prix proposés à chaque moment (démo fictive), textes des propositions dans les messages.
+- Avis : modèles de réponse (fr/es/en) à relire ; publication éventuelle sur le site des avis du guide (aujourd'hui internes : il faudrait le consentement du voyageur).
+- Voyageurs signalés : notice loi 09-08 et durée de conservation (730 jours) à valider par l'avocat, déclaration CNDP de ce traitement.
 - Enregistrement en ligne : notice loi 09-08 / RGPD et formulation de la signature du règlement intérieur (valeur probante, loi 53-05) à valider par l'avocat ; pièce d'identité photographiée par le voyageur acceptée telle quelle ou vérifiée à l'arrivée (choix des associés).
 
-## Pas encore dans la V1.0 (prévu V1.1)
+## Pas encore livré
 
-Le lot 8 est terminé (messagerie et tableau de bord), et l'enregistrement en ligne du lot 9 aussi. Restent pour la suite : la suite du lot 9 et les lots 10 à 13 (expérience voyageur, logement connecté, qualité, gestion des revenus) et le choix des fournisseurs WhatsApp, e-mail et traduction. Paiement en ligne des services : V2 (CMI).
+Le lot 8 est terminé (messagerie et tableau de bord). Du lot 9 : l'enregistrement en ligne, les ventes au bon moment, la demande d'avis et la liste des voyageurs signalés sont livrés ; l'assistant IA sur WhatsApp et le brouillon de réponse aux avis par IA attendent le choix du fournisseur d'IA. Restent les lots 10 à 13 (logement connecté, qualité, gestion des revenus, IA) et le choix des fournisseurs WhatsApp, e-mail, traduction et IA. Paiement en ligne des services : V2 (CMI).

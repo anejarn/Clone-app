@@ -1,4 +1,4 @@
-import { ImageIcon, Plus, Users } from "lucide-react";
+import { ImageIcon, Plus, Sparkles, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -52,6 +52,10 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
       )}
       {admin && (
         <div className="mb-4 flex flex-wrap justify-end gap-2">
+          <Link href="/admin/conciergerie/propositions" className="inline-flex h-11 items-center gap-2 rounded-sm border border-ink bg-white px-5 font-semibold text-ink hover:bg-surface-2">
+            <Sparkles className="size-4" aria-hidden="true" />
+            Ventes au bon moment
+          </Link>
           <Link href="/admin/conciergerie/gestion" className="inline-flex h-11 items-center gap-2 rounded-sm border border-ink bg-white px-5 font-semibold text-ink hover:bg-surface-2">
             <Users className="size-4" aria-hidden="true" />
             Partenaires

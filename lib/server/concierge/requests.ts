@@ -13,6 +13,11 @@ import { recordAudit } from "../audit";
 import type { Authorized } from "../authz";
 import { db } from "../db";
 import { AppError } from "../errors";
+import type { StayAdjustment, UpsellVia } from "@/lib/generated/prisma/enums";
+import { applyStayAdjustment } from "@/lib/upsell/apply";
+import { adjustmentLabel, FEASIBILITY_LABEL } from "@/lib/upsell/feasibility";
+import { UPSELL_MOMENT_LABEL, isUpsellTrigger } from "@/lib/upsell/moments";
+import { stayAdjustmentCheck } from "@/lib/upsell/proposals";
 
 /**
  * Guests' service requests in the back-office (Conciergerie → Demandes, associés only): the list, a request's detail,
@@ -155,6 +160,10 @@ export interface RequestDetail extends RequestView {
   /** The prefilled message and its links (null when the partner has no such contact). */
   send: { subject: string; text: string; whatsapp: string | null; mailto: string | null; tel: string | null };
   can: { moves: ServiceRequestStatus[]; send: boolean; editPrice: boolean; recordPayment: boolean; cancelPayment: boolean };
+  /** Lot 9b: the proposal it answered (moment, how), or null for a request from the catalogue. */
+  upsell: { moment: string; via: UpsellVia } | null;
+  /** Lot 9b: an early check-in / late check-out, and whether the schedule still allows it (asked, not yet confirmed). */
+  adjustment: { kind: StayAdjustment; label: string; stillFits: boolean | null; reason: string | null } | null;
 }
 
 /** One request with what « Envoyer au partenaire » needs, or null when it isn't the caller's organization's. */
@@ -187,9 +196,19 @@ export async function getRequest(actor: Authorized, id: string): Promise<Request
         },
       },
       organization: { select: { name: true } },
+      stayAdjustment: true,
+      upsellVia: true,
+      upsellOffer: { select: { trigger: true } },
+      service: { select: { stayAdjustMinutes: true } },
     },
   });
   if (!r) return null;
+  let adjustment: RequestDetail["adjustment"] = null;
+  if (r.stayAdjustment) {
+    const pending = r.status === "NEW" || r.status === "SENT_TO_PARTNER";
+    const f = pending && r.service.stayAdjustMinutes ? await db.$transaction((tx) => stayAdjustmentCheck(tx, r.booking.id, r.stayAdjustment!, r.service.stayAdjustMinutes!)) : null;
+    adjustment = { kind: r.stayAdjustment, label: adjustmentLabel(r.stayAdjustment, r.startMinutes), stillFits: f ? f.ok : null, reason: f && !f.ok ? FEASIBILITY_LABEL[f.reason] : null };
+  }
   const options = readServiceOptions(r.options).map((o) => ({ id: o.id, label: o.label.fr ?? "", saleCents: o.saleCents, partnerCents: o.partnerCents, perUnit: o.perUnit }));
   const guestName = r.booking.guest?.name ?? r.booking.guestName;
   const msg = {
@@ -228,6 +247,8 @@ export async function getRequest(actor: Authorized, id: string): Promise<Request
     refusedAt: r.refusedAt?.toISOString() ?? null,
     partnerContact: { phone: p.phone, whatsapp: p.whatsapp, email: p.email, preferredChannel: p.preferredChannel, active: p.active },
     send: { subject, text, whatsapp: partnerWhatsappLink(p.whatsapp, text), mailto: partnerMailtoLink(p.email, subject, text), tel: p.phone ? `tel:${p.phone.replace(/[^\d+]/g, "")}` : null },
+    upsell: r.upsellOffer && r.upsellVia && isUpsellTrigger(r.upsellOffer.trigger) ? { moment: UPSELL_MOMENT_LABEL[r.upsellOffer.trigger], via: r.upsellVia } : null,
+    adjustment,
     can: {
       moves: allowedMoves(r.status).filter((s) => s !== "SENT_TO_PARTNER" && checkMove(r, s).ok),
       send: sendable,
@@ -310,6 +331,16 @@ export async function setRequestStatus(actor: Authorized, id: string, to: Exclud
     // A request done is posted to the journal: its margin and the partner's cost (Lot 6, lib/finance/post.ts).
     await syncServiceFinance(tx, id, actor.user.id);
     await audit(tx, actor, id, "service_request.status_changed", { from: r.status, to });
+    // Lot 9b: a confirmed early check-in / late check-out moves the stay's tasks still to do (lib/upsell/apply.ts).
+    if (to === "CONFIRMED") {
+      const q = await tx.serviceRequest.findUniqueOrThrow({ where: { id }, select: { bookingId: true, stayAdjustment: true, serviceDate: true, startMinutes: true, booking: { select: { listing: { select: { place: { select: { timezone: true } } } } } } } });
+      if (q.stayAdjustment) {
+        const moved = await applyStayAdjustment(tx, { organizationId: actor.organizationId, bookingId: q.bookingId, stayAdjustment: q.stayAdjustment, serviceDate: q.serviceDate, startMinutes: q.startMinutes, timeZone: q.booking.listing.place.timezone });
+        for (const m of moved) {
+          await recordAudit(tx, { organizationId: actor.organizationId, actorId: actor.user.id, action: "task.rescheduled", targetType: "task", targetId: m.id, details: { from: m.from, to: m.to, reason: "stay_adjustment", requestId: id } });
+        }
+      }
+    }
   });
 }
 

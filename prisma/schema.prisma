@@ -60,6 +60,14 @@ model Organization {
   taxIdNumber                String            @default("")
   logoKey                    String?
   statementEurRateMicros     Int?
+  /// Lot 9b, « ventes au bon moment »: the minutes the team needs to prepare a home (cleaning and linen) between a
+  /// departure and an arrival, used to decide whether an early check-in or a late check-out fits the cleaning
+  /// schedule (lib/upsell/feasibility.ts). 30–720 (organizations_upsell_prep_check). Default 180: to confirm.
+  upsellPrepMinutes          Int               @default(180)
+  /// Lot 9c, the internal list of guests with a problem (guest_flags): entries are deleted this many days after the
+  /// incident (purge job in the worker). 30–3650 (organizations_guest_flag_retention_check). The default 730 (two
+  /// years) is a PLACEHOLDER to confirm with Sigma's lawyer (loi 09-08, CNDP).
+  guestFlagRetentionDays     Int               @default(730)
   createdAt                  DateTime          @default(now())
 
   users                User[]
@@ -110,6 +118,9 @@ model Organization {
   messages             Message[]
   messageTemplates     MessageTemplate[]
   autoMessages         AutoMessage[]
+  upsellSettings       UpsellSetting[]
+  upsellOffers         UpsellOffer[]
+  guestFlags           GuestFlag[]
 
   @@map("organizations")
 }
@@ -411,7 +422,10 @@ model Listing {
   /// all; autoMessagesOff = the triggers turned off for this home only (the organization's templates say which exist).
   autoMessagesEnabled    Boolean         @default(true)
   autoMessagesOff        AutoMessageTrigger[] @default([])
-  /// Denormalised from Review; kept in sync by lib/server/reviews.ts.
+  /// Lot 9b: false = no service proposal (« ventes au bon moment ») for this home's stays, neither in the automatic
+  /// messages nor in the guide.
+  upsellEnabled          Boolean         @default(true)
+  /// Denormalised from Review (the site's reviews only: source SITE); kept in sync by lib/server/reviews.ts.
   ratingAvg              Float?
   reviewCount            Int             @default(0)
   createdAt              DateTime        @default(now())
@@ -614,6 +628,12 @@ model Booking {
   /// Messagerie (Lot 8): the conversation with this stay's guest, and its automatic messages.
   conversation      Conversation?
   autoMessages      AutoMessage[]
+  /// Lot 9b: the service proposals made to this stay (one per moment).
+  upsellOffers      UpsellOffer[]
+  /// Lot 9b: the reviews of this stay (the guest's from the guide, a platform's typed in by the team).
+  reviews           Review[]
+  /// Lot 9c: entries of the internal list of guests with a problem made from this stay.
+  guestFlags        GuestFlag[]
 
   @@unique([organizationId, source, externalRef])
   /// Target of tasks' (bookingId, organizationId) foreign key.
@@ -625,20 +645,53 @@ model Booking {
   @@map("bookings")
 }
 
-/// organizationId is the listing's, through the (listingId, organizationId) foreign key.
+/// Where a review comes from (Lot 9b): SITE = a guest with an account on the public site (lib/server/reviews.ts, the
+/// only ones shown publicly and counted in Listing.ratingAvg); GUIDE = the guest of a stay from their welcome guide
+/// after the departure (no account, one per stay); AIRBNB…OTHER = a platform's review typed in by the team.
+enum ReviewSource {
+  SITE
+  GUIDE
+  AIRBNB
+  BOOKING
+  AGODA
+  TRIPCOM
+  EXPEDIA
+  OTHER
+}
+
+/// organizationId is the listing's, through the (listingId, organizationId) foreign key. Who wrote it depends on the
+/// source (reviews_source_check): SITE → authorId (the guest's account); GUIDE → bookingId, no author; a platform →
+/// enteredById (the associé who typed it), bookingId when the stay is known. body: up to 2 000 characters (may be empty
+/// for a guide or platform review: a rating alone). locale: the guide's language. reviewerName: the name the platform
+/// shows (typed reviews only). reply: the team's answer (written by hand from a template, lib/reviews/replies.ts; an AI
+/// draft waits for the AI provider choice, lib/reviews/ai-draft.ts), with who and when (all three or none).
 model Review {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id])
   listingId      String
   listing        Listing      @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  authorId       String
-  author         User         @relation(fields: [authorId], references: [id])
+  source         ReviewSource @default(SITE)
+  authorId       String?
+  author         User?        @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  bookingId      String?
+  booking        Booking?     @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
   rating         Int
   body           String
+  locale         String?
+  reviewerName   String?
+  /// Plain id of the associé who typed a platform's review.
+  enteredById    String?
+  reply          String?
+  repliedAt      DateTime?
+  /// Plain id of the associé who wrote the reply.
+  repliedById    String?
   createdAt      DateTime     @default(now())
 
+  /// One review per stay and source (a guest's from the guide; one typed for each platform).
+  @@unique([bookingId, source])
   @@index([organizationId, listingId])
+  @@index([organizationId, createdAt])
   @@index([listingId, createdAt])
   @@map("reviews")
 }
@@ -1767,6 +1820,12 @@ model Service {
   options           Json                @default("[]")
   /// Hours of notice the partner needs: a guest can't ask for the service sooner (0–720).
   leadTimeHours     Int                 @default(24)
+  /// Lot 9b: an early check-in or a late check-out sold as a service: asked for the arrival (departure) day only, at
+  /// the check-in time − stayAdjustMinutes (the check-out time + stayAdjustMinutes), and offered only when the
+  /// cleaning schedule allows it (lib/upsell/feasibility.ts). Both null for any other service; 30–720 minutes, priced
+  /// per unit or per trip (services_stay_adjust_check).
+  stayAdjustment    StayAdjustment?
+  stayAdjustMinutes Int?
   photoKey          String?             @unique
   position          Int                 @default(0)
   active            Boolean             @default(true)
@@ -1833,6 +1892,15 @@ model ServiceRequest {
   paidAt            DateTime?
   /// Plain id of the associé who recorded the payment.
   paidById          String?
+  /// Lot 9b: the proposal (« ventes au bon moment ») the guest answered, and how: the link of the automatic message
+  /// (MESSAGE) or the proposal shown in the guide (GUIDE). Both null for a request made from the catalogue
+  /// (service_requests_upsell_check).
+  upsellOfferId     String?
+  upsellOffer       UpsellOffer?          @relation(fields: [upsellOfferId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  upsellVia         UpsellVia?
+  /// Lot 9b: snapshot of the service's stayAdjustment when it was asked (an early check-in or late check-out: the
+  /// arrival or departure moves to serviceDate at startMinutes); null for any other service.
+  stayAdjustment    StayAdjustment?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 
@@ -1841,7 +1909,101 @@ model ServiceRequest {
   @@index([bookingId])
   @@index([serviceId])
   @@index([partnerId])
+  @@index([upsellOfferId])
   @@map("service_requests")
+}
+
+// ---------- Ventes au bon moment (Lot 9b) ----------
+
+/// Which end of the stay a service moves (Service.stayAdjustment).
+enum StayAdjustment {
+  EARLY_CHECKIN
+  LATE_CHECKOUT
+}
+
+/// How a guest answered a proposal: the link of the automatic message, or the proposal shown in the guide.
+enum UpsellVia {
+  MESSAGE
+  GUIDE
+}
+
+/// The organization's service proposals by moment of the stay (Lot 9b): one row per moment (an automatic message
+/// trigger; AFTER_DEPARTURE_1D is refused: the stay is over), on or off, and the catalogue services it proposes
+/// (ids of the organization's services, checked when saved, filtered again — active, same organization — when used).
+model UpsellSetting {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  trigger        AutoMessageTrigger
+  enabled        Boolean            @default(false)
+  serviceIds     String[]           @default([])
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([organizationId, trigger])
+  @@map("upsell_settings")
+}
+
+/// A proposal made to a stay at a moment (Lot 9b, one per stay and moment): the services proposed (snapshot of their
+/// ids), and the automatic message it went with (messageId, sentAt; null when it was only shown in the guide). Requests
+/// made from it carry its id (ServiceRequest.upsellOfferId): sent → asked is the conversion (lib/upsell/stats.ts).
+model UpsellOffer {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  bookingId      String
+  booking        Booking            @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  trigger        AutoMessageTrigger
+  serviceIds     String[]           @default([])
+  /// Plain id of the message (Messagerie) the proposal went with.
+  messageId      String?
+  sentAt         DateTime?
+  createdAt      DateTime           @default(now())
+
+  requests ServiceRequest[]
+
+  @@unique([bookingId, trigger])
+  @@unique([id, organizationId])
+  @@index([organizationId, createdAt])
+  @@map("upsell_offers")
+}
+
+// ---------- Voyageurs à problème (Lot 9c) ----------
+
+/// The reason of an entry of the internal list (factual categories only).
+enum GuestFlagCategory {
+  NON_PAYMENT
+  DAMAGE
+  NOISE_PARTY
+  HOUSE_RULES
+  BEHAVIOUR
+  FRAUD
+  OTHER
+}
+
+/// An entry of the organization's internal list of guests with a problem (Lot 9c, loi 09-08): associés only, never
+/// shown to guests, owners, agents or another organization. Made from a stay (bookingId); the guest is recognised on
+/// new bookings by salted SHA-256 keys of the normalised e-mail and phone (emailKey, phoneKey: lib/secrets/guest-flags.ts,
+/// never the values; at least one). The short factual note is in noteEnc, an AES-256-GCM envelope bound to the
+/// organization and the entry (ACCESS_CODES_KEY). Deleted guestFlagRetentionDays after incidentDate by the worker's
+/// purge, or at once by an associé (right to erasure). authorId: plain id of the associé who wrote it.
+model GuestFlag {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  bookingId      String?
+  booking        Booking?          @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  category       GuestFlagCategory
+  noteEnc        String
+  emailKey       String?
+  phoneKey       String?
+  incidentDate   DateTime          @db.Date
+  authorId       String
+  createdAt      DateTime          @default(now())
+
+  @@index([organizationId, emailKey])
+  @@index([organizationId, phoneKey])
+  @@index([organizationId, incidentDate])
+  @@map("guest_flags")
 }
 
 // ---------- Finances (Lot 6) ----------

@@ -2,7 +2,9 @@ import "server-only";
 import { isoDay } from "@/lib/admin/calendar";
 import { LICENSE_ALERT_DAYS } from "@/lib/admin/license";
 import { nextArrivals } from "@/lib/dashboard/alerts";
-import { computeMetrics, summarizeReviews, type DashboardMetrics, type ReviewSummary } from "@/lib/dashboard/metrics";
+import { computeMetrics, type DashboardMetrics, type ReviewSummary } from "@/lib/dashboard/metrics";
+import type { ReviewSource } from "@/lib/generated/prisma/enums";
+import { summarizeBySource } from "@/lib/reviews/summary";
 import type { DashboardPeriod } from "@/lib/dashboard/period";
 import { todayInTimeZone } from "@/lib/dates";
 import { localInstant } from "@/lib/operations/schedule";
@@ -76,7 +78,8 @@ export interface DashboardIndicators {
   listingId: string | null;
   listings: { id: string; title: string }[];
   metrics: DashboardMetrics;
-  reviews: { period: ReviewSummary; allTime: ReviewSummary };
+  /** Lot 9b: every source (site, guide, platforms typed in), with the period's split by source and the reviews to answer. */
+  reviews: { period: ReviewSummary; allTime: ReviewSummary; bySource: ({ source: ReviewSource } & ReviewSummary)[]; toAnswer: number };
 }
 
 /**
@@ -115,9 +118,10 @@ export async function dashboardIndicators(organizationId: string, period: Dashbo
         finance: { select: { status: true, grossCents: true, cleaningSigmaCents: true, cleaningOwnerCents: true, platformFeeCents: true } },
       },
     }),
-    db.review.groupBy({ by: ["rating"], where: { ...reviewWhere, createdAt }, _count: { _all: true } }),
-    db.review.groupBy({ by: ["rating"], where: reviewWhere, _count: { _all: true } }),
+    db.review.groupBy({ by: ["rating", "source"], where: { ...reviewWhere, createdAt }, _count: { _all: true } }),
+    db.review.groupBy({ by: ["rating", "source"], where: reviewWhere, _count: { _all: true } }),
   ]);
+  const toAnswer = await db.review.count({ where: { ...reviewWhere, reply: null, source: { not: "SITE" } } });
   const metrics = computeMetrics({
     from: period.from,
     end: period.end,
@@ -135,8 +139,9 @@ export async function dashboardIndicators(organizationId: string, period: Dashbo
           : null,
     })),
   });
-  const groups = (rows: { rating: number; _count: { _all: number } }[]) => rows.map((r) => ({ rating: r.rating, count: r._count._all }));
-  return { period, listingId: filter, listings: all, metrics, reviews: { period: summarizeReviews(groups(periodReviews)), allTime: summarizeReviews(groups(allReviews)) } };
+  const groups = (rows: { rating: number; source: ReviewSource; _count: { _all: number } }[]) => rows.map((r) => ({ rating: r.rating, source: r.source, count: r._count._all }));
+  const p = summarizeBySource(groups(periodReviews));
+  return { period, listingId: filter, listings: all, metrics, reviews: { period: p.all, allTime: summarizeBySource(groups(allReviews)).all, bySource: p.bySource, toAnswer } };
 }
 
 export interface LateCleaning {

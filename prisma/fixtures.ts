@@ -524,7 +524,12 @@ export const DEMO_MESSAGING_REF = "HMDEMOMSG1";
 export const DEMO_GUIDE_TOKENS = {
   current: "demo-guide-current-stay-0000000000000000000",
   upcoming: "demo-guide-upcoming-stay-000000000000000000",
+  // Lot 9b: a stay that ended yesterday (the guide's review form is open), in Spanish.
+  past: "demo-guide-past-stay-0000000000000000000000",
 } as const;
+
+/** Lot 9b: the demo stay that just ended (fictitious Airbnb guest, Spanish), for the guide's review and the list of guests with a problem. */
+export const DEMO_PAST_STAY = { externalRef: "HMDEMOAVIS", guestName: "Sofía DEMO-Avis", guestPhone: "+34 600 000 077", guestEmail: "sofia-avis@demo.sigma.test" } as const;
 
 /** Demo conciergerie contact (fictitious numbers). */
 export const DEMO_CONCIERGE = { conciergePhone: "+212524000000", conciergeWhatsapp: "+212600000000" } as const;
@@ -799,6 +804,37 @@ export const DEMO_SERVICES = [
     options: [],
     leadTimeHours: 24,
   },
+  // Lot 9b: early check-in and late check-out sold as services, offered only when the cleaning schedule allows it.
+  {
+    id: "svc_demo_arrivee",
+    partnerId: "ptn_demo_menage",
+    category: "OTHER" as const,
+    title: { fr: "Arrivée anticipée (1 h plus tôt)", es: "Llegada anticipada (1 h antes)", en: "Early check-in (1 hour earlier)" },
+    description: { fr: "Le logement est prêt une heure avant l'heure d'arrivée habituelle.", es: "El alojamiento está listo una hora antes de la hora de llegada habitual.", en: "Your home is ready one hour before the usual check-in time." },
+    availability: { fr: "Selon le planning de ménage.", es: "Según la planificación de limpieza.", en: "Depending on the cleaning schedule." },
+    pricingModel: "PER_TRIP" as const,
+    salePriceCents: 20_000,
+    partnerPriceCents: 8_000,
+    options: [],
+    leadTimeHours: 12,
+    stayAdjustment: "EARLY_CHECKIN" as const,
+    stayAdjustMinutes: 60,
+  },
+  {
+    id: "svc_demo_depart",
+    partnerId: "ptn_demo_menage",
+    category: "OTHER" as const,
+    title: { fr: "Départ tardif (2 h plus tard)", es: "Salida tardía (2 h más tarde)", en: "Late check-out (2 hours later)" },
+    description: { fr: "Profitez du logement deux heures de plus le jour du départ.", es: "Disfrute del alojamiento dos horas más el día de la salida.", en: "Enjoy your home two more hours on the day you leave." },
+    availability: { fr: "Selon l'arrivée suivante.", es: "Según la llegada siguiente.", en: "Depending on the next arrival." },
+    pricingModel: "PER_TRIP" as const,
+    salePriceCents: 30_000,
+    partnerPriceCents: 10_000,
+    options: [],
+    leadTimeHours: 12,
+    stayAdjustment: "LATE_CHECKOUT" as const,
+    stayAdjustMinutes: 120,
+  },
   {
     id: "svc_demo_courses",
     partnerId: "ptn_demo_menage",
@@ -812,4 +848,21 @@ export const DEMO_SERVICES = [
     options: [],
     leadTimeHours: 24,
   },
+];
+
+// ---------- Ventes au bon moment, avis (Lot 9b) ----------
+
+/** Demo proposals by moment (services of DEMO_SERVICES). */
+export const DEMO_UPSELL = [
+  { trigger: "BOOKING_CONFIRMED" as const, serviceIds: ["svc_demo_transfert"] },
+  { trigger: "BEFORE_ARRIVAL_1D" as const, serviceIds: ["svc_demo_arrivee"] },
+  { trigger: "ARRIVAL_DAY" as const, serviceIds: ["svc_demo_ourika", "svc_demo_agafay", "svc_demo_depart"] },
+  { trigger: "MID_STAY" as const, serviceIds: ["svc_demo_hammam", "svc_demo_chef"] },
+  { trigger: "DEPARTURE_DAY" as const, serviceIds: ["svc_demo_transfert"] },
+];
+
+/** Demo platform reviews typed in by an associé (fictitious). */
+export const DEMO_PLATFORM_REVIEWS = [
+  { source: "AIRBNB" as const, rating: 5, body: "Riad magnifique, équipe très réactive. (avis de démonstration)", reviewerName: "Claire (démo)", daysAgo: 6, reply: "Merci beaucoup Claire pour ce très bel avis\u202f! Au plaisir de vous accueillir à nouveau à Marrakech.\nSigma" },
+  { source: "BOOKING" as const, rating: 3, body: "Bien situé mais un peu de bruit le soir. (avis de démonstration)", reviewerName: "Tom (demo)", daysAgo: 3, reply: null },
 ];

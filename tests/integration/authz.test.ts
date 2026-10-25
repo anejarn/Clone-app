@@ -112,6 +112,8 @@ describe("every back-office section, for every kind of visitor", () => {
       "/admin/conciergerie",
       "/admin/conciergerie/demandes",
       "/admin/messagerie",
+      "/admin/avis",
+      "/admin/voyageurs-signales",
       "/admin/finances",
       "/admin/utilisateurs",
       "/admin/parametres",

@@ -10,7 +10,10 @@ import { localeDir, negotiateLocale, type GuestLocale } from "@/lib/i18n/locales
 import { pickLocalized, readLocalized } from "@/lib/i18n/localized";
 import { formatTimeOfDay, localDayAndMinutes, stayTimes } from "@/lib/operations/schedule";
 import { decryptSecret, SecretDecryptError, type SecretContext } from "@/lib/secrets/access-codes";
+import { adjustedTimes, CONFIRMED_ADJUSTMENT } from "@/lib/upsell/apply";
 import { guestConcierge, type GuestConcierge } from "../concierge/guest-view";
+import { guideProposals, type GuestProposal } from "../upsell/guest";
+import { guestReviewView, type GuestReviewView } from "./review";
 import { db } from "../db";
 import { FailureLimiter } from "../rate-limit";
 
@@ -48,6 +51,10 @@ export interface GuestGuide {
   services: GuestConcierge;
   /** Lot 9a: the online check-in's status and whether it is still open (last day: the arrival day). */
   checkin: { status: CheckinStatus; phase: CheckinPhase; closesOn: string };
+  /** Lot 9b: the services proposed at this moment of the stay (« ventes au bon moment »), newest moment first. */
+  proposals: GuestProposal[];
+  /** Lot 9b: the guest's review, open after the departure (state AFTER). */
+  review: GuestReviewView;
 }
 
 /** Failed lookups per client: 30 in 10 minutes, then the client's lookups are refused until the window ends. */
@@ -64,6 +71,7 @@ const linkSelect = {
       source: true,
       checkIn: true,
       checkOut: true,
+      createdAt: true,
       guestName: true,
       guestLocale: true,
       guest: { select: { name: true } },
@@ -102,10 +110,16 @@ export async function resolveGuideLink(token: unknown, now: Date, client?: strin
   const b = link.booking;
   // A cancelled stay or an owner block has no guide (the trigger already refuses links on owner blocks).
   if (b.status !== "CONFIRMED" || b.source === "OWNER") return null;
-  const times = stayTimes(b.listing.organization, b.listing);
+  const baseTimes = stayTimes(b.listing.organization, b.listing);
+  // Lot 9b: a confirmed early check-in or late check-out moves the arrival or the departure (codes, requests).
+  const adjustments = await db.serviceRequest.findMany({
+    where: { organizationId: link.organizationId, bookingId: b.id, stayAdjustment: { not: null }, status: { in: [...CONFIRMED_ADJUSTMENT] } },
+    select: { stayAdjustment: true, startMinutes: true },
+  });
+  const times = adjustedTimes(baseTimes, adjustments);
   const window = accessWindow(b, times, b.listing.place.timezone);
   if (!guideLinkAlive(window, now)) return null;
-  return { link, booking: b, times, window };
+  return { link, booking: b, times, baseTimes, window };
 }
 
 function firstName(b: { guestName: string | null; guest: { name: string } | null }): string | null {
@@ -139,19 +153,21 @@ export async function getGuestGuide(token: unknown, req: GuideRequest = {}): Pro
   const now = req.now ?? new Date();
   const resolved = await resolveGuideLink(token, now, req.client);
   if (!resolved) return null;
-  const { booking: b, times, window } = resolved;
+  const { booking: b, times, baseTimes, window } = resolved;
   const l = b.listing;
   const organizationId = resolved.link.organizationId;
   const locale = negotiateLocale({ query: req.lang, preferred: b.guestLocale, acceptLanguage: req.acceptLanguage });
   const state = accessState(window, now);
 
-  const [guide, photos, codes, recos, services, checkinRow] = await Promise.all([
+  const [guide, photos, codes, recos, services, checkinRow, proposals, review] = await Promise.all([
     db.listingGuide.findUnique({ where: { listingId: l.id } }),
     db.guidePhoto.findMany({ where: { listingId: l.id, organizationId }, select: { id: true, caption: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
     db.guideAccessCode.findMany({ where: { listingId: l.id, organizationId }, select: { kind: true, label: true, valueEnc: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
     db.guideRecommendation.findMany({ where: { organizationId, listingId: l.id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
     guestConcierge(resolved.link, b, locale, { now, open: now.getTime() < window.closesAt.getTime() }),
     db.onlineCheckin.findFirst({ where: { bookingId: b.id, organizationId }, select: { submittedAt: true, validatedAt: true } }),
+    state === "AFTER" ? Promise.resolve([]) : guideProposals(resolved.link, { ...b, times: baseTimes }, locale, now),
+    guestReviewView(resolved.link, { open: state === "AFTER" }),
   ]);
   const orgRecos =
     (guide?.useOrgRecommendations ?? true)
@@ -210,6 +226,8 @@ export async function getGuestGuide(token: unknown, req: GuideRequest = {}): Pro
       phase: checkinPhase({ validated: !!checkinRow?.validatedAt, cancelled: false, closesAt: checkinClosesAt(b.checkIn, l.place.timezone), now }),
       closesOn: formatDate(b.checkIn),
     },
+    proposals,
+    review,
   };
 }
 

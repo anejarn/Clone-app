@@ -17,6 +17,7 @@ import {
   ShoppingBag,
   Siren,
   Sparkles,
+  Star,
   Store,
   Trees,
   Utensils,
@@ -29,7 +30,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { CopyButton } from "@/components/guide/CopyButton";
-import { ServiceCatalog } from "@/components/guide/ServiceCatalog";
+import { ServiceCatalog, type OpenForm } from "@/components/guide/ServiceCatalog";
+import { ReviewForm } from "@/components/guide/ReviewForm";
 import { Countdown } from "@/components/guide/Countdown";
 import { DocumentLang } from "@/components/guide/DocumentLang";
 import { LogoMark } from "@/components/layout/Logo";
@@ -40,6 +42,8 @@ import type { GuideRecommendationCategory, ServiceRequestStatus } from "@/lib/ge
 import { GUEST_LOCALES, LOCALE_INFO, matchLocale, type GuestLocale } from "@/lib/i18n/locales";
 import { fill, messages, type GuestMessages } from "@/lib/i18n/messages";
 import { getGuestGuide, type GuestGuide } from "@/lib/server/guide/guest";
+import { ID_RE } from "@/lib/ids";
+import { triggerOfSlug } from "@/lib/upsell/moments";
 
 /**
  * The guest's welcome guide (Lot 4a), opened from the secret link the team sends (/guide/<token>, no account).
@@ -69,7 +73,11 @@ export default async function Page({ params, searchParams }: PageProps<"/guide/[
   // proxy.ts already checked the link (real 404, rate limit); checked again here, without counting failures twice.
   const guide = await getGuestGuide(token, { lang: sp.lang, acceptLanguage: h.get("accept-language") });
   if (!guide) notFound();
-  return <GuideView guide={guide} token={token} />;
+  // Lot 9b: a proposal's link from an automatic message opens that service's form (?service=<id>&offre=<moment>).
+  const service = typeof sp.service === "string" && ID_RE.test(sp.service) ? sp.service : null;
+  const offre = typeof sp.offre === "string" && triggerOfSlug(sp.offre) ? sp.offre : undefined;
+  const preselect: OpenForm | null = service ? { id: service, ...(offre && { offer: offre, via: "message" as const }) } : null;
+  return <GuideView guide={guide} token={token} preselect={preselect} />;
 }
 
 const CATEGORY_ICON: Record<GuideRecommendationCategory, LucideIcon> = {
@@ -137,13 +145,14 @@ function LanguageSwitcher({ locale, token, m }: { locale: GuestLocale; token: st
   );
 }
 
-function GuideView({ guide: g, token }: { guide: GuestGuide; token: string }) {
+function GuideView({ guide: g, token, preselect }: { guide: GuestGuide; token: string; preselect: OpenForm | null }) {
   const m = messages(g.locale);
   const wa = whatsappNumber(g.concierge.whatsapp);
   const hasContactBar = !!(g.concierge.phone || wa);
   // Lot 9a: the online check-in, while it can still be done or once something was done.
   const showCheckin = g.checkin.phase === "OPEN" || g.checkin.status !== "NOT_STARTED";
   const sections = [
+    ...(g.review.open ? ([["avis", m.nav.review]] as const) : []),
     ...(showCheckin ? ([["enregistrement", m.nav.checkin]] as const) : []),
     ["acces", m.nav.access],
     ["wifi", m.nav.wifi],
@@ -196,6 +205,43 @@ function GuideView({ guide: g, token }: { guide: GuestGuide; token: string }) {
       </nav>
 
       <main className="mx-auto max-w-[680px] space-y-4 px-4 py-5 md:px-6">
+        {g.review.open && (
+          <Section id="avis" icon={Star} title={m.review.title}>
+            <div className="space-y-3" data-testid="guide-review">
+              {g.review.mine ? (
+                <div data-testid="guide-review-mine">
+                  <p className="font-semibold">{fill(m.review.yours, { date: g.review.mine.date })}</p>
+                  <p className="mt-1 flex gap-0.5" aria-label={fill(m.review.stars, { n: g.review.mine.rating })}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Star key={n} className={`size-5 ${n <= g.review.mine!.rating ? "fill-[#f5a623] text-[#c27c0e]" : "text-ink-faint"}`} aria-hidden="true" />
+                    ))}
+                  </p>
+                  {g.review.mine.body && <p className="mt-2 whitespace-pre-line text-ink">{g.review.mine.body}</p>}
+                  {g.review.mine.reply && (
+                    <div className="mt-3 rounded-md bg-surface-2 p-3" data-testid="guide-review-reply">
+                      <p className="text-caption font-semibold">{m.review.reply}</p>
+                      <p className="mt-1 whitespace-pre-line">{g.review.mine.reply}</p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <p className="text-ink">{m.review.intro}</p>
+                  <ReviewForm token={token} locale={g.locale} m={m.review} />
+                </>
+              )}
+            </div>
+          </Section>
+        )}
+        {g.proposals.length > 0 && (
+          <a href="#services" className="flex items-center gap-3 rounded-lg border-2 border-brand/30 bg-brand-tint/60 p-4 hover:border-brand" data-testid="guide-proposals-teaser">
+            <Sparkles className="size-5 shrink-0 text-brand" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block font-semibold">{m.proposals.title}</span>
+              <span className="block truncate text-caption text-ink-muted">{g.proposals.flatMap((p) => p.services.map((s) => s.title)).join(" · ")}</span>
+            </span>
+          </a>
+        )}
         {showCheckin && (
           <Section id="enregistrement" icon={ClipboardCheck} title={m.checkin.title}>
             <div className="space-y-3" data-testid="guide-checkin" data-status={g.checkin.status}>
@@ -423,7 +469,7 @@ function GuideView({ guide: g, token }: { guide: GuestGuide; token: string }) {
               </div>
             )}
             <p className="text-ink-muted">{m.services.intro}</p>
-            <ServiceCatalog token={token} locale={g.locale} concierge={g.services} m={m.services} />
+            <ServiceCatalog token={token} locale={g.locale} concierge={g.services} m={m.services} mp={m.proposals} proposals={g.proposals} preselect={preselect} />
           </div>
         </Section>
 

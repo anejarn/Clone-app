@@ -10,6 +10,8 @@ import { recordAudit } from "../audit";
 import { db } from "../db";
 import { resolveGuideLink } from "../guide/guest";
 import { RateLimiter } from "../rate-limit";
+import { triggerOfSlug } from "@/lib/upsell/moments";
+import { stayAdjustmentCheck } from "@/lib/upsell/proposals";
 
 /**
  * The conciergerie in the guest's welcome guide (Lot 4b): the request form's submission and the services' photos
@@ -20,6 +22,12 @@ import { RateLimiter } from "../rate-limit";
  *
  * Abuse: submissions are limited per client (RateLimiter, 10 per 10 minutes) and per stay (30 per hour), and a stay
  * holds at most MAX_OPEN_REQUESTS requests not answered yet (new or sent to the partner), checked in the database.
+ *
+ * Lot 9b: an early check-in / late check-out is asked for the arrival (departure) day at the time the service sets,
+ * one unit for one person, once per stay, and only when the cleaning schedule still allows it — checked again in the
+ * transaction, the home's row locked so that two neighbouring stays can't both take the same gap. A request made from a
+ * proposal (`offre` = the moment, `via` = message link or the guide's block) is attached to that stay's proposal of
+ * the moment (created when only the guide showed it), for the conversion figures.
  */
 
 export const MAX_OPEN_REQUESTS = 20;
@@ -28,7 +36,7 @@ export const guestRequestStayLimiter = new RateLimiter(30, 60 * 60_000);
 
 export type GuestRequestResult =
   | { ok: true; id: string; reference: string }
-  | { ok: false; code: "unavailable" | "rateLimited" | "tooMany" }
+  | { ok: false; code: "unavailable" | "rateLimited" | "tooMany" | "notAvailable" | "alreadyAsked" }
   | { ok: false; code: "form"; errors: Partial<Record<RequestErrorCode, true>>; leadTimeHours?: number };
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -50,7 +58,7 @@ export async function createGuestRequest(token: unknown, values: Record<string, 
   if (ctx.client && !guestRequestClientLimiter.take(ctx.client, now.getTime())) return { ok: false, code: "rateLimited" };
   const resolved = await resolveGuideLink(token, now, ctx.client);
   if (!resolved) return { ok: false, code: "unavailable" };
-  const { booking: b, link, window } = resolved;
+  const { booking: b, link, window, baseTimes } = resolved;
   if (now.getTime() >= window.closesAt.getTime()) return { ok: false, code: "unavailable" };
   if (!guestRequestStayLimiter.take(b.id, now.getTime())) return { ok: false, code: "rateLimited" };
 
@@ -59,12 +67,23 @@ export async function createGuestRequest(token: unknown, values: Record<string, 
   const input = parsed.input;
   const service = await db.service.findFirst({
     where: { id: input.serviceId, organizationId: link.organizationId, active: true },
-    select: { id: true, partnerId: true, category: true, title: true, pricingModel: true, salePriceCents: true, partnerPriceCents: true, options: true, leadTimeHours: true },
+    select: { id: true, partnerId: true, category: true, title: true, pricingModel: true, salePriceCents: true, partnerPriceCents: true, options: true, leadTimeHours: true, stayAdjustment: true, stayAdjustMinutes: true },
   });
   if (!service) return { ok: false, code: "form", errors: { service: true } };
   const all = readServiceOptions(service.options);
   const chosen = all.filter((o) => input.optionIds.includes(o.id));
   if (chosen.length !== input.optionIds.length) return { ok: false, code: "form", errors: { options: true } };
+  // Early check-in / late check-out: the day and time are the service's, whatever the form said; one for one.
+  const adjust = service.stayAdjustment && service.stayAdjustMinutes ? { kind: service.stayAdjustment, minutes: service.stayAdjustMinutes } : null;
+  if (adjust) {
+    input.day = adjust.kind === "EARLY_CHECKIN" ? b.checkIn : b.checkOut;
+    input.minutes = adjust.kind === "EARLY_CHECKIN" ? baseTimes.checkInMinutes - adjust.minutes : baseTimes.checkOutMinutes + adjust.minutes;
+    input.quantity = 1;
+    input.persons = 1;
+    if (input.minutes < 0 || input.minutes > 23 * 60 + 59) return { ok: false, code: "notAvailable" };
+  }
+  const upsellTrigger = triggerOfSlug(values.offre);
+  const upsellVia = upsellTrigger ? (values.via === "guide" ? ("GUIDE" as const) : ("MESSAGE" as const)) : null;
   const timing = checkRequestTiming({ day: input.day, minutes: input.minutes, checkIn: b.checkIn, checkOut: b.checkOut, leadTimeHours: service.leadTimeHours, now, timeZone: b.listing.place.timezone });
   if (!timing.ok) return { ok: false, code: "form", errors: { [timing.reason]: true }, leadTimeHours: service.leadTimeHours };
 
@@ -78,6 +97,24 @@ export async function createGuestRequest(token: unknown, values: Record<string, 
     await tx.$queryRaw`SELECT 1 FROM "bookings" WHERE "id" = ${b.id} FOR UPDATE`;
     const open = await tx.serviceRequest.count({ where: { bookingId: b.id, organizationId: link.organizationId, status: { in: ["NEW", "SENT_TO_PARTNER"] } } });
     if (open >= MAX_OPEN_REQUESTS) return { ok: false as const, code: "tooMany" as const };
+    if (adjust) {
+      // The home's row: an early check-in and the previous guest's late check-out are decided one after the other.
+      await tx.$queryRaw`SELECT 1 FROM "listings" WHERE "id" = ${b.listing.id} FOR UPDATE`;
+      const twice = await tx.serviceRequest.count({ where: { bookingId: b.id, organizationId: link.organizationId, stayAdjustment: adjust.kind, status: { notIn: ["CANCELLED", "REFUSED"] } } });
+      if (twice) return { ok: false as const, code: "alreadyAsked" as const };
+      const f = await stayAdjustmentCheck(tx, b.id, adjust.kind, adjust.minutes);
+      if (!f.ok) return { ok: false as const, code: "notAvailable" as const };
+    }
+    let upsellOfferId: string | null = null;
+    if (upsellTrigger) {
+      const offer = await tx.upsellOffer.findUnique({ where: { bookingId_trigger: { bookingId: b.id, trigger: upsellTrigger } }, select: { id: true, serviceIds: true } });
+      if (!offer) {
+        upsellOfferId = (await tx.upsellOffer.create({ data: { organizationId: link.organizationId, bookingId: b.id, trigger: upsellTrigger, serviceIds: [service.id] }, select: { id: true } })).id;
+      } else {
+        upsellOfferId = offer.id;
+        if (!offer.serviceIds.includes(service.id) && offer.serviceIds.length < 20) await tx.upsellOffer.update({ where: { id: offer.id }, data: { serviceIds: [...offer.serviceIds, service.id] } });
+      }
+    }
     const r = await tx.serviceRequest.create({
       data: {
         organizationId: link.organizationId,
@@ -101,6 +138,9 @@ export async function createGuestRequest(token: unknown, values: Record<string, 
         guestNote: input.note,
         contactPhone: input.phone,
         guestLocale: ctx.locale,
+        stayAdjustment: adjust?.kind ?? null,
+        upsellOfferId,
+        upsellVia: upsellOfferId ? upsellVia : null,
       },
       select: { id: true },
     });
@@ -121,6 +161,8 @@ export async function createGuestRequest(token: unknown, values: Record<string, 
         saleTotalCents: totals?.saleTotalCents ?? null,
         partnerTotalCents: totals?.partnerTotalCents ?? null,
         marginCents: totals?.marginCents ?? null,
+        ...(adjust && { stayAdjustment: adjust.kind }),
+        ...(upsellOfferId && { upsellOfferId, upsellVia, moment: upsellTrigger }),
       },
     });
     return { ok: true as const, id: r.id, reference: requestReference(r.id) };

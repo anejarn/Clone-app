@@ -1,11 +1,14 @@
-import { AlertTriangle, BrushCleaning, CalendarRange, CalendarSync, ClipboardList, ConciergeBell, FileClock, Home, IdCard, MailWarning, Send, Siren, Tag, TrendingUp, UserX, Wrench } from "lucide-react";
+import { AlertTriangle, BrushCleaning, CalendarRange, CalendarSync, ClipboardList, ConciergeBell, FileClock, Home, IdCard, MailWarning, Send, ShieldAlert, Siren, Sparkles, Tag, TrendingUp, UserX, Wrench } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { Indicators } from "@/components/admin/dashboard/Indicators";
 import { isoDay } from "@/lib/admin/calendar";
-import { canSeeDashboardIndicators } from "@/lib/admin/sections";
+import { canSeeDashboardIndicators, canSeeGuestFlags } from "@/lib/admin/sections";
+import { formatBps } from "@/lib/dashboard/metrics";
+import { flaggedArrivals } from "@/lib/server/admin/guest-flags";
+import { upsellConversion } from "@/lib/server/upsell/admin";
 import { resolvePeriod } from "@/lib/dashboard/period";
 import { ID_RE } from "@/lib/ids";
 import { todayInTimeZone } from "@/lib/dates";
@@ -41,7 +44,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
   // Indicators (Lot 8b): the Finances section's roles (associés). Agents keep their day-to-day cards.
   const indicators = canSeeDashboardIndicators(user.role);
   const bien = typeof sp.bien === "string" && ID_RE.test(sp.bien) ? sp.bien : null;
-  const [counts, alerts, urgent, undeclared, sync, concierge, kpis, late, toSend] = await Promise.all([
+  const [counts, alerts, urgent, undeclared, sync, concierge, kpis, late, toSend, upsell, flagged] = await Promise.all([
     dashboardCounts(organizationId, today),
     expiringLicenses(organizationId, today),
     urgentTickets(access),
@@ -55,6 +58,10 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
     // Late cleanings and messages waiting in « À envoyer » (Lot 8b): Opérations and Messagerie are the associés'.
     admin ? lateCleanings(organizationId) : null,
     admin ? toSendCount(organizationId) : null,
+    // Lot 9b: the proposals of the last 30 days and what they brought (associés: margins).
+    admin ? upsellConversion(organizationId, 30) : null,
+    // Lot 9c: coming stays of a guest of the internal list (associés only).
+    canSeeGuestFlags(user.role) ? flaggedArrivals(organizationId, today) : null,
   ]);
 
   const cards = [
@@ -179,6 +186,19 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
             href: "/admin/conciergerie/demandes?statut=nouvelles",
             linkLabel: "Voir les demandes",
           },
+          ...(upsell
+            ? [
+                {
+                  label: "Ventes au bon moment (30 jours)",
+                  value: formatBps(upsell.total.conversionBps),
+                  icon: Sparkles,
+                  testId: "upsell-conversion",
+                  note: `${pluralize(upsell.total.sent, "proposition envoyée", "propositions envoyées")}, ${upsell.total.converted} suivie(s) d'une demande · ${formatMad(upsell.total.marginCents)} de marge confirmée`,
+                  href: "/admin/conciergerie/propositions",
+                  linkLabel: "Voir les propositions",
+                },
+              ]
+            : []),
           {
             label: "Marge conciergerie du mois",
             value: formatMad(concierge.monthMarginCents),
@@ -218,6 +238,26 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
                   </p>
                 </div>
                 <TicketBadges ticket={t} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {flagged && flagged.length > 0 && (
+        <section className="mb-6 rounded-lg border-2 border-error bg-white" aria-labelledby="flagged-title" data-testid="flagged-arrivals">
+          <h2 id="flagged-title" className="flex items-center gap-2 border-b border-line px-5 py-4 text-title-s font-semibold text-error">
+            <ShieldAlert className="size-5" aria-hidden="true" />
+            Arrivées de voyageurs signalés ({flagged.length})
+          </h2>
+          <ul className="divide-y divide-line">
+            {flagged.map((f) => (
+              <li key={f.bookingId} className="px-5 py-3">
+                <Link href={`/admin/reservations/${f.bookingId}`} className="font-semibold hover:underline">
+                  {f.guestName ?? "Voyageur sans nom"}
+                </Link>
+                <p className="truncate text-caption text-ink-muted">
+                  {f.listingTitle} · arrivée le {formatDate(f.checkIn)} · même e-mail ou téléphone qu&apos;une inscription de la liste interne
+                </p>
               </li>
             ))}
           </ul>

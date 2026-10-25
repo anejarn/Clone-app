@@ -60,7 +60,7 @@ test("on a phone, a guest asks for a hammam from the welcome guide and follows i
   test.skip(testInfo.project.name !== "mobile", "the guest's flow is checked on a phone");
   await page.goto(`/guide/${DEMO_GUIDE_TOKENS.current}`);
   const services = page.locator("#services");
-  await expect(services.getByRole("heading", { name: "Services" })).toBeVisible();
+  await expect(services.getByRole("heading", { name: "Services", exact: true })).toBeVisible();
   const hammam = page.getByTestId("guest-service").filter({ hasText: "Hammam traditionnel et gommage" });
   await expect(hammam.getByTestId("service-price")).toHaveText("300 MAD par personne");
   // Never a partner's price, margin or name.

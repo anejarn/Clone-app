@@ -6,6 +6,7 @@ import { formValues } from "@/lib/guide/form";
 import { DEFAULT_GUEST_LOCALE, matchLocale } from "@/lib/i18n/locales";
 import { fill, messages } from "@/lib/i18n/messages";
 import { createGuestRequest } from "@/lib/server/concierge/guest";
+import { submitGuideReview } from "@/lib/server/guide/review";
 import { clientKey } from "@/lib/server/rate-limit";
 
 /**
@@ -42,4 +43,32 @@ export async function requestServiceAction(token: string, _prev: GuestRequestSta
     fieldErrors[FIELD_OF[code] ?? code] = fill(m.errors[code], { hours: result.leadTimeHours ?? 0 });
   }
   return { error: m.errors.form, fieldErrors, values, optionIds };
+}
+
+export interface GuestReviewState {
+  ok?: boolean;
+  error?: string;
+  fieldErrors?: Record<string, string>;
+  values?: Record<string, string>;
+  message?: string;
+}
+
+/**
+ * The guest's review from the guide after the departure (Lot 9b): rating and optional comment, no account; the server
+ * checks the link, the moment (after the check-out time), the limits and that the stay has no review yet
+ * (lib/server/guide/review.ts). Messages in the guest's language.
+ */
+export async function submitGuideReviewAction(token: string, _prev: GuestReviewState, form: FormData): Promise<GuestReviewState> {
+  const values = formValues(form);
+  const locale = matchLocale(values.lang) ?? DEFAULT_GUEST_LOCALE;
+  const m = messages(locale).review;
+  const result = await submitGuideReview(token, values, { locale, client: clientKey(await headers()) });
+  if (result.ok) {
+    refresh();
+    return { ok: true, message: m.thanks };
+  }
+  if (result.code !== "form") return { error: m.errors[result.code], values };
+  const fieldErrors: Record<string, string> = {};
+  for (const code of Object.keys(result.errors) as (keyof typeof result.errors)[]) fieldErrors[code] = m.errors[code];
+  return { error: m.errors.form, fieldErrors, values };
 }

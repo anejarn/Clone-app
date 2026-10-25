@@ -15,7 +15,7 @@ import { DEFAULT_GUEST_LOCALE, isGuestLocale, type GuestLocale } from "../i18n/l
  * to French.
  */
 
-export const PLACEHOLDERS = ["prenom", "nom", "logement", "date_arrivee", "date_depart", "heure_arrivee", "heure_depart", "nuits", "lien_guide", "lien_enregistrement", "wifi", "conciergerie", "organisation"] as const;
+export const PLACEHOLDERS = ["prenom", "nom", "logement", "date_arrivee", "date_depart", "heure_arrivee", "heure_depart", "nuits", "lien_guide", "lien_enregistrement", "lien_avis", "wifi", "conciergerie", "organisation"] as const;
 export type Placeholder = (typeof PLACEHOLDERS)[number];
 
 export const PLACEHOLDER_LABEL: Record<Placeholder, string> = {
@@ -29,6 +29,7 @@ export const PLACEHOLDER_LABEL: Record<Placeholder, string> = {
   nuits: "Nombre de nuits",
   lien_guide: "Lien du guide d'accueil (les codes y apparaissent à l'arrivée)",
   lien_enregistrement: "Lien de l'enregistrement en ligne (pièces d'identité, règlement intérieur, heure d'arrivée)",
+  lien_avis: "Lien pour donner son avis depuis le guide (ouvert après le départ)",
   wifi: "Nom du réseau Wi-Fi (jamais le mot de passe)",
   conciergerie: "Téléphone de la conciergerie",
   organisation: "Nom de l'organisation",

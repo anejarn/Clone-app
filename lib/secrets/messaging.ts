@@ -65,10 +65,20 @@ export function decryptAttachment(sealed: Uint8Array, ctx: { organizationId: str
   return openBytes(sealed, msgAad(ctx.organizationId, ctx.messageId, "attachment"), ring);
 }
 
-/** "email:<sha256>" / "phone:<sha256>" of a normalised address, salted with the organization; null without one. */
-export function guestKey(kind: "email" | "phone", value: string | null | undefined, organizationId: string): string | null {
+/**
+ * "email:<sha256>" / "phone:<sha256>" of a normalised address (e-mail lower-cased, phone digits only, at least 8),
+ * salted with a purpose and the organization; null without one. The purpose separates the uses: the same address gives
+ * different keys for the messaging (« conversation ») and for the list of guests with a problem (« guest-flag »,
+ * lib/secrets/guest-flags.ts), and different keys in two organizations.
+ */
+export function saltedContactKey(purpose: "conversation" | "guest-flag", kind: "email" | "phone", value: string | null | undefined, organizationId: string): string | null {
   if (!value) return null;
   const v = kind === "email" ? value.trim().toLowerCase() : value.replace(/\D/g, "");
   if (!v || (kind === "email" && !v.includes("@")) || (kind === "phone" && v.length < 8)) return null;
-  return `${kind}:${createHash("sha256").update(`sigma:conversation:${kind}:org=${organizationId}:`).update(v).digest("hex")}`;
+  return `${kind}:${createHash("sha256").update(`sigma:${purpose}:${kind}:org=${organizationId}:`).update(v).digest("hex")}`;
+}
+
+/** "email:<sha256>" / "phone:<sha256>" of a normalised address, salted with the organization; null without one. */
+export function guestKey(kind: "email" | "phone", value: string | null | undefined, organizationId: string): string | null {
+  return saltedContactKey("conversation", kind, value, organizationId);
 }

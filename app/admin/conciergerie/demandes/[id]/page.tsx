@@ -88,6 +88,18 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
               </Row>
               <Row label="Langue">{locale ? LOCALE_INFO[locale].frenchName : r.guestLocale}</Row>
               {r.guestNote && <Row label="Note du voyageur">{r.guestNote}</Row>}
+              {r.adjustment && (
+                <Row label="Horaire du séjour" testId="request-adjustment">
+                  {r.adjustment.label}
+                  {r.adjustment.stillFits === true && <span className="block text-caption text-ink-muted">Le planning de ménage le permet toujours ; à la confirmation, les tâches du jour sont décalées.</span>}
+                  {r.adjustment.stillFits === false && <span className="block text-caption font-semibold text-error">Le planning ne le permet plus : {r.adjustment.reason}.</span>}
+                </Row>
+              )}
+              {r.upsell && (
+                <Row label="Proposition" testId="request-upsell">
+                  Ventes au bon moment · {r.upsell.moment} · {r.upsell.via === "MESSAGE" ? "lien du message automatique" : "proposition du guide"}
+                </Row>
+              )}
               <Row label="Reçue le">{formatDateTime(new Date(r.createdAt))}</Row>
               {r.sentAt && (
                 <Row label="Transmise">

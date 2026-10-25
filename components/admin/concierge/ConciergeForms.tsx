@@ -15,10 +15,10 @@ import {
 } from "@/app/admin/conciergerie/actions";
 import { Feedback } from "@/components/admin/guide/GuideForms";
 import { PARTNER_CHANNEL_LABEL, PARTNER_CHANNELS, PRICING_MODEL_LABEL, PRICING_MODELS, SERVICE_CATEGORIES, SERVICE_CATEGORY_LABEL } from "@/lib/concierge/catalog";
-import { CONCIERGE_LIMITS, MAX_OPTIONS } from "@/lib/concierge/form";
+import { CONCIERGE_LIMITS, MAX_OPTIONS, STAY_ADJUST_LIMITS } from "@/lib/concierge/form";
 import { marginBps } from "@/lib/concierge/pricing";
 import { formatMad } from "@/lib/format";
-import type { PartnerChannel, ServiceCategory, ServicePricingModel } from "@/lib/generated/prisma/enums";
+import type { PartnerChannel, ServiceCategory, ServicePricingModel, StayAdjustment } from "@/lib/generated/prisma/enums";
 import { GUEST_LOCALES, type GuestLocale } from "@/lib/i18n/locales";
 import type { Localized } from "@/lib/i18n/localized";
 import { bpsToPercent, centimesToDirhams, dirhamsToCentimes } from "@/lib/money";
@@ -203,6 +203,8 @@ export interface ServiceFormValues {
   leadTimeHours: number;
   position: number;
   active: boolean;
+  stayAdjustment: StayAdjustment | null;
+  stayAdjustMinutes: number | null;
 }
 
 const EMPTY_SERVICE: ServiceFormValues = {
@@ -218,6 +220,8 @@ const EMPTY_SERVICE: ServiceFormValues = {
   leadTimeHours: 24,
   position: 0,
   active: true,
+  stayAdjustment: null,
+  stayAdjustMinutes: null,
 };
 
 const money = (c: number | null) => (c === null ? "" : centimesToDirhams(c));
@@ -344,6 +348,28 @@ export function ServiceForm({ service, partners }: { service?: ServiceFormValues
             </div>
           );
         })}
+      </fieldset>
+
+      <fieldset className="space-y-3 rounded-md border border-line-soft p-4" data-testid="stay-adjust-fields">
+        <legend className="px-1 font-semibold">Arrivée anticipée ou départ tardif (facultatif)</legend>
+        <p className="text-caption text-ink-muted">
+          Vendu comme un service : demandé pour le jour d&apos;arrivée (ou de départ), à l&apos;heure décalée, une seule fois par séjour. Il n&apos;est proposé au voyageur que si le planning de ménage le
+          permet (départ du voyageur précédent, arrivée du suivant, temps de préparation) ; à la confirmation, les tâches du jour sont décalées. Tarification à l&apos;unité ou au trajet.
+        </p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Type" error={e.stayAdjustment}>
+            {(p) => (
+              <select {...p} name="stayAdjustment" defaultValue={sv?.stayAdjustment ?? s0.stayAdjustment ?? ""} className={input}>
+                <option value="">Service ordinaire</option>
+                <option value="EARLY_CHECKIN">Arrivée anticipée</option>
+                <option value="LATE_CHECKOUT">Départ tardif</option>
+              </select>
+            )}
+          </Field>
+          <Field label="Décalage (minutes)" hint={`De ${STAY_ADJUST_LIMITS.minMinutes} à ${STAY_ADJUST_LIMITS.maxMinutes} : 120 = deux heures plus tôt (ou plus tard).`} error={e.stayAdjustMinutes}>
+            {(p) => <input {...p} name="stayAdjustMinutes" inputMode="numeric" defaultValue={sv?.stayAdjustMinutes ?? (s0.stayAdjustMinutes === null ? "" : String(s0.stayAdjustMinutes))} className={input} />}
+          </Field>
+        </div>
       </fieldset>
 
       <div className="grid gap-4 md:grid-cols-3">

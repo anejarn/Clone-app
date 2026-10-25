@@ -173,8 +173,19 @@ describe("back-office forms", () => {
         leadTimeHours: 4,
         position: 0,
         active: true,
+        stayAdjustment: null,
+        stayAdjustMinutes: null,
       },
     });
+  });
+
+  it("Lot 9b: an early check-in / late check-out service has its minutes, per unit or per trip", () => {
+    expect(parseServiceForm({ ...service, pricingModel: "PER_TRIP", stayAdjustment: "EARLY_CHECKIN", stayAdjustMinutes: "120" })).toMatchObject({ ok: true, input: { stayAdjustment: "EARLY_CHECKIN", stayAdjustMinutes: 120 } });
+    expect(parseServiceForm({ ...service, pricingModel: "PER_UNIT", stayAdjustment: "LATE_CHECKOUT", stayAdjustMinutes: "180" })).toMatchObject({ ok: true, input: { stayAdjustment: "LATE_CHECKOUT", stayAdjustMinutes: 180 } });
+    expect(parseServiceForm({ ...service, stayAdjustment: "EARLY_CHECKIN", stayAdjustMinutes: "120" })).toMatchObject({ ok: false, fieldErrors: { pricingModel: expect.stringContaining("unité ou au trajet") } });
+    expect(parseServiceForm({ ...service, pricingModel: "PER_TRIP", stayAdjustment: "LATE_CHECKOUT", stayAdjustMinutes: "20" })).toMatchObject({ ok: false, fieldErrors: { stayAdjustMinutes: expect.any(String) } });
+    expect(parseServiceForm({ ...service, pricingModel: "PER_TRIP", stayAdjustment: "LATE_CHECKOUT", stayAdjustMinutes: "721" })).toMatchObject({ ok: false, fieldErrors: { stayAdjustMinutes: expect.any(String) } });
+    expect(parseServiceForm({ ...service, stayAdjustment: "SOMETIMES" })).toMatchObject({ ok: false, fieldErrors: { stayAdjustment: expect.any(String) } });
   });
 
   it("refuses a negative margin, a missing French title, a bad lead time; on quote has no price", () => {

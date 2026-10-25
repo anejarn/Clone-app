@@ -10,6 +10,7 @@ import { ingestInboundEmail } from "../channels/email/process";
 import { purgeDonePriceReminders, purgeInboundEmails } from "../channels/email/purge";
 import { jobLocker } from "./locks";
 import { runAutoMessages } from "../messaging/auto";
+import { purgeGuestFlags } from "../admin/guest-flags";
 
 /**
  * The background worker (scripts/worker.ts, `pnpm worker`: a process of its own, never inside a web request). Each
@@ -20,7 +21,8 @@ import { runAutoMessages } from "../messaging/auto";
  *   chosen; a push service posts to /api/inbound-email/<token> instead);
  * - every 10 minutes, the automatic messages of the stays (Lot 8, lib/server/messaging/auto.ts): plans, makes the due
  *   ones in the guest's language and hands them to their channel (without a provider: « À envoyer » in the inbox);
- * - runs the daily jobs that are due (DAILY_JOBS), at their hour in Marrakech.
+ * - runs the daily jobs that are due (DAILY_JOBS), at their hour in Marrakech (purges: identities, journals, booking
+ *   e-mails, price reminders, the list of guests with a problem).
  * Every job and feed runs under its Postgres advisory lock: several workers can run side by side, never the same job
  * twice at once. scheduled_jobs keeps when each daily job runs next and how its last run went.
  */
@@ -62,6 +64,12 @@ export const DAILY_JOBS: readonly DailyJob[] = [
     name: "price-reminders-purge",
     at: 4 * 60,
     run: async () => ({ ...(await purgeDonePriceReminders()) }),
+  },
+  {
+    // Lot 9c: entries of the list of guests with a problem past the organization's retention delay (default 2 years).
+    name: "guest-flags-purge",
+    at: 4 * 60 + 10,
+    run: async () => ({ ...(await purgeGuestFlags()) }),
   },
 ];
 
