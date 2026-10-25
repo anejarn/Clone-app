@@ -662,6 +662,32 @@ export const DEMO_TRAVELERS = [
   },
 ];
 
+/**
+ * Lot 9a: the demo online check-in in progress on the stay to come (English guest): one obviously fictitious traveller
+ * typed « by the guest » (not sent yet, no signature), and an estimated arrival time.
+ */
+export const DEMO_CHECKIN = {
+  arrivalMinutes: 18 * 60 + 30,
+  traveler: {
+    lastName: "DEMO-VOYAGEUR",
+    firstName: "Charlie",
+    sex: "F" as const,
+    birthDate: "1992-03-03",
+    birthPlace: "Fictional town",
+    nationality: "GB",
+    documentType: "PASSPORT" as const,
+    documentNumber: "TEST000003",
+    documentIssueDate: "2022-03-03",
+    documentIssueCountry: "GB",
+    documentExpiryDate: "2032-03-03",
+    address: "3 Example Street, Fictional town",
+    residenceCountry: "GB",
+    profession: "",
+    comingFrom: "London",
+    goingTo: "London",
+  },
+};
+
 // ---------- Conciergerie (Lot 4b) ----------
 
 /**

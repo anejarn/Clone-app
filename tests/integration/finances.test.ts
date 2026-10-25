@@ -247,7 +247,9 @@ describe("the split of every booking write", () => {
   it("a platform booking typed by hand: the fee is estimated, then the real one typed; the owner's cleaning rule of the home", async () => {
     as(admin.headers);
     expect(await act.saveListingTermsAction(homeB, {}, form({ cleaningFeeBeneficiary: "OWNER" }))).toMatchObject({ message: "Conditions du bien enregistrées." });
-    const e = parseEntryForm("plateforme", { listingId: homeB, checkIn: day(340), checkOut: day(342), adults: "2", children: "0", source: "BOOKING", externalRef: `BK${TAG}`, guestName: "", guestPhone: "", guestEmail: "", total: "2000", cleaning: "200", note: "" });
+    // Two nights in one month (a stay across two months splits each account in two entries, which this test doesn't count).
+    const start = [340, 341, 342].find((n) => day(n).slice(0, 7) === day(n + 2).slice(0, 7))!;
+    const e = parseEntryForm("plateforme", { listingId: homeB, checkIn: day(start), checkOut: day(start + 2), adults: "2", children: "0", source: "BOOKING", externalRef: `BK${TAG}`, guestName: "", guestPhone: "", guestEmail: "", total: "2000", cleaning: "200", note: "" });
     if (!e.ok) throw new Error(JSON.stringify(e.fieldErrors));
     const { id } = await createStaffEntry(admin.actor, e.entry);
     // Booking.com default 17 % of 2 000 = 340; rent 2 000 − 340 − 200 = 1 460; 20 % = 292; owner 1 168 + cleaning 200.

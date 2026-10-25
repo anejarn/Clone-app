@@ -97,6 +97,24 @@ function describe(e: Entry): string {
       return `a marqué les voyageurs comme déclarés (${typeof d.count === "number" ? d.count : "?"})`;
     case "travelers.undeclared":
       return "a annulé la déclaration des voyageurs";
+    case "checkin.started":
+      return "a commencé l'enregistrement en ligne";
+    case "checkin.traveler_added":
+      return `a ajouté une fiche voyageur en ligne${d.minor ? " (mineur)" : ""}`;
+    case "checkin.traveler_updated":
+      return "a modifié une fiche voyageur en ligne";
+    case "checkin.traveler_deleted":
+      return "a supprimé une fiche voyageur en ligne";
+    case "checkin.document_added":
+      return "a ajouté en ligne la photo d'une pièce d'identité";
+    case "checkin.document_deleted":
+      return "a supprimé en ligne la photo d'une pièce d'identité";
+    case "checkin.submitted":
+      return `a envoyé l'enregistrement en ligne (${typeof d.travelers === "number" ? d.travelers : "?"} voyageur(s), règlement intérieur signé)`;
+    case "checkin.validated":
+      return `a validé l'enregistrement en ligne (${typeof d.travelers === "number" ? d.travelers : "?"} fiche(s) vérifiée(s))${d.via === "task" ? " depuis l'accueil" : ""}`;
+    case "checkin.viewed":
+      return "a consulté la signature de l'enregistrement en ligne";
     case "identity.purged":
       return "données d'identité supprimées automatiquement (délai de conservation écoulé)";
     case "tourist_tax.closed":
@@ -146,7 +164,7 @@ export function AuditList({ entries }: { entries: Entry[] }) {
             {formatDateTime(e.createdAt)}
           </time>
           <p className="min-w-0 break-words">
-            <strong>{e.actor?.name ?? "Système"}</strong> {describe(e)}
+            <strong>{e.actor?.name ?? (e.action.startsWith("checkin.") ? "Le voyageur (enregistrement en ligne)" : "Système")}</strong> {describe(e)}
           </p>
         </li>
       ))}

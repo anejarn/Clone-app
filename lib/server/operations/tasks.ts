@@ -1,3 +1,4 @@
+import { checkinStatus, type CheckinStatus } from "@/lib/checkin/status";
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { addDays, isoDay } from "@/lib/admin/calendar";
@@ -55,7 +56,18 @@ const listSelect = {
   assignee: { select: { id: true, name: true } },
   listing: { select: { id: true, title: true, address: true, place: { select: { name: true, timezone: true } } } },
   booking: {
-    select: { source: true, status: true, checkIn: true, checkOut: true, guestName: true, guestPhone: true, adults: true, children: true, guest: { select: { name: true, phone: true } } },
+    select: {
+      source: true,
+      status: true,
+      checkIn: true,
+      checkOut: true,
+      guestName: true,
+      guestPhone: true,
+      adults: true,
+      children: true,
+      guest: { select: { name: true, phone: true } },
+      onlineCheckin: { select: { arrivalMinutes: true, submittedAt: true, validatedAt: true } },
+    },
   },
   items: { select: { checkedAt: true, requiresPhoto: true, _count: { select: { photos: true } } } },
 } satisfies Prisma.TaskSelect;
@@ -95,6 +107,9 @@ export interface TaskView {
     guestName: string | null;
     guestPhone: string | null;
     guests: number;
+    /** Lot 9a, welcome tasks: the arrival time the guest gave in the online check-in (HH:MM), and its status. */
+    expectedArrival: string | null;
+    checkinStatus: CheckinStatus;
   } | null;
   itemCount: number;
   checkedCount: number;
@@ -138,6 +153,8 @@ function toView(t: ListRow): TaskView {
             guestName: t.booking.guestName ?? t.booking.guest?.name ?? null,
             guestPhone: t.booking.guestPhone ?? t.booking.guest?.phone ?? null,
             guests: t.booking.adults + t.booking.children,
+            expectedArrival: t.type === "CHECKIN" && t.booking.onlineCheckin?.arrivalMinutes != null ? formatTimeOfDay(t.booking.onlineCheckin.arrivalMinutes) : null,
+            checkinStatus: checkinStatus(t.booking.onlineCheckin),
           }
         : null,
     itemCount: t.items.length,

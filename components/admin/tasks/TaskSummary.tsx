@@ -38,6 +38,11 @@ export function TaskCard({ task, href, children, showAssignee = true }: { task: 
             <TaskTypeBadge type={task.type} />
             <TaskStatusBadge status={task.status} />
             {task.turnover && <TurnoverBadge />}
+            {task.booking?.expectedArrival && (
+              <span className="text-caption font-semibold text-brand-deep" data-testid="task-expected-arrival">
+                Arrivée prévue vers {task.booking.expectedArrival}
+              </span>
+            )}
             {task.itemCount > 0 && (
               <span className="text-caption text-ink-muted" data-testid="task-progress">
                 {task.checkedCount}/{task.itemCount} coché{task.checkedCount > 1 ? "s" : ""}
@@ -103,6 +108,12 @@ export function TaskFacts({ task, bookingHref }: { task: TaskView; bookingHref?:
                 <a href={`tel:${task.booking.guestPhone.replace(/\s/g, "")}`} className="underline underline-offset-2">
                   {task.booking.guestPhone}
                 </a>
+              </>
+            )}
+            {task.booking.expectedArrival && (
+              <>
+                {" · "}
+                <strong data-testid="task-expected-arrival">arrivée prévue vers {task.booking.expectedArrival}</strong> (enregistrement en ligne)
               </>
             )}
             {task.booking.cancelled && <span className="ml-2 font-semibold text-error">Séjour annulé</span>}

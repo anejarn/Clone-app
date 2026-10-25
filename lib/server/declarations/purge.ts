@@ -11,7 +11,7 @@ import { db } from "../db";
  * The automatic deletion of the travellers' identity data once the organization's retention delay has passed
  * (Lot 5; the deletion the declaration requires, loi 09-08). For every stay whose departure is at least
  * `identityRetentionDays` days ago (Marrakech date): the document scans are deleted from the store first, then the
- * fiches (rows of travelers and traveler_documents), leaving an IdentityPurge row (booking id, counts, date — no
+ * fiches (rows of travelers and traveler_documents) and the online check-in (Lot 9a: online_checkins), leaving an IdentityPurge row (booking id, counts, date — no
  * personal data) and an audit entry « identity.purged » (actor: the system). The taxe de séjour snapshot stays: it
  * holds no personal data. Stays not past the delay are never touched.
  *
@@ -54,7 +54,7 @@ export async function purgeCandidates(today: Date, organizationId?: string): Pro
   for (const org of orgs) {
     const cutoff = new Date(`${purgeCutoff(isoDay(today), org.identityRetentionDays)}T00:00:00Z`);
     const bookings = await db.booking.findMany({
-      where: { organizationId: org.id, checkOut: { lte: cutoff }, travelers: { some: {} } },
+      where: { organizationId: org.id, checkOut: { lte: cutoff }, OR: [{ travelers: { some: {} } }, { onlineCheckin: { isNot: null } }] },
       select: { id: true, checkOut: true, travelers: { select: { _count: { select: { documents: true } } } } },
       orderBy: [{ checkOut: "asc" }, { id: "asc" }],
     });
@@ -96,7 +96,9 @@ export async function purgeIdentities(opts: PurgeOptions = {}): Promise<PurgeRep
     if (failed) continue;
     await db.$transaction(async (tx) => {
       const rows = await tx.traveler.findMany({ where: { organizationId: c.organizationId, bookingId: c.bookingId }, select: { isMinor: true, declaredAt: true, _count: { select: { documents: true } } } });
-      if (!rows.length) return;
+      // Lot 9a: the online check-in goes too (its signature holds the guest's typed name).
+      const checkins = await tx.onlineCheckin.deleteMany({ where: { organizationId: c.organizationId, bookingId: c.bookingId } });
+      if (!rows.length && !checkins.count) return;
       const documentCount = rows.reduce((s, t) => s + t._count.documents, 0);
       // Minors first is not needed: guardianId is ON DELETE SET NULL; one statement removes them all.
       await tx.traveler.deleteMany({ where: { organizationId: c.organizationId, bookingId: c.bookingId } });
@@ -117,7 +119,7 @@ export async function purgeIdentities(opts: PurgeOptions = {}): Promise<PurgeRep
         action: "identity.purged",
         targetType: "booking",
         targetId: c.bookingId,
-        details: { travelers: trace.travelerCount, documents: documentCount, retentionDays: c.retentionDays, checkOut: c.checkOut },
+        details: { travelers: trace.travelerCount, documents: documentCount, retentionDays: c.retentionDays, checkOut: c.checkOut, ...(checkins.count && { onlineCheckin: true }) },
       });
       report.purgedTravelers += rows.length;
       report.purgedDocuments += documentCount;

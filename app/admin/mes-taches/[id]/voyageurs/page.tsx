@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
+import { CheckinCard } from "@/components/admin/declarations/CheckinCard";
 import { TravelerCapture } from "@/components/admin/declarations/TravelerCapture";
 import { countries } from "@/lib/declarations/countries";
 import { requireAdminPage } from "@/lib/server/authz";
+import { stayCheckin } from "@/lib/server/checkin/team";
 import { travelersForCapture } from "@/lib/server/declarations/travelers";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
@@ -37,6 +39,8 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   });
   if (!data) notFound();
   const { stay, travelers } = data;
+  // Lot 9a: what the guest sent online, to check against the documents and validate here.
+  const checkin = await stayCheckin(access, { taskId: id });
   return (
     <AdminPage
       title={`Voyageurs · ${stay.listingTitle}`}
@@ -54,6 +58,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           Saisissez la fiche de chaque adulte (et des mineurs si besoin) d&apos;après sa pièce d&apos;identité, puis photographiez la pièce. Les données sont
           chiffrées ; vous n&apos;y aurez plus accès une fois l&apos;accueil terminé.
         </p>
+        <CheckinCard checkin={checkin} scope={{ taskId: id }} writable={stay.status === "CONFIRMED"} />
         <TravelerCapture
           scope={{ taskId: id }}
           stay={stay}

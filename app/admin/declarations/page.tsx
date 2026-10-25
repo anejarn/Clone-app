@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
+import { CheckinStatusBadge } from "@/components/admin/declarations/CheckinCard";
 import { DeclareButton } from "@/components/admin/declarations/StayActions";
 import { isoDay } from "@/lib/admin/calendar";
 import { countryName } from "@/lib/declarations/countries";
@@ -11,6 +12,7 @@ import { declarationQueryString, parseDeclarationQuery } from "@/lib/declaration
 import { DOCUMENT_TYPE_LABEL, travelerName } from "@/lib/declarations/traveler-form";
 import { entryListings } from "@/lib/server/admin/bookings";
 import { requireAdminPage } from "@/lib/server/authz";
+import { checkinStatuses, checkinsToReview } from "@/lib/server/checkin/team";
 import { capturesToday, searchDeclarations, undeclaredArrivals } from "@/lib/server/declarations/travelers";
 import { AppError } from "@/lib/server/errors";
 
@@ -36,9 +38,10 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const access = await requireAdminPage("/admin/declarations");
   const today = capturesToday();
   const q = parseDeclarationQuery(await searchParams, today);
-  const [homes, undeclared, result] = await Promise.all([
+  const [homes, undeclared, toReview, result] = await Promise.all([
     entryListings(access.organizationId),
     undeclaredArrivals(access.organizationId, today, 200),
+    checkinsToReview(access.organizationId, today, 100),
     searchDeclarations(access, q).then(
       (stays) => ({ stays, error: null as string | null }),
       (e) => {
@@ -49,6 +52,8 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   ]);
   const qs = declarationQueryString(q);
   const count = result.stays.reduce((s, x) => s + x.travelers.length, 0);
+  const pendingCount = result.stays.reduce((s, x) => s + x.travelers.filter((t) => t.pendingReview).length, 0);
+  const statuses = await checkinStatuses(access.organizationId, result.stays.map((s) => s.bookingId));
 
   return (
     <AdminPage title="Déclarations" intro="Fiches de police des voyageurs, export pour la télé-déclaration DGSN et taxe de séjour.">
@@ -76,6 +81,32 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                       {u.listingTitle} · arrivée le {jjmmaaaa(u.checkIn)} · {u.travelers ? `${u.travelers} fiche(s), non déclarée(s)` : "aucune fiche"}
                     </p>
                   </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className={`rounded-lg border bg-white ${toReview.count ? "border-2 border-[#8a4b00]" : "border-line"}`} aria-labelledby="checkins-title" data-testid="checkins-to-review">
+          <h2 id="checkins-title" className="border-b border-line px-5 py-4 text-title-s font-semibold">
+            Enregistrements en ligne à vérifier ({toReview.count})
+          </h2>
+          {toReview.items.length === 0 ? (
+            <p className="px-5 py-4 text-ink-muted">Aucune fiche reçue en ligne en attente de vérification.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {toReview.items.map((c) => (
+                <li key={c.bookingId} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="checkin-review-row" data-booking={c.bookingId}>
+                  <div className="min-w-0">
+                    <Link href={`/admin/declarations/${c.bookingId}`} className="font-semibold hover:underline">
+                      {c.guestName ?? "Voyageur sans nom"}
+                    </Link>
+                    <p className="truncate text-caption text-ink-muted">
+                      {c.listingTitle} · arrivée le {jjmmaaaa(c.checkIn)}
+                      {c.arrivalTime && ` vers ${c.arrivalTime}`} · {c.pendingFiches} fiche(s) reçue(s) en ligne à vérifier
+                    </p>
+                  </div>
+                  <CheckinStatusBadge status={c.status} />
                 </li>
               ))}
             </ul>
@@ -140,7 +171,8 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           </Link>
         </div>
         <p className="text-caption text-ink-muted">
-          Chaque affichage et chaque export sont enregistrés dans le journal. Les exports sont générés à la demande et ne sont jamais conservés sur le serveur.
+          Chaque affichage et chaque export sont enregistrés dans le journal. Les exports sont générés à la demande et ne sont jamais conservés sur le serveur. Les fiches reçues en ligne
+          et pas encore vérifiées ne sont pas exportées{pendingCount ? ` (${pendingCount} dans cette période)` : ""}.
         </p>
 
         <section aria-labelledby="list-title">
@@ -166,6 +198,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                           {s.guestName ?? "Voyageur sans nom"} · {s.listingTitle}
                         </Link>
                         <p className="text-caption text-ink-muted">
+                          <span className="mr-1.5 align-middle">
+                            <CheckinStatusBadge status={statuses.get(s.bookingId) ?? "NOT_STARTED"} />
+                          </span>
                           du {jjmmaaaa(s.checkIn)} au {jjmmaaaa(s.checkOut)} · {s.adults} adulte(s){s.children + s.infants ? `, ${s.children + s.infants} mineur(s)` : ""}
                         </p>
                       </div>
@@ -187,6 +222,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                               <td className="py-1.5">
                                 {travelerName(t.identity)}
                                 {t.isMinor && <span className="ml-1 text-caption text-ink-muted">(mineur)</span>}
+                                {t.pendingReview && <span className="ml-1 text-caption font-semibold text-[#8a4b00]">(reçue en ligne — à vérifier)</span>}
                               </td>
                               <td className="py-1.5">{countryName(t.identity.nationality)}</td>
                               <td className="py-1.5">{t.identity.documentType ? `${DOCUMENT_TYPE_LABEL[t.identity.documentType]} ${t.identity.documentNumber}` : "—"}</td>

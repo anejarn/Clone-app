@@ -53,6 +53,7 @@ import {
   DEMO_TOTP_SECRET,
   DEMO_TAX_RATE,
   DEMO_TRAVELERS,
+  DEMO_CHECKIN,
   SIGMA_ORG,
 } from "./fixtures";
 
@@ -239,6 +240,7 @@ async function main() {
 
   const guideLinks = await seedGuides(organizationId, listings, today);
   const travelers = await seedDeclarations(organizationId, guideLinks.find((g) => g.what === "séjour en cours")?.bookingId ?? null);
+  await seedCheckin(organizationId, guideLinks.find((g) => g.what === "séjour à venir")?.bookingId ?? null);
   const requests = await seedConcierge(organizationId, guideLinks.find((g) => g.what === "séjour en cours")?.bookingId ?? null, today);
   // After the declarations: the splits carry the demo stay's taxe de séjour.
   const finance = await seedFinances(organizationId, listings, waiting.id, today);
@@ -419,6 +421,30 @@ async function seedGuides(organizationId: string, listings: ReturnType<typeof bu
     out.push({ what, bookingId: b.id, token });
   }
   return out;
+}
+
+/**
+ * Lot 9a, dev and test databases only: an online check-in in progress on the demo stay to come (link
+ * DEMO_GUIDE_TOKENS.upcoming): one fictitious traveller typed « by the guest », encrypted like the app does, not
+ * verified, and an estimated arrival time; not sent (no signature), so the guest can finish it at
+ * /guide/<upcoming>/enregistrement.
+ */
+async function seedCheckin(organizationId: string, bookingId: string | null): Promise<void> {
+  if (process.env.NODE_ENV === "production" || !bookingId) return;
+  const b = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId }, select: { id: true, checkIn: true, checkOut: true } });
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const id = "trvdemocheckin01";
+  await prisma.traveler.create({
+    data: {
+      id,
+      organizationId,
+      bookingId: b.id,
+      isMinor: false,
+      submittedOnline: true,
+      identityEnc: encryptIdentity({ ...DEMO_CHECKIN.traveler, arrivalDate: iso(b.checkIn), departureDate: iso(b.checkOut) }, { organizationId, bookingId: b.id, travelerId: id }),
+    },
+  });
+  await prisma.onlineCheckin.create({ data: { bookingId: b.id, organizationId, locale: "en", arrivalMinutes: DEMO_CHECKIN.arrivalMinutes } });
 }
 
 /**

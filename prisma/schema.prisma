@@ -85,6 +85,7 @@ model Organization {
   guideRecommendations GuideRecommendation[]
   guideLinks           GuideLink[]
   travelers            Traveler[]
+  onlineCheckins       OnlineCheckin[]
   travelerDocuments    TravelerDocument[]
   identityPurges       IdentityPurge[]
   touristTaxRates      TouristTaxRate[]
@@ -600,6 +601,7 @@ model Booking {
   guideLink         GuideLink?
   /// Travellers recorded for the police declaration (Lot 5), encrypted; deleted by the purge after the retention delay.
   travelers         Traveler[]
+  onlineCheckin     OnlineCheckin?
   /// Snapshot of the taxe de séjour of this stay (Lot 5).
   touristTax        BookingTouristTax?
   /// Double-booking conflicts in which this booking holds the dates (Lot 7), or is the imported booking to re-date.
@@ -1190,9 +1192,14 @@ model Traveler {
   /// Declared to the authorities (télé-déclaration done) and by whom (plain id).
   declaredAt     DateTime?
   declaredById   String?
-  /// Plain ids of who typed and last changed the fiche.
+  /// Plain ids of who typed and last changed the fiche (null: the guest, online check-in).
   createdById    String?
   updatedById    String?
+  /// Lot 9a: typed by the guest in the online check-in; such a fiche is « à vérifier » until a team member validates
+  /// the check-in (verifiedAt, verifiedById: plain id). Never declared nor exported before (travelers_identity_check).
+  submittedOnline Boolean     @default(false)
+  verifiedAt     DateTime?
+  verifiedById   String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -1203,6 +1210,38 @@ model Traveler {
   @@index([bookingId])
   @@index([organizationId, declaredAt])
   @@map("travelers")
+}
+
+/// Lot 9a: a stay's online check-in, filled by the guest from the welcome guide link (/guide/<token>/enregistrement)
+/// before arrival. The fiches themselves are travelers rows (submittedOnline); here: the estimated arrival time, the
+/// signature of the house rules (the exact text signed, its language and SHA-256 in clear; the typed full name, a
+/// salted hash of the IP address and the user agent in one identity envelope, signatureEnc, IDENTITY_DOCS_KEY), when
+/// the guest sent it, and when a team member validated it (then locked for the guest). One row per stay, created at
+/// the guest's first save; deleted with the identity data by the purge (lib/server/declarations/purge.ts).
+model OnlineCheckin {
+  bookingId      String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  booking        Booking      @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// Estimated arrival, minutes after local midnight of the arrival day.
+  arrivalMinutes Int?
+  /// The guest's language when they last saved.
+  locale         String
+  rulesText      String?
+  rulesLocale    String?
+  rulesHash      String?
+  signedAt       DateTime?
+  signatureEnc   String?
+  submittedAt    DateTime?
+  validatedAt    DateTime?
+  /// Plain id of the team member who validated.
+  validatedById  String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([bookingId, organizationId])
+  @@index([organizationId, submittedAt])
+  @@map("online_checkins")
 }
 
 /// A scan or photo of a traveller's identity document, encrypted (lib/secrets/identity.ts) before it is handed to

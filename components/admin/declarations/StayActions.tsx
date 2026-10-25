@@ -1,8 +1,8 @@
 "use client";
 
-import { Calculator, CheckCircle2, Lock, Undo2, Unlock } from "lucide-react";
+import { BadgeCheck, Calculator, CheckCircle2, Lock, Undo2, Unlock } from "lucide-react";
 import { useState, useTransition } from "react";
-import { computeTaxAction, setDeclaredAction, setTaxClosedAction, type SimpleResult } from "@/app/admin/declarations/actions";
+import { computeTaxAction, setDeclaredAction, setTaxClosedAction, validateCheckinAction, type SimpleResult } from "@/app/admin/declarations/actions";
 import { Button } from "@/components/ui/Button";
 
 /** Small buttons of Déclarations and of a booking's page (ADMIN): declared or not, tax computed / closed / reopened. */
@@ -76,6 +76,26 @@ export function TaxActions({ bookingId, computed, closed }: { bookingId: string;
           </Button>
         )}
       </div>
+      <Result r={result} />
+    </div>
+  );
+}
+
+/** Lot 9a: validates the stay's online check-in (the guest's fiches checked against the documents). */
+export function ValidateCheckinButton({ scope }: { scope: { bookingId: string } | { taskId: string } }) {
+  const { pending, result, run } = useRun();
+  return (
+    <div className="space-y-1" aria-live="polite">
+      <Button
+        type="button"
+        variant="primary"
+        size="sm"
+        disabled={pending}
+        onClick={() => confirm("Valider l'enregistrement en ligne ? Les fiches reçues comptent alors comme vérifiées et le voyageur ne peut plus les modifier.") && run(() => validateCheckinAction(scope))}
+      >
+        <BadgeCheck className="size-4" aria-hidden="true" />
+        Valider l&apos;enregistrement
+      </Button>
       <Result r={result} />
     </div>
   );

@@ -40,3 +40,18 @@ export function countryName(code: string | null | undefined): string {
   if (!code) return "";
   return countries().find((c) => c.code === code)?.name ?? code;
 }
+
+const byLocale = new Map<string, { code: string; name: string }[]>();
+
+/** The same countries named and sorted in another language (the guest's online check-in, Lot 9a). */
+export function countriesIn(locale: string): { code: string; name: string }[] {
+  if (locale === "fr") return countries();
+  const hit = byLocale.get(locale);
+  if (hit) return hit;
+  const dn = new Intl.DisplayNames([locale], { type: "region", fallback: "code" });
+  const list = countries()
+    .map((c) => ({ code: c.code, name: dn.of(c.code) ?? c.name }))
+    .sort((x, y) => x.name.localeCompare(y.name, locale));
+  byLocale.set(locale, list);
+  return list;
+}

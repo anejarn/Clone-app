@@ -5,12 +5,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { DeclareButton } from "@/components/admin/declarations/StayActions";
+import { CheckinCard } from "@/components/admin/declarations/CheckinCard";
 import { TaxSummary } from "@/components/admin/declarations/TaxSummary";
 import { TravelerCapture } from "@/components/admin/declarations/TravelerCapture";
 import { countries } from "@/lib/declarations/countries";
 import { FORMAT_WARNING } from "@/lib/declarations/exporters";
 import { formatDateTime } from "@/lib/format";
 import { requireAdminPage } from "@/lib/server/authz";
+import { stayCheckin } from "@/lib/server/checkin/team";
 import { getBookingTax } from "@/lib/server/declarations/tax";
 import { travelersForCapture, travelerSummary } from "@/lib/server/declarations/travelers";
 import { AppError } from "@/lib/server/errors";
@@ -39,7 +41,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   });
   if (!data) notFound();
   const { stay, travelers, purge } = data;
-  const [summary, tax] = await Promise.all([travelerSummary(access.organizationId, stay.bookingId), getBookingTax(access.organizationId, stay.bookingId)]);
+  const [summary, tax, checkin] = await Promise.all([travelerSummary(access.organizationId, stay.bookingId), getBookingTax(access.organizationId, stay.bookingId), stayCheckin(access, { bookingId: stay.bookingId })]);
   const writable = stay.status === "CONFIRMED";
 
   return (
@@ -71,6 +73,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           </p>
         )}
         {!writable && <p className="rounded-lg border border-line bg-white p-4 text-ink-muted">Ce séjour est annulé : les fiches ne se modifient plus.</p>}
+        <CheckinCard checkin={checkin} scope={{ bookingId: stay.bookingId }} writable={writable} />
         <TravelerCapture
           scope={{ bookingId: stay.bookingId }}
           stay={stay}
@@ -86,6 +89,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             </h2>
             <p className="mt-1 text-ink-muted">
               {summary?.declared ?? 0} voyageur(s) déclaré(s) sur {travelers.length}. {FORMAT_WARNING}
+              {summary && summary.pendingReview > 0 && ` ${summary.pendingReview} fiche(s) reçue(s) en ligne à vérifier : validez d'abord l'enregistrement en ligne (ni export ni déclaration avant).`}
             </p>
             <div className="mt-3">
               <DeclareButton bookingId={stay.bookingId} declared={!!summary && summary.declared === travelers.length} />

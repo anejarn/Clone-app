@@ -7,6 +7,7 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { CancelForm, RescheduleForm } from "@/components/admin/bookings/BookingActions";
 import { BookingDetail, bookingTitle } from "@/components/admin/bookings/BookingDetail";
 import { GuideLinkCard } from "@/components/admin/guide/GuideForms";
+import { CheckinStatusBadge } from "@/components/admin/declarations/CheckinCard";
 import { TaxSummary } from "@/components/admin/declarations/TaxSummary";
 import { SplitCard } from "@/components/admin/finances/FinanceViews";
 import { AuditList } from "@/components/admin/users/AuditList";
@@ -21,6 +22,7 @@ import { getStaffBooking, staffToday } from "@/lib/server/admin/bookings";
 import { recentAudit } from "@/lib/server/audit";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getStaffGuideLink } from "@/lib/server/guide/admin";
+import { checkinSummary } from "@/lib/server/checkin/team";
 import { getBookingTax } from "@/lib/server/declarations/tax";
 import { getBookingFinance } from "@/lib/server/finance/bookings";
 import { travelerSummary } from "@/lib/server/declarations/travelers";
@@ -51,7 +53,8 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
   const guideLink = canWrite && b.source !== "OWNER" ? await getStaffGuideLink(access, b.id) : null;
   const guide = guideLink ? await guideLinkView(guideLink, { name: b.guestName, phone: b.guestPhone, listingTitle: b.listingTitle }) : null;
   // Travellers' fiches (counts only, nothing decrypted here) and the taxe de séjour: associés only.
-  const [declaration, tax] = canWrite && b.source !== "OWNER" ? await Promise.all([travelerSummary(organizationId, b.id), getBookingTax(organizationId, b.id)]) : [null, null];
+  const [declaration, tax, checkin] =
+    canWrite && b.source !== "OWNER" ? await Promise.all([travelerSummary(organizationId, b.id), getBookingTax(organizationId, b.id), checkinSummary(organizationId, b.id)]) : [null, null, null];
   // The financial split (Lot 6): associés only, never for an owner block.
   const finance = canWrite && b.source !== "OWNER" ? await getBookingFinance(organizationId, b.id) : null;
   // Messagerie (Lot 8): the stay's automatic messages and its conversation, associés only.
@@ -99,6 +102,14 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
                   ? "Aucune fiche voyageur enregistrée."
                   : `${declaration.travelers} fiche${declaration.travelers > 1 ? "s" : ""} voyageur (${declaration.adults} adulte${declaration.adults > 1 ? "s" : ""}${declaration.minors ? `, ${declaration.minors} mineur${declaration.minors > 1 ? "s" : ""}` : ""}) · ${declaration.declared === declaration.travelers ? "déclarées" : `${declaration.travelers - declaration.declared} à déclarer`}`}
             </p>
+            {checkin && (
+              <p className="mt-2 flex flex-wrap items-center gap-2" data-testid="booking-checkin">
+                <span>Enregistrement en ligne :</span>
+                <CheckinStatusBadge status={checkin.status} />
+                {checkin.arrivalTime && <span>arrivée estimée vers {checkin.arrivalTime}</span>}
+                {checkin.pendingFiches > 0 && <span className="font-semibold text-[#8a4b00]">{checkin.pendingFiches} fiche(s) à vérifier</span>}
+              </p>
+            )}
             <Link href={`/admin/declarations/${b.id}`} className="mt-3 inline-flex h-11 items-center gap-2 rounded-sm border border-ink bg-white px-4 font-semibold hover:bg-surface-2">
               <IdCard className="size-4" aria-hidden="true" />
               Fiches voyageurs

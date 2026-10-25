@@ -5,7 +5,8 @@ import { todayInTimeZone } from "@/lib/dates";
 import { canCaptureForTask } from "@/lib/declarations/access";
 import type { DeclarationRow } from "@/lib/declarations/exporters";
 import { purgeDate } from "@/lib/declarations/retention";
-import { parseTravelerForm, TRAVELER_LIMITS, travelerName, type TravelerFieldErrors, type TravelerIdentity } from "@/lib/declarations/traveler-form";
+import { pendingReview } from "@/lib/checkin/status";
+import { parseTravelerForm, TRAVELER_ERROR_FR, TRAVELER_LIMITS, travelerName, type TravelerFieldErrors, type TravelerIdentity } from "@/lib/declarations/traveler-form";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { BookingSource, BookingStatus } from "@/lib/generated/prisma/enums";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
@@ -16,6 +17,7 @@ import { recordAudit } from "../audit";
 import type { Authorized } from "../authz";
 import { db } from "../db";
 import { AppError } from "../errors";
+import { assertNoPendingReview } from "./review";
 import { refreshBookingTax } from "./tax";
 
 /**
@@ -92,7 +94,7 @@ const staySelect = {
 } satisfies Prisma.BookingSelect;
 
 /** The stay a scope opens for this caller, or a 404. Owner blocks have no travellers. */
-async function resolveScope(tx: Prisma.TransactionClient, actor: Authorized, scope: CaptureScope, today: Date): Promise<StayInfo> {
+export async function resolveScope(tx: Prisma.TransactionClient, actor: Authorized, scope: CaptureScope, today: Date): Promise<StayInfo> {
   const { organizationId } = actor;
   let bookingId: string;
   let taskId: string | null = null;
@@ -128,7 +130,7 @@ async function resolveScope(tx: Prisma.TransactionClient, actor: Authorized, sco
   };
 }
 
-const travelerCtx = (organizationId: string, bookingId: string, travelerId: string) => ({ organizationId, bookingId, travelerId });
+export const travelerCtx = (organizationId: string, bookingId: string, travelerId: string) => ({ organizationId, bookingId, travelerId });
 
 export interface TravelerView {
   id: string;
@@ -137,13 +139,16 @@ export interface TravelerView {
   guardianId: string | null;
   guardianName: string | null;
   declaredAt: string | null;
+  /** Lot 9a: typed by the guest online; `pendingReview` until a team member validates the check-in. */
+  submittedOnline: boolean;
+  pendingReview: boolean;
   documents: { id: string; contentType: string; createdAt: string }[];
 }
 
 async function readTravelers(tx: Prisma.TransactionClient, organizationId: string, bookingId: string): Promise<TravelerView[]> {
   const rows = await tx.traveler.findMany({
     where: { bookingId, organizationId },
-    select: { id: true, identityEnc: true, isMinor: true, guardianId: true, declaredAt: true, documents: { select: { id: true, contentType: true, createdAt: true }, orderBy: { createdAt: "asc" } } },
+    select: { id: true, identityEnc: true, isMinor: true, guardianId: true, declaredAt: true, submittedOnline: true, verifiedAt: true, documents: { select: { id: true, contentType: true, createdAt: true }, orderBy: { createdAt: "asc" } } },
     orderBy: [{ isMinor: "asc" }, { createdAt: "asc" }, { id: "asc" }],
   });
   const views = rows.map((r) => ({
@@ -153,6 +158,8 @@ async function readTravelers(tx: Prisma.TransactionClient, organizationId: strin
     guardianId: r.guardianId,
     guardianName: null as string | null,
     declaredAt: r.declaredAt?.toISOString() ?? null,
+    submittedOnline: r.submittedOnline,
+    pendingReview: pendingReview(r),
     documents: r.documents.map((d) => ({ id: d.id, contentType: d.contentType, createdAt: d.createdAt.toISOString() })),
   }));
   const byId = new Map(views.map((v) => [v.id, v]));
@@ -188,11 +195,11 @@ export async function travelersForCapture(actor: Authorized, scope: CaptureScope
 
 export type SaveTravelerResult = { ok: true; id: string; documentError?: string } | { ok: false; fieldErrors: TravelerFieldErrors };
 
-async function lockBooking(tx: Prisma.TransactionClient, organizationId: string, bookingId: string) {
+export async function lockBooking(tx: Prisma.TransactionClient, organizationId: string, bookingId: string) {
   await tx.$queryRaw`SELECT "id" FROM "bookings" WHERE "id" = ${bookingId} AND "organizationId" = ${organizationId} FOR UPDATE`;
 }
 
-function assertWritable(stay: StayInfo) {
+export function assertWritable(stay: StayInfo) {
   if (stay.status !== "CONFIRMED") throw new AppError(409, "CANCELLED", "Ce séjour est annulé : ses fiches voyageurs ne se modifient plus.");
 }
 
@@ -219,13 +226,13 @@ export async function saveTraveler(
     const { identity, isMinor, guardianId } = parsed;
     if (guardianId) {
       const g = await tx.traveler.findFirst({ where: { id: guardianId, bookingId: stay.bookingId, organizationId, isMinor: false }, select: { id: true } });
-      if (!g || g.id === travelerId) return { ok: false, fieldErrors: { guardianId: "Choisissez un adulte de ce séjour." } };
+      if (!g || g.id === travelerId) return { ok: false, fieldErrors: { guardianId: TRAVELER_ERROR_FR.guardianNotAdult } };
     }
     let id: string;
     if (travelerId) {
       const existing = await tx.traveler.findFirst({ where: { id: travelerId, bookingId: stay.bookingId, organizationId }, select: { id: true, _count: { select: { minors: true } } } });
       if (!existing) throw travelerNotFound();
-      if (isMinor && existing._count.minors > 0) return { ok: false, fieldErrors: { birthDate: "Ce voyageur accompagne des mineurs : il doit être majeur." } };
+      if (isMinor && existing._count.minors > 0) return { ok: false, fieldErrors: { birthDate: TRAVELER_ERROR_FR.guardianOfMinors } };
       id = existing.id;
       await tx.traveler.update({
         where: { id },
@@ -299,7 +306,7 @@ export async function deleteTraveler(actor: Authorized, scope: CaptureScope, tra
 
 // ---------- Document scans ----------
 
-function checkDocument(bytes: Uint8Array): DocumentType {
+export function checkDocument(bytes: Uint8Array): DocumentType {
   if (bytes.byteLength > MAX_DOCUMENT_BYTES) throw new AppError(422, "INVALID_DOCUMENT", `Fichier trop lourd : ${MAX_DOCUMENT_BYTES / 1024 / 1024} Mo au maximum.`);
   const type = sniffDocumentType(bytes);
   if (!type) throw new AppError(422, "INVALID_DOCUMENT", "Format non accepté : photo JPEG, PNG, WebP ou PDF.");
@@ -310,10 +317,8 @@ async function storeDocument(actor: Authorized, scope: CaptureScope, travelerId:
   const { organizationId } = actor;
   // Where it goes (checked again in the transaction).
   const stay = await db.$transaction((tx) => resolveScope(tx, actor, scope, today));
-  const storageKey = `identity/${organizationId}/${stay.bookingId}/${randomBytes(16).toString("hex")}.enc`;
-  const sealed = encryptDocument(bytes, { organizationId, travelerId, storageKey });
+  const storageKey = await putEncryptedDocument(organizationId, stay.bookingId, travelerId, bytes);
   const storage = fileStorage();
-  await storage.put(storageKey, sealed, "application/octet-stream");
   try {
     return await db.$transaction(async (tx) => {
       const again = await resolveScope(tx, actor, scope, today);
@@ -336,6 +341,16 @@ async function storeDocument(actor: Authorized, scope: CaptureScope, travelerId:
     await storage.delete(storageKey).catch(() => {});
     throw e;
   }
+}
+
+/**
+ * Encrypts a document's bytes for a traveller and hands them to lib/storage under identity/<org>/<booking>/<random>.enc;
+ * the storage key. The caller records the row (and deletes the file if that fails). Shared with the online check-in.
+ */
+export async function putEncryptedDocument(organizationId: string, bookingId: string, travelerId: string, bytes: Uint8Array): Promise<string> {
+  const storageKey = `identity/${organizationId}/${bookingId}/${randomBytes(16).toString("hex")}.enc`;
+  await fileStorage().put(storageKey, encryptDocument(bytes, { organizationId, travelerId, storageKey }), "application/octet-stream");
+  return storageKey;
 }
 
 /** A photo or scan of a traveller's document, encrypted before storage. */
@@ -394,6 +409,7 @@ export async function setDeclared(actor: Authorized, bookingId: string, declared
   return db.$transaction(async (tx) => {
     const b = await tx.booking.findFirst({ where: { id: bookingId, organizationId, source: { not: "OWNER" } }, select: { id: true } });
     if (!b) throw bookingNotFound();
+    if (declared) await assertNoPendingReview(tx, organizationId, b.id);
     const r = declared
       ? await tx.traveler.updateMany({ where: { bookingId: b.id, organizationId, declaredAt: null }, data: { declaredAt: new Date(), declaredById: actor.user.id } })
       : await tx.traveler.updateMany({ where: { bookingId: b.id, organizationId, declaredAt: { not: null } }, data: { declaredAt: null, declaredById: null } });
@@ -413,6 +429,8 @@ export interface TravelerSummary {
   minors: number;
   declared: number;
   documents: number;
+  /** Lot 9a: fiches received online, to be checked by the team. */
+  pendingReview: number;
   /** All adults recorded and declared. */
   complete: boolean;
   purge: PurgeInfo | null;
@@ -424,7 +442,7 @@ export interface TravelerSummary {
 export async function travelerSummary(organizationId: string, bookingId: string): Promise<TravelerSummary | null> {
   const b = await db.booking.findFirst({
     where: { id: bookingId, organizationId },
-    select: { checkOut: true, adults: true, source: true, organization: { select: { identityRetentionDays: true } }, travelers: { select: { isMinor: true, declaredAt: true, _count: { select: { documents: true } } } } },
+    select: { checkOut: true, adults: true, source: true, organization: { select: { identityRetentionDays: true } }, travelers: { select: { isMinor: true, declaredAt: true, submittedOnline: true, verifiedAt: true, _count: { select: { documents: true } } } } },
   });
   if (!b || b.source === "OWNER") return null;
   const purge = await db.identityPurge.findFirst({ where: { organizationId, bookingId }, orderBy: { purgedAt: "desc" } });
@@ -435,6 +453,7 @@ export async function travelerSummary(organizationId: string, bookingId: string)
     minors: b.travelers.length - adults.length,
     declared: b.travelers.filter((t) => t.declaredAt).length,
     documents: b.travelers.reduce((s, t) => s + t._count.documents, 0),
+    pendingReview: b.travelers.filter(pendingReview).length,
     complete: adults.length >= Math.max(1, b.adults) && adults.every((t) => t.declaredAt),
     purge: purge ? { purgedAt: purge.purgedAt.toISOString(), travelerCount: purge.travelerCount } : null,
     purgeOn: purgeDate(isoDay(b.checkOut), b.organization.identityRetentionDays),
@@ -586,8 +605,10 @@ export async function declarationRows(actor: Authorized, f: DeclarationFilters, 
   if (actor.user.role !== "ADMIN") throw bookingNotFound();
   return db.$transaction(async (tx) => {
     const stays = await declarationStays(tx, actor.organizationId, f);
+    // Fiches received online and not validated yet are never exported (Lot 9a).
+    const skipped = stays.reduce((n, s) => n + s.travelers.filter((t) => t.pendingReview).length, 0);
     const rows: DeclarationRow[] = stays.flatMap((s) =>
-      s.travelers.map((t) => ({
+      s.travelers.filter((t) => !t.pendingReview).map((t) => ({
         travelerId: t.id,
         bookingId: s.bookingId,
         identity: t.identity,
@@ -604,7 +625,7 @@ export async function declarationRows(actor: Authorized, f: DeclarationFilters, 
       action: "declaration.exported",
       targetType: "organization",
       targetId: actor.organizationId,
-      details: { format, count: rows.length, stays: stays.length, from: isoDay(f.from), to: isoDay(f.to), ...(f.listingId && { listingId: f.listingId }), ...(f.undeclaredOnly && { undeclaredOnly: true }) },
+      details: { format, count: rows.length, stays: stays.length, ...(skipped && { pendingReviewSkipped: skipped }), from: isoDay(f.from), to: isoDay(f.to), ...(f.listingId && { listingId: f.listingId }), ...(f.undeclaredOnly && { undeclaredOnly: true }) },
     });
     return rows;
   });

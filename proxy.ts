@@ -37,5 +37,5 @@ export async function proxy(request: NextRequest) {
   return NextResponse.redirect(login);
 }
 
-// The guide page only (its photos are checked by their route handler).
-export const config = { matcher: ["/admin", "/admin/:path*", "/proprietaire", "/proprietaire/:path*", "/guide/:token"] };
+// The guide page and its online check-in page (Lot 9a); photos are checked by their route handlers.
+export const config = { matcher: ["/admin", "/admin/:path*", "/proprietaire", "/proprietaire/:path*", "/guide/:token", "/guide/:token/enregistrement"] };

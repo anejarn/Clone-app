@@ -13,7 +13,10 @@ import { db } from "./db";
  * Wi-Fi, codes added/changed/deleted — never their values —, every reveal of the codes by the team, photos,
  * recommendations, guide links issued and revoked, the conciergerie's contact), and the travellers' declaration (Lot 5,
  * lib/server/declarations/: every fiche added, changed, deleted, every view of the fiches or of a document scan, every
- * export, declared/undeclared, the automatic purge — counts and ids only, never a name, a number or a date of birth)
+ * export, declared/undeclared, the automatic purge — counts and ids only, never a name, a number or a date of birth;
+ * Lot 9a's online check-in: each fiche and photo the guest adds, changes or deletes, the check-in started and sent
+ * (actor null, via « online »: ids, counts, the signed rules' hash), its validation by the team and every view of the
+ * signature evidence)
  * and the taxe de séjour (rates added and deleted, snapshots closed and reopened, reports exported). Written inside the
  * transaction of the change it records, so there is no change without its entry. Never put secrets or personal data
  * in details.
@@ -95,6 +98,15 @@ export type AuditAction =
   | "travelers.undeclared"
   | "declaration.exported"
   | "identity.purged"
+  | "checkin.started"
+  | "checkin.traveler_added"
+  | "checkin.traveler_updated"
+  | "checkin.traveler_deleted"
+  | "checkin.document_added"
+  | "checkin.document_deleted"
+  | "checkin.submitted"
+  | "checkin.validated"
+  | "checkin.viewed"
   | "organization.identity_retention_updated"
   | "tourist_tax.rate_added"
   | "tourist_tax.rate_deleted"

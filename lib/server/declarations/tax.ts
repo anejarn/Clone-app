@@ -12,6 +12,7 @@ import { computeStayTax, monthBounds, monthTotals, taxGuests, type ListingTaxVer
 import { recordAudit } from "../audit";
 import type { Authorized } from "../authz";
 import { db } from "../db";
+import { assertNoPendingReview } from "./review";
 import { AppError } from "../errors";
 
 /**
@@ -311,6 +312,7 @@ export async function setTaxClosed(actor: Authorized, bookingId: string, closed:
     if (b.source === "OWNER") throw new AppError(422, "OWNER_BLOCK", "Un blocage propriétaire n'a pas de taxe de séjour.");
     if (closed) {
       if (b.touristTax?.closedAt) return;
+      await assertNoPendingReview(tx, organizationId, b.id);
       await refreshBookingTax(tx, organizationId, b.id, actor.user.id);
       await tx.bookingTouristTax.update({ where: { bookingId: b.id }, data: { closedAt: new Date(), closedById: actor.user.id } });
     } else {

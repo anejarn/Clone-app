@@ -1,6 +1,7 @@
 import {
   Bath,
   CalendarDays,
+  ClipboardCheck,
   Coffee,
   Compass,
   ConciergeBell,
@@ -140,7 +141,10 @@ function GuideView({ guide: g, token }: { guide: GuestGuide; token: string }) {
   const m = messages(g.locale);
   const wa = whatsappNumber(g.concierge.whatsapp);
   const hasContactBar = !!(g.concierge.phone || wa);
+  // Lot 9a: the online check-in, while it can still be done or once something was done.
+  const showCheckin = g.checkin.phase === "OPEN" || g.checkin.status !== "NOT_STARTED";
   const sections = [
+    ...(showCheckin ? ([["enregistrement", m.nav.checkin]] as const) : []),
     ["acces", m.nav.access],
     ["wifi", m.nav.wifi],
     ["regles", m.nav.rules],
@@ -192,6 +196,30 @@ function GuideView({ guide: g, token }: { guide: GuestGuide; token: string }) {
       </nav>
 
       <main className="mx-auto max-w-[680px] space-y-4 px-4 py-5 md:px-6">
+        {showCheckin && (
+          <Section id="enregistrement" icon={ClipboardCheck} title={m.checkin.title}>
+            <div className="space-y-3" data-testid="guide-checkin" data-status={g.checkin.status}>
+              <p className="inline-flex rounded-pill bg-brand-tint px-3 py-1 text-caption font-semibold text-brand-deep" data-testid="guide-checkin-status">
+                {m.checkin.guestStatus[g.checkin.status]}
+              </p>
+              {g.checkin.phase === "OPEN" ? (
+                <>
+                  <p className="text-ink">{m.checkin.guideIntro}</p>
+                  <p className="text-caption text-ink-muted">{fill(m.checkin.until, { date: g.checkin.closesOn })}</p>
+                </>
+              ) : (
+                <p className="text-ink">{g.checkin.phase === "VALIDATED" ? m.checkin.validated : m.checkin.closed}</p>
+              )}
+              <a
+                href={`/guide/${token}/enregistrement?lang=${g.locale}`}
+                className="inline-flex h-11 items-center gap-2 rounded-sm bg-brand px-4 font-semibold text-white hover:bg-brand-strong"
+              >
+                <ClipboardCheck className="size-4" aria-hidden="true" />
+                {g.checkin.status === "NOT_STARTED" ? m.checkin.open : m.checkin.view}
+              </a>
+            </div>
+          </Section>
+        )}
         <Section id="acces" icon={KeyRound} title={m.access.title}>
           <div className="space-y-5">
             <div>

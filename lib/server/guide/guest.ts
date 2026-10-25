@@ -1,4 +1,6 @@
 import "server-only";
+import { checkinStatus, type CheckinStatus } from "@/lib/checkin/status";
+import { checkinClosesAt, checkinPhase, type CheckinPhase } from "@/lib/checkin/window";
 import { formatDate } from "@/lib/format";
 import { defaultMapsUrl, lines } from "@/lib/guide/form";
 import { GUIDE_TOKEN_RE, hashGuideToken } from "@/lib/guide/token";
@@ -44,6 +46,8 @@ export interface GuestGuide {
   concierge: { phone: string | null; whatsapp: string | null };
   /** Lot 4b: the services to ask for, this stay's requests and their status (lib/server/concierge/guest-view.ts). */
   services: GuestConcierge;
+  /** Lot 9a: the online check-in's status and whether it is still open (last day: the arrival day). */
+  checkin: { status: CheckinStatus; phase: CheckinPhase; closesOn: string };
 }
 
 /** Failed lookups per client: 30 in 10 minutes, then the client's lookups are refused until the window ends. */
@@ -141,12 +145,13 @@ export async function getGuestGuide(token: unknown, req: GuideRequest = {}): Pro
   const locale = negotiateLocale({ query: req.lang, preferred: b.guestLocale, acceptLanguage: req.acceptLanguage });
   const state = accessState(window, now);
 
-  const [guide, photos, codes, recos, services] = await Promise.all([
+  const [guide, photos, codes, recos, services, checkinRow] = await Promise.all([
     db.listingGuide.findUnique({ where: { listingId: l.id } }),
     db.guidePhoto.findMany({ where: { listingId: l.id, organizationId }, select: { id: true, caption: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
     db.guideAccessCode.findMany({ where: { listingId: l.id, organizationId }, select: { kind: true, label: true, valueEnc: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
     db.guideRecommendation.findMany({ where: { organizationId, listingId: l.id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
     guestConcierge(resolved.link, b, locale, { now, open: now.getTime() < window.closesAt.getTime() }),
+    db.onlineCheckin.findFirst({ where: { bookingId: b.id, organizationId }, select: { submittedAt: true, validatedAt: true } }),
   ]);
   const orgRecos =
     (guide?.useOrgRecommendations ?? true)
@@ -200,6 +205,11 @@ export async function getGuestGuide(token: unknown, req: GuideRequest = {}): Pro
     })),
     concierge: { phone: l.organization.conciergePhone, whatsapp: l.organization.conciergeWhatsapp },
     services,
+    checkin: {
+      status: checkinStatus(checkinRow),
+      phase: checkinPhase({ validated: !!checkinRow?.validatedAt, cancelled: false, closesAt: checkinClosesAt(b.checkIn, l.place.timezone), now }),
+      closesOn: formatDate(b.checkIn),
+    },
   };
 }
 

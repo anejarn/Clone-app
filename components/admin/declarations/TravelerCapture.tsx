@@ -31,6 +31,8 @@ export interface CaptureTraveler {
   guardianId: string | null;
   guardianName: string | null;
   declaredAt: string | null;
+  /** Lot 9a: received online, not yet checked by the team. */
+  pendingReview?: boolean;
   documents: { id: string; contentType: string }[];
 }
 
@@ -290,6 +292,11 @@ export function TravelerCapture({
                   {travelerName(t.identity)}
                 </p>
                 <div className="flex flex-wrap gap-1.5 text-caption font-medium">
+                  {t.pendingReview && (
+                    <span className="rounded-pill bg-[#fff4e5] px-2.5 py-0.5 text-[#8a4b00]" data-testid="traveler-pending-review">
+                      Reçue en ligne — à vérifier
+                    </span>
+                  )}
                   {t.isMinor && <span className="rounded-pill bg-surface-2 px-2.5 py-0.5">Mineur{t.guardianName ? ` · avec ${t.guardianName}` : ""}</span>}
                   <span className={`rounded-pill px-2.5 py-0.5 ${t.declaredAt ? "bg-brand-tint text-brand-deep" : "bg-[#fdecea] text-error"}`} data-testid="traveler-declared">
                     {t.declaredAt ? `Déclaré le ${jjmmaaaa(t.declaredAt)}` : "Non déclaré"}

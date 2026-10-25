@@ -6,6 +6,7 @@ import { travelerFormValues, type TravelerFieldErrors } from "@/lib/declarations
 import { requireAdminAction } from "@/lib/server/authz";
 import { addTravelerDocument, deleteTraveler, deleteTravelerDocument, MAX_DOCUMENT_BYTES, saveTraveler, setDeclared, type CaptureScope } from "@/lib/server/declarations/travelers";
 import { computeTaxNow, setTaxClosed } from "@/lib/server/declarations/tax";
+import { validateCheckin } from "@/lib/server/checkin/team";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
 
@@ -158,4 +159,23 @@ export async function setTaxClosedAction(bookingId: string, closed: boolean): Pr
   }
   refresh();
   return { message: closed ? "Taxe de séjour clôturée." : "Taxe de séjour rouverte." };
+}
+
+/**
+ * Lot 9a: « Valider l'enregistrement en ligne » — the fiches the guest sent are checked (and corrected if needed):
+ * they become declarable and the guest can no longer change them. From Déclarations (associés) or from the welcome
+ * task (its agent, today or tomorrow), like the fiches.
+ */
+export async function validateCheckinAction(rawScope: unknown): Promise<SimpleResult> {
+  const s = readScope(rawScope);
+  const access = await requireAdminAction(s?.section ?? DECLARATIONS_PATH).catch(failure);
+  if ("error" in access) return access;
+  if (!s) return { error: NOT_FOUND };
+  try {
+    const r = await validateCheckin(access, s.scope);
+    refresh();
+    return { message: `Enregistrement en ligne validé (${r.verified} fiche${r.verified > 1 ? "s" : ""} vérifiée${r.verified > 1 ? "s" : ""}).` };
+  } catch (e) {
+    return failure(e);
+  }
 }

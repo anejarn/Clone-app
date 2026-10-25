@@ -29,3 +29,8 @@ export function guideTokenMatches(token: string, tokenHash: string): boolean {
 export function guideUrl(origin: string, token: string, locale?: string | null): string {
   return `${origin.replace(/\/+$/, "")}/guide/${token}${locale ? `?lang=${locale}` : ""}`;
 }
+
+/** The guest's online check-in (Lot 9a), a page of the guide: https://sigma.ma/guide/<token>/enregistrement?lang=es. */
+export function checkinUrl(origin: string, token: string, locale?: string | null): string {
+  return `${origin.replace(/\/+$/, "")}/guide/${token}/enregistrement${locale ? `?lang=${locale}` : ""}`;
+}

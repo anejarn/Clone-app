@@ -14,6 +14,7 @@ import { randomBytes } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../lib/generated/prisma/client";
 import { keyringFromEnv, needsRotation, rotateSecret, type SecretContext } from "../lib/secrets/access-codes";
+import { signatureContext } from "../lib/checkin/crypto";
 import { decryptDocument, decryptIdentity, documentNeedsRotation, encryptDocument, encryptIdentity, identityKeyringFromEnv, identityNeedsRotation } from "../lib/secrets/identity";
 import { fileStorage } from "../lib/storage";
 import { bytesKeyId, envelopeKeyId } from "../lib/secrets/envelope";
@@ -113,6 +114,18 @@ async function main() {
     } catch (e) {
       failed += 1;
       console.error(`traveller ${t.id}: ${(e as Error).message}`);
+    }
+  }
+  // Online check-in signatures (Lot 9a): same key, bound to the stay.
+  for (const c of await prisma.onlineCheckin.findMany({ where: { signatureEnc: { not: null } }, select: { bookingId: true, organizationId: true, signatureEnc: true } })) {
+    if (!identityNeedsRotation(c.signatureEnc!, identityRing)) continue;
+    const ctx = signatureContext(c.organizationId, c.bookingId);
+    try {
+      await prisma.onlineCheckin.update({ where: { bookingId: c.bookingId }, data: { signatureEnc: encryptIdentity(decryptIdentity(c.signatureEnc!, ctx, identityRing), ctx, identityRing) } });
+      rotated += 1;
+    } catch (e) {
+      failed += 1;
+      console.error(`online check-in ${c.bookingId}: ${(e as Error).message}`);
     }
   }
   const storage = fileStorage();

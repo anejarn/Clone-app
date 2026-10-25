@@ -108,6 +108,19 @@ Aucun fournisseur WhatsApp, e-mail ou traduction n'est choisi : **rien ne part t
 7. Plus bas, les **alertes** (tous les biens) : autorisations 80-14 expirées ou qui expirent sous 60 jours, pannes, **ménages en retard** (créneau passé, ménage pas fait, avec la prochaine arrivée), synchronisation des calendriers, **messages à envoyer**.
 8. Connecte-toi avec `agent1@demo.sigma.test` : son tableau de bord n'a ni indicateurs, ni montants, ni ces alertes réservées aux associés.
 
+### Tester l'enregistrement en ligne
+
+Le voyageur remplit avant d'arriver ce que l'équipe saisissait au check-in : une fiche de police par voyageur, la photo de chaque pièce d'identité, son heure d'arrivée, et il signe le règlement intérieur. Il n'a pas de compte : c'est une page de son lien de guide d'accueil (`/guide/<lien>/enregistrement`), envoyée avec le message automatique **J-3** (`{lien_enregistrement}`). Rien n'est définitif tant que l'équipe n'a pas validé. La démo contient un enregistrement **commencé** sur le séjour à venir (voyageuse fictive « DEMO-VOYAGEUR Charlie », en anglais, arrivée vers 18:30).
+
+1. Ouvre `http://localhost:3000/guide/demo-guide-upcoming-stay-000000000000000000` (de préférence sur un téléphone, ou en mode téléphone du navigateur) : en haut, la section **Online check-in** « Started, not sent yet ». « See my check-in ».
+2. La page montre la notice sur les données personnelles (DGSN, taxe de séjour, durée de conservation ; **texte provisoire à valider par l'avocat**), Charlie déjà enregistrée sans photo (« Photo of the document missing »). Change de langue avec `?lang=fr` ou `?lang=es` : tout suit, y compris les noms de pays.
+3. « Take a photo of the document » : sur un téléphone l'appareil photo s'ouvre ; choisis une photo (JPEG, PNG ou WebP, 5 Mo au plus ; un PDF est refusé). « Add a traveller » pour le second adulte de la réservation (le formulaire refuse un pays inconnu, une date impossible, plus de voyageurs que la réservation n'en prévoit ; un mineur se rattache à un adulte et n'a pas besoin de pièce).
+4. En bas : heure d'arrivée, règlement intérieur (le texte du guide dans la langue du voyageur), case « I have read and accept… », nom complet, « Send my check-in ». Sans la case, sans la photo d'un adulte ou avec un adulte manquant, un message dit quoi compléter.
+5. Côté équipe (`amine@demo.sigma.test`) : **Déclarations** affiche « Enregistrements en ligne à vérifier » ; la page du séjour montre la carte **Enregistrement en ligne** (statut **Reçu — à vérifier**, heure d'arrivée, règlement signé : nom tapé, empreinte de l'adresse IP, navigateur, texte et empreinte SHA-256 du texte signé) et chaque fiche « Reçue en ligne — à vérifier ». Ouvre la photo de la pièce, corrige une fiche si besoin.
+6. Essaie « Marquer comme déclaré », l'export CSV ou « Clôturer » la taxe : refusés ou sans ces fiches tant que l'enregistrement n'est pas validé. « Valider l'enregistrement » : statut **Validé**, les fiches deviennent déclarables et exportables. Recharge la page du voyageur : elle est verrouillée (« checked by the team »).
+7. La page de la réservation montre le statut (non commencé / en cours / reçu / validé) et l'heure d'arrivée ; dans **Opérations** et **Mes tâches**, la tâche d'accueil indique « Arrivée prévue vers 18:30 ». L'agent de l'accueil (`agent1@demo.sigma.test`, tâche d'aujourd'hui ou demain) peut aussi valider depuis « Saisir les voyageurs », sans voir la signature ni les photos.
+8. Après la date d'arrivée, la page du voyageur est fermée (« Online check-in is closed ») ; un lien révoqué ou faux donne « Guide introuvable ».
+
 ## 5. Valeurs provisoires à confirmer avant la vraie mise en service
 
 - Délai de conservation des pièces d'identité (365 jours provisoire) — avocat / CNDP.
@@ -119,7 +132,8 @@ Aucun fournisseur WhatsApp, e-mail ou traduction n'est choisi : **rien ne part t
 - En-tête des relevés (raison sociale, ICE, RC, IF, logo) et textes arabes de l'espace propriétaire à relire par un arabophone.
 - Choix à faire : hébergeur (et pays des données), fournisseur e-mail / WhatsApp (WhatsApp Business : webhook `/api/messaging/whatsapp` prêt, désactivé), service de réception des e-mails de réservation, service de traduction (messagerie).
 - Textes des messages automatiques (modèles Sigma fr/es/en à relire) et leurs heures d'envoi.
+- Enregistrement en ligne : notice loi 09-08 / RGPD et formulation de la signature du règlement intérieur (valeur probante, loi 53-05) à valider par l'avocat ; pièce d'identité photographiée par le voyageur acceptée telle quelle ou vérifiée à l'arrivée (choix des associés).
 
 ## Pas encore dans la V1.0 (prévu V1.1)
 
-Le lot 8 est terminé (messagerie et tableau de bord). Restent pour la suite : les lots 9 à 13 (expérience voyageur, logement connecté, qualité, gestion des revenus) et le choix des fournisseurs WhatsApp, e-mail et traduction. Paiement en ligne des services : V2 (CMI).
+Le lot 8 est terminé (messagerie et tableau de bord), et l'enregistrement en ligne du lot 9 aussi. Restent pour la suite : la suite du lot 9 et les lots 10 à 13 (expérience voyageur, logement connecté, qualité, gestion des revenus) et le choix des fournisseurs WhatsApp, e-mail et traduction. Paiement en ligne des services : V2 (CMI).

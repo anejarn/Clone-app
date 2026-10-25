@@ -1,7 +1,7 @@
 import { formatDate } from "../format";
 import type { Prisma } from "../generated/prisma/client";
 import type { BookingSource, MessageChannel, TemplateChannel } from "../generated/prisma/enums";
-import { generateGuideToken, guideUrl, hashGuideToken } from "../guide/token";
+import { checkinUrl, generateGuideToken, guideUrl, hashGuideToken } from "../guide/token";
 import { formatTimeOfDay, stayTimes } from "../operations/schedule";
 import { decryptSecret, encryptSecret, SecretDecryptError } from "../secrets/access-codes";
 import { triggerDeadline, triggerInstant, type StayTiming } from "./schedule";
@@ -12,7 +12,7 @@ import { firstName, readTexts, renderTemplate, type PlaceholderValues } from "./
  * Turning a due automatic message into a message (Lot 8), inside the caller's transaction: the worker
  * (lib/server/messaging/auto.ts), « Préparer maintenant » and the seed. The text is rendered now, from the template as
  * it is now, in the guest's language (booking.guestLocale; Spanish and English fall back to French), with the stay's
- * values; the guide link ({lien_guide}) is the stay's link — issued now if the stay has none (never re-issued when an
+ * values; the guide link ({lien_guide}, and {lien_enregistrement} its online check-in page) is the stay's link — issued now if the stay has none (never re-issued when an
  * associé revoked it: the placeholder is then reported missing). Access codes never: they are in the guide.
  *
  * The channel (lib/messaging/auto.ts resolveChannel): the template's choice; AUTO = the platform's messaging for a
@@ -41,6 +41,12 @@ export function publicOriginFromEnv(env: Record<string, string | undefined> = pr
 
 /** The stay's guide link: decrypted, or issued now when the stay has none; null when it was revoked or unreadable. */
 export async function stayGuideLink(tx: Tx, organizationId: string, bookingId: string, locale: string | null): Promise<string | null> {
+  const token = await stayGuideToken(tx, organizationId, bookingId);
+  return token ? guideUrl(publicOriginFromEnv(), token, locale) : null;
+}
+
+/** The stay's guide token (same rules as stayGuideLink). */
+async function stayGuideToken(tx: Tx, organizationId: string, bookingId: string): Promise<string | null> {
   const ctx = { organizationId, bookingId, purpose: "guide-token" as const };
   const link = await tx.guideLink.findUnique({ where: { bookingId }, select: { tokenEnc: true, revokedAt: true } });
   let token: string;
@@ -57,7 +63,7 @@ export async function stayGuideLink(tx: Tx, organizationId: string, bookingId: s
     await tx.guideLink.create({ data: { bookingId, organizationId, tokenHash: hashGuideToken(token), tokenEnc: encryptSecret(token, ctx), createdById: null } });
     await audit(tx, { organizationId, actorId: null, action: "guide.link_issued", targetType: "booking", targetId: bookingId, details: { regenerated: false, automatic: true } });
   }
-  return guideUrl(publicOriginFromEnv(), token, locale);
+  return token;
 }
 
 /** The values of a stay's placeholders. */
@@ -76,7 +82,8 @@ export async function stayValues(tx: Tx, bookingId: string, opts: { withGuideLin
   const g = await bookingGuest(tx, bookingId);
   const times = stayTimes(b.organization, b.listing);
   const nights = Math.round((b.checkOut.getTime() - b.checkIn.getTime()) / 86_400_000);
-  const link = opts.withGuideLink === false || b.source === "OWNER" ? null : await stayGuideLink(tx, b.organizationId, bookingId, g.locale);
+  const token = opts.withGuideLink === false || b.source === "OWNER" ? null : await stayGuideToken(tx, b.organizationId, bookingId);
+  const origin = publicOriginFromEnv();
   return {
     locale: g.locale,
     contact: { name: g.name, phone: g.phone, email: g.email },
@@ -89,7 +96,9 @@ export async function stayValues(tx: Tx, bookingId: string, opts: { withGuideLin
       heure_arrivee: formatTimeOfDay(times.checkInMinutes),
       heure_depart: formatTimeOfDay(times.checkOutMinutes),
       nuits: nights,
-      lien_guide: link,
+      lien_guide: token ? guideUrl(origin, token, g.locale) : null,
+      // Lot 9a: the online check-in, a page of the same guide link.
+      lien_enregistrement: token ? checkinUrl(origin, token, g.locale) : null,
       wifi: b.listing.guide?.wifiName ?? null,
       conciergerie: b.organization.conciergePhone ?? b.organization.conciergeWhatsapp ?? null,
       organisation: b.organization.name,
