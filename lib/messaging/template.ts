@@ -98,9 +98,39 @@ export interface Rendered {
   missing: Placeholder[];
 }
 
+/** Marks where a value was left empty while rendering (control characters never survive cleanValue). */
+const EMPTY = "\u0000";
+/** Spaces a template may put around a placeholder: plain, tab, no-break and narrow no-break (French « Sigma ! »). */
+const SP = "[ \\t\\u00a0\\u202f]*";
+const EMPTY_RE = new RegExp(`(${SP})${EMPTY}(?:${SP}${EMPTY})*(${SP})`, "g");
+/** An empty value opening a line, followed by « , » or « ; ». */
+const LINE_START_EMPTY_RE = new RegExp(`(^|\\n)${SP}${EMPTY}(?:${SP}${EMPTY})*${SP}[,;]${SP}(\\p{Ll})?`, "gu");
+
+/**
+ * Tidies the spot of a value left empty, and only it: the template's own spacing is kept everywhere else, e.g. the
+ * French space (or narrow no-break space) before « ! ? ; : ».
+ * - before a punctuation mark, keeps the template's spacing before the mark and drops the one before the value:
+ *   « Bonjour {prenom?}, » → « Bonjour, »; « Bonjour {prenom?} ! » → « Bonjour ! »; « Hola {prenom?}: » → « Hola: »;
+ * - at the start of a line, drops the spaces and a following « , » or « ; » and capitalises what comes next:
+ *   « {prenom?}, merci » → « Merci »;
+ * - between two words, leaves one space; at the end of a line, none.
+ */
+function tidyEmpty(out: string): string {
+  return out
+    .replace(LINE_START_EMPTY_RE, (_m, start: string, letter?: string) => `${start}${letter ? letter.toUpperCase() : ""}`)
+    .replace(EMPTY_RE, (m, before: string, after: string, offset: number, all: string) => {
+      const prev = all[offset - 1];
+      const next = all[offset + m.length];
+      if (prev === undefined || prev === "\n") return "";
+      if (next === undefined || next === "\n") return "";
+      if (/[,.;:!?)\]»…]/.test(next)) return after;
+      return (after || before).slice(0, 1);
+    });
+}
+
 /** Renders one text. A text that doesn't parse is returned as it is (templates are validated when saved). */
 export function renderText(text: string, values: PlaceholderValues): Rendered {
-  const parsed = parseTemplate(text);
+  const parsed = parseTemplate(text.replaceAll(EMPTY, ""));
   if (!parsed.ok) return { text, missing: [] };
   const missing = new Set<Placeholder>();
   let out = "";
@@ -109,11 +139,10 @@ export function renderText(text: string, values: PlaceholderValues): Rendered {
     else {
       const v = cleanValue(values[t.name as Placeholder]);
       if (!v && !t.optional) missing.add(t.name as Placeholder);
-      out += v;
+      out += v || EMPTY;
     }
   }
-  // An optional value left empty can leave « , » or double spaces behind: tidy them.
-  return { text: out.replace(/[ \t]+\n/g, "\n").replace(/ {2,}/g, " ").replace(/ ([,.!?])/g, "$1").trim(), missing: [...missing] };
+  return { text: (out.includes(EMPTY) ? tidyEmpty(out) : out).trim(), missing: [...missing] };
 }
 
 export type LocalizedTexts = Partial<Record<GuestLocale, string>>;

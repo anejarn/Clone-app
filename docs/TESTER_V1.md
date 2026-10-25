@@ -39,6 +39,15 @@ Mot de passe de tous les comptes de démonstration : `sigma-demo-2026`.
 
 Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relance `pnpm db:seed`.
 
+### Problèmes de connexion
+
+- **Ouvre exactement l'adresse de `BETTER_AUTH_URL`** (dans `.env`, par défaut `http://localhost:3000`). Une autre adresse de la même machine (`http://127.0.0.1:3000`) marche en développement, mais en cas de doute utilise celle-là. Si la page de connexion affiche « Chargement de la page… » et que le bouton reste grisé, la page n'a pas fini de se charger : recharge-la à la bonne adresse (le formulaire n'envoie jamais rien tant qu'elle n'est pas prête, et jamais le mot de passe dans l'adresse).
+- **Après chaque `git pull`** : `pnpm install && pnpm db:deploy && pnpm db:seed`.
+- **Amine et agent1** demandent un code de secours : `demo0-00001`, puis `demo0-00002`… Chaque code ne sert qu'une fois ; `pnpm db:seed` les remet tous à neuf.
+- **Depuis un téléphone** (même Wi-Fi) : mets l'adresse de l'ordinateur sur le réseau local dans `BETTER_AUTH_URL` (par ex. `http://192.168.1.20:3000`), relance `pnpm dev` et ouvre cette adresse sur le téléphone.
+- **« Trop de tentatives »** : attends une minute avant de réessayer (limite de tentatives de connexion).
+- Déjà connecté·e, la page de connexion propose ton espace : « Espace équipe » (associé, agent), « Mon espace propriétaire » (propriétaire) ou « Mes séjours » (voyageur).
+
 ## 4. Quoi tester (V1.0 et V1.1)
 
 - **Espace équipe** : http://localhost:3000/admin
@@ -145,7 +154,7 @@ Sigma propose automatiquement des services au bon moment du séjour : avec le me
 ### Tester la liste des voyageurs signalés
 
 1. Avec `amine@demo.sigma.test`, **Voyageurs signalés** : la notice loi 09-08 (**texte provisoire à valider par l'avocat**), l'inscription de démonstration (« Règlement intérieur non respecté ») et son séjour. Clique sur le séjour : la page de la réservation montre « Voyageur signalé ».
-2. Saisis une réservation directe avec le téléphone **+34 600 000 077** : sa page affiche l'avertissement, et le tableau de bord « Arrivées de voyageurs signalés ».
+2. Saisis une réservation directe avec le téléphone **+34 600 000 077** (ou tapé autrement : `0034 600 000 077`) : sa page affiche l'avertissement, et le tableau de bord « Arrivées de voyageurs signalés ». Un numéro marocain se reconnaît aussi sous ses deux formes (`06 12 34 56 78` = `+212 6 12 34 56 78`).
 3. Sur une réservation, « Signaler ce voyageur » : motif, date du fait, note factuelle, case de confirmation. Une réservation sans e-mail ni téléphone est refusée.
 4. **Droit à l'effacement** : tape l'e-mail `sofia-avis@demo.sigma.test` → les inscriptions de ce voyageur sont supprimées. **Conservation** : 730 jours par défaut (provisoire), effacement automatique chaque nuit.
 5. Connecte-toi avec `agent1@demo.sigma.test` : la page n'existe pas pour lui, et la réservation n'affiche ni l'avertissement ni le formulaire.
@@ -160,7 +169,7 @@ Sigma propose automatiquement des services au bon moment du séjour : avec le me
 - Règles financières (à valider avec le comptable) : commission calculée sur le revenu net des frais de plateforme, hors ménage et taxe de séjour ; ménage gardé par Sigma par défaut ; séjour à cheval réparti par nuits ; frais de plateforme par défaut (Airbnb 15,5 %, Booking.com 17 %, Agoda 18 %, Trip.com 15 %, Expedia 15 %) ; taux de change à retenir ; taxe de séjour comptée comme collectée par Sigma pour toutes les réservations ; annulation = rien gardé sauf saisie.
 - En-tête des relevés (raison sociale, ICE, RC, IF, logo) et textes arabes de l'espace propriétaire à relire par un arabophone.
 - Choix à faire : hébergeur (et pays des données), fournisseur e-mail / WhatsApp (WhatsApp Business : webhook `/api/messaging/whatsapp` prêt, désactivé), service de réception des e-mails de réservation, service de traduction (messagerie).
-- Textes des messages automatiques (modèles Sigma fr/es/en à relire) et leurs heures d'envoi.
+- Textes des messages automatiques (modèles Sigma fr/es/en à relire) et leurs heures d'envoi. En français, une espace (fine) insécable précède « ! ? ; : » ; elle est gardée telle quelle à l'envoi.
 - Ventes au bon moment : temps de préparation entre deux séjours (180 minutes), services et prix proposés à chaque moment (démo fictive), textes des propositions dans les messages.
 - Avis : modèles de réponse (fr/es/en) à relire ; publication éventuelle sur le site des avis du guide (aujourd'hui internes : il faudrait le consentement du voyageur).
 - Voyageurs signalés : notice loi 09-08 et durée de conservation (730 jours) à valider par l'avocat, déclaration CNDP de ce traitement.

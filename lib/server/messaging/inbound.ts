@@ -4,9 +4,9 @@ import type { InboxEmail, InboundMessage } from "@/lib/channels/messaging";
 import { todayInTimeZone } from "@/lib/dates";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { MessageChannel } from "@/lib/generated/prisma/enums";
-import { audit, appendMessage, bookingConversation, findGuestBooking, normalPhone, phoneKey, senderConversation } from "@/lib/messaging/store";
+import { audit, appendMessage, bookingConversation, findGuestBooking, normalPhone, senderConversation, senderKeys } from "@/lib/messaging/store";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
-import { encryptAttachment, encryptGuest, guestKey } from "@/lib/secrets/messaging";
+import { encryptAttachment, encryptGuest } from "@/lib/secrets/messaging";
 import { fileStorage } from "@/lib/storage";
 import { detectLanguage } from "@/lib/translation";
 import { db } from "../db";
@@ -83,8 +83,8 @@ export async function recordInboxEmail(tx: Tx, inbox: InboxEmail, o: { organizat
       const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId }, select: { listingId: true } });
       conv = { id: (await bookingConversation(tx, organizationId, bookingId)).id, bookingId, listingId: b.listingId };
     } else {
-      const key = guestKey("email", inbox.fromAddress, organizationId)!;
-      conv = { id: (await senderConversation(tx, organizationId, key, { name: inbox.fromName, email: inbox.fromAddress, phone: null })).id, bookingId: null, listingId: null };
+      const keys = senderKeys("email", inbox.fromAddress, organizationId);
+      conv = { id: (await senderConversation(tx, organizationId, keys, { name: inbox.fromName, email: inbox.fromAddress, phone: null })).id, bookingId: null, listingId: null };
     }
   }
   const seen = await tx.message.findUnique({ where: { organizationId_channel_externalId: { organizationId, channel, externalId: o.externalId } }, select: { id: true, conversationId: true } });
@@ -116,9 +116,9 @@ export async function recordInboundMessage(tx: Tx, organizationId: string, msg: 
     const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId }, select: { listingId: true } });
     conv = { id: (await bookingConversation(tx, organizationId, bookingId)).id, bookingId, listingId: b.listingId };
   } else {
-    const key = phoneKey(phone, organizationId);
-    if (!key) throw new Error("inbound message without a usable phone number");
-    conv = { id: (await senderConversation(tx, organizationId, key, { name: msg.from.name, phone, email: null })).id, bookingId: null, listingId: null };
+    const keys = senderKeys("phone", phone, organizationId);
+    if (!keys.length) throw new Error("inbound message without a usable phone number");
+    conv = { id: (await senderConversation(tx, organizationId, keys, { name: msg.from.name, phone, email: null })).id, bookingId: null, listingId: null };
   }
   const m = await appendMessage(tx, {
     organizationId,

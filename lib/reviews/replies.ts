@@ -32,7 +32,7 @@ export const REPLY_TEMPLATES: readonly ReplyTemplate[] = [
     label: "Avis mitigé (3 étoiles)",
     ratings: [3],
     bodies: {
-      fr: "Merci {prenom?} pour votre retour sur {logement}. Nous sommes contents que certains aspects vous aient plu, et nous prenons note de ce qui peut être amélioré : l'équipe s'en occupe dès maintenant.\n{organisation}",
+      fr: "Merci {prenom?} pour votre retour sur {logement}. Nous sommes contents que certains aspects vous aient plu, et nous prenons note de ce qui peut être amélioré\u00a0: l'équipe s'en occupe dès maintenant.\n{organisation}",
       es: "Gracias {prenom?} por sus comentarios sobre {logement}. Nos alegra que algunos aspectos le hayan gustado y tomamos nota de lo que se puede mejorar: el equipo ya se está ocupando.\n{organisation}",
       en: "Thank you {prenom?} for your feedback on {logement}. We are glad you liked some aspects, and we have noted what can be improved: the team is already working on it.\n{organisation}",
     },
@@ -42,7 +42,7 @@ export const REPLY_TEMPLATES: readonly ReplyTemplate[] = [
     label: "Avis négatif (1 ou 2 étoiles)",
     ratings: [1, 2],
     bodies: {
-      fr: "{prenom?}, merci d'avoir pris le temps de nous écrire, et toutes nos excuses : votre séjour à {logement} n'a pas été à la hauteur de ce que nous voulons offrir. Nous avons transmis vos remarques à l'équipe et nous aimerions en parler avec vous directement.\n{organisation}",
+      fr: "{prenom?}, merci d'avoir pris le temps de nous écrire, et toutes nos excuses\u00a0: votre séjour à {logement} n'a pas été à la hauteur de ce que nous voulons offrir. Nous avons transmis vos remarques à l'équipe et nous aimerions en parler avec vous directement.\n{organisation}",
       es: "{prenom?}, gracias por tomarse el tiempo de escribirnos y le pedimos disculpas: su estancia en {logement} no estuvo a la altura de lo que queremos ofrecer. Hemos transmitido sus comentarios al equipo y nos gustaría hablarlo con usted directamente.\n{organisation}",
       en: "{prenom?}, thank you for taking the time to write to us, and our sincere apologies: your stay at {logement} did not live up to what we want to offer. We have passed your comments on to the team and would like to discuss them with you directly.\n{organisation}",
     },

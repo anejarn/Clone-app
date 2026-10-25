@@ -6,6 +6,7 @@ import { QrCode } from "@/components/admin/QrCode";
 import { Button } from "@/components/ui/Button";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage } from "@/lib/auth-messages";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const field = "h-12 w-full rounded-sm border border-ink-faint bg-white px-4 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink";
 const card = "max-w-2xl rounded-lg border border-line bg-white p-5 md:p-6";
@@ -39,6 +40,8 @@ export function TwoFactorSetup({ enabled, doneHref = "/admin", doneLabel = "Acc√
   const [step, setStep] = useState<Step>({ name: "start" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Submits through JavaScript only (method="post" so a password never reaches an address).
+  const hydrated = useHydrated();
   const [newCodes, setNewCodes] = useState<string[] | null>(null);
 
   async function run<T>(fn: () => Promise<{ data: T | null; error: { code?: string; message?: string; status?: number } | null }>) {
@@ -65,6 +68,7 @@ export function TwoFactorSetup({ enabled, doneHref = "/admin", doneLabel = "Acc√
         </p>
         <p className="mt-2 text-ink-muted">Chaque connexion demande un code de votre application d&apos;authentification, ou un code de secours.</p>
         <form
+          method="post"
           className="mt-5 space-y-3 border-t border-line pt-5"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -79,7 +83,7 @@ export function TwoFactorSetup({ enabled, doneHref = "/admin", doneLabel = "Acc√
             <span className="mb-1 block text-micro font-medium">Mot de passe</span>
             <input name="password" type="password" required autoComplete="current-password" className={field} />
           </label>
-          <Button type="submit" variant="outline" size="sm" disabled={busy}>
+          <Button type="submit" variant="outline" size="sm" disabled={busy || !hydrated}>
             G√©n√©rer de nouveaux codes
           </Button>
           {errorLine}
@@ -92,6 +96,7 @@ export function TwoFactorSetup({ enabled, doneHref = "/admin", doneLabel = "Acc√
   if (step.name === "start") {
     return (
       <form
+        method="post"
         className={`${card} space-y-4`}
         onSubmit={async (e) => {
           e.preventDefault();
@@ -106,7 +111,7 @@ export function TwoFactorSetup({ enabled, doneHref = "/admin", doneLabel = "Acc√
           <span className="mb-1 block text-micro font-medium">Mot de passe</span>
           <input name="password" type="password" required autoComplete="current-password" className={field} />
         </label>
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" variant="primary" disabled={busy || !hydrated}>
           {busy ? "Un instant‚Ä¶" : "Commencer"}
         </Button>
         {errorLine}
@@ -131,6 +136,7 @@ export function TwoFactorSetup({ enabled, doneHref = "/admin", doneLabel = "Acc√
           </div>
         </div>
         <form
+          method="post"
           className="space-y-3 border-t border-line pt-5"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -144,7 +150,7 @@ export function TwoFactorSetup({ enabled, doneHref = "/admin", doneLabel = "Acc√
             <span className="mb-1 block text-micro font-medium">Code √† 6 chiffres</span>
             <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required className={field} />
           </label>
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button type="submit" variant="primary" disabled={busy || !hydrated}>
             {busy ? "V√©rification‚Ä¶" : "Activer"}
           </Button>
           {errorLine}

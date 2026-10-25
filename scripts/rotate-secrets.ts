@@ -8,6 +8,13 @@
  * Idempotent; values already on the current key are left alone. A value no key can read is reported and left as it
  * is. A re-encrypted scan is written under a new storage key (the key is bound to the file), then the old one goes.
  * Runs with the react-server condition (package.json) to use the app's file store.
+ *
+ * Contact keys (HMAC-SHA-256 derived from ACCESS_CODES_KEY, lib/secrets/messaging.ts): also recomputed here, after a
+ * rotation and once after the switch from the salted SHA-256 keys of the first version — every conversation's key from
+ * its encrypted identity; every guest-flag entry's keys from its stay's e-mail and phone when they still give the stored
+ * key (old HMAC or SHA-256). Entries that can't be checked that way (stay deleted, contact changed) are counted: the
+ * app still finds them through the older keys (while the old key stays in ACCESS_CODES_PREVIOUS_KEYS) and rewrites
+ * them on their next match.
  */
 import "dotenv/config";
 import { randomBytes } from "node:crypto";
@@ -19,8 +26,8 @@ import { decryptDocument, decryptIdentity, documentNeedsRotation, encryptDocumen
 import { fileStorage } from "../lib/storage";
 import { bytesKeyId, envelopeKeyId } from "../lib/secrets/envelope";
 import { decryptEmailDetails, decryptRawEmail, encryptEmailDetails, encryptRawEmail } from "../lib/secrets/inbound-email";
-import { decryptBody, decryptGuest, decryptTranslation, encryptBody, encryptGuest, encryptTranslation } from "../lib/secrets/messaging";
-import { decryptFlagNote, encryptFlagNote } from "../lib/secrets/guest-flags";
+import { decryptBody, decryptGuest, decryptTranslation, encryptBody, encryptGuest, encryptTranslation, identityGuestKey } from "../lib/secrets/messaging";
+import { decryptFlagNote, encryptFlagNote, guestFlagKeyCandidates } from "../lib/secrets/guest-flags";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 const ring = keyringFromEnv();
@@ -28,6 +35,8 @@ const identityRing = identityKeyringFromEnv();
 
 let rotated = 0;
 let failed = 0;
+let rehashed = 0;
+let unverified = 0;
 function rotate(envelope: string, ctx: SecretContext, what: string): string | null {
   if (!needsRotation(envelope, ring)) return null;
   try {
@@ -80,12 +89,17 @@ async function main() {
     }
   }
   // Messagerie (Lot 8): the guests' identity of each conversation, message texts and translations (attachments: not yet).
-  for (const c of await prisma.conversation.findMany({ where: { guestEnc: { not: null } }, select: { id: true, organizationId: true, guestEnc: true } })) {
-    if (envelopeKeyId(c.guestEnc!) === ring.current.id) continue;
+  // and its contact key (HMAC with the current key), recomputed from the decrypted identity.
+  for (const c of await prisma.conversation.findMany({ where: { guestEnc: { not: null } }, select: { id: true, organizationId: true, guestEnc: true, guestKey: true } })) {
     try {
       const ctx = { organizationId: c.organizationId, conversationId: c.id };
-      await prisma.conversation.update({ where: { id: c.id }, data: { guestEnc: encryptGuest(decryptGuest(c.guestEnc, ctx, ring), ctx, ring) } });
-      rotated += 1;
+      const reencrypt = envelopeKeyId(c.guestEnc!) !== ring.current.id;
+      const guest = decryptGuest(c.guestEnc, ctx, ring);
+      const key = identityGuestKey(guest, c.organizationId, ring);
+      if (!reencrypt && key === c.guestKey) continue;
+      await prisma.conversation.update({ where: { id: c.id }, data: { ...(reencrypt && { guestEnc: encryptGuest(guest, ctx, ring) }), guestKey: key } });
+      if (reencrypt) rotated += 1;
+      if (key !== c.guestKey) rehashed += 1;
     } catch (e) {
       failed += 1;
       console.error(`conversation ${c.id}: ${(e as Error).message}`);
@@ -117,6 +131,16 @@ async function main() {
       failed += 1;
       console.error(`guest flag ${f.id}: ${(e as Error).message}`);
     }
+  }
+  // and its contact keys, recomputed from the stay's contact when it still gives the stored key.
+  for (const f of await prisma.guestFlag.findMany({ select: { id: true, organizationId: true, emailKey: true, phoneKey: true, booking: { select: { guestEmail: true, guestPhone: true, guest: { select: { email: true } } } } } })) {
+    const k = f.booking ? guestFlagKeyCandidates({ email: f.booking.guestEmail ?? f.booking.guest?.email ?? null, phone: f.booking.guestPhone }, f.organizationId, ring) : { emailKeys: [], phoneKeys: [] };
+    const email = f.emailKey && k.emailKeys.includes(f.emailKey) ? k.emailKeys[0] : f.emailKey;
+    const phone = f.phoneKey && k.phoneKeys.includes(f.phoneKey) ? k.phoneKeys[0] : f.phoneKey;
+    if ((f.emailKey && !k.emailKeys.includes(f.emailKey)) || (f.phoneKey && !k.phoneKeys.includes(f.phoneKey))) unverified += 1;
+    if (email === f.emailKey && phone === f.phoneKey) continue;
+    await prisma.guestFlag.update({ where: { id: f.id }, data: { emailKey: email, phoneKey: phone } });
+    rehashed += 1;
   }
   for (const t of await prisma.traveler.findMany({ select: { id: true, organizationId: true, bookingId: true, identityEnc: true } })) {
     if (!identityNeedsRotation(t.identityEnc, identityRing)) continue;
@@ -158,6 +182,7 @@ async function main() {
     }
   }
   console.log(`Keys ${ring.current.id} (guide) and ${identityRing.current.id} (identity): ${rotated} values re-encrypted, ${failed} unreadable.`);
+  console.log(`Contact keys: ${rehashed} rows recomputed with the current key, ${unverified} guest-flag entries not checkable (rewritten on their next match).`);
   if (failed) process.exitCode = 1;
 }
 

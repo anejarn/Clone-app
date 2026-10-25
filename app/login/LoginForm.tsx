@@ -8,6 +8,28 @@ import { authClient, useSession } from "@/lib/auth-client";
 import { signOut } from "@/lib/sign-out";
 import { AUTH_MESSAGES } from "@/lib/auth-messages";
 import { safeRedirectPath } from "@/lib/safe-redirect";
+import { useHydrated } from "@/lib/use-hydrated";
+
+/** The space of a signed-in account, for the « Vous êtes connecté·e » panel. */
+export function accountHome(role: unknown): { href: string; label: string } {
+  if (role === "ADMIN" || role === "AGENT") return { href: "/admin", label: "Espace équipe" };
+  if (role === "OWNER") return { href: "/proprietaire", label: "Mon espace propriétaire" };
+  return { href: "/trips", label: "Mes séjours" };
+}
+
+/**
+ * Shown until the page's JavaScript runs: the forms submit through it (never natively, which would at best send the
+ * fields to the server for nothing). Stuck there usually means the page was opened at another address than the
+ * app's own (BETTER_AUTH_URL), docs/TESTER_V1.md « Problèmes de connexion ».
+ */
+function NotReadyHint({ hydrated }: { hydrated: boolean }) {
+  if (hydrated) return null;
+  return (
+    <p className="text-center text-caption text-ink-muted" data-testid="login-not-ready">
+      Chargement de la page… Si ce message reste affiché, rechargez la page en utilisant l&apos;adresse habituelle de l&apos;application.
+    </p>
+  );
+}
 
 /** Team members land in the back-office unless the link said otherwise. */
 function destination(next: string | null, role: unknown): string {
@@ -24,16 +46,18 @@ export function LoginForm() {
   const [useBackupCode, setUseBackupCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const hydrated = useHydrated();
 
   if (session && mode !== "twoFactor") {
+    const home = accountHome((session.user as { role?: unknown }).role);
     return (
       <div className="text-center">
         <p className="text-body-l">
           Vous êtes connecté·e en tant que <strong>{session.user.name}</strong>.
         </p>
         <div className="mt-6 flex justify-center gap-3">
-          <Link href="/trips" className="inline-flex h-12 items-center rounded-sm bg-ink px-6 font-semibold text-white">
-            Mes séjours
+          <Link href={home.href} className="inline-flex h-12 items-center rounded-sm bg-ink px-6 font-semibold text-white" data-testid="account-home">
+            {home.label}
           </Link>
           <Button
             variant="outline"
@@ -101,7 +125,7 @@ export function LoginForm() {
 
   if (mode === "twoFactor") {
     return (
-      <form onSubmit={onCode} className="space-y-3 text-left">
+      <form method="post" onSubmit={onCode} className="space-y-3 text-left">
         <h1 className="mb-2 text-center text-title-l font-semibold">Double authentification</h1>
         <p className="mb-6 text-center text-ink-muted">
           {useBackupCode
@@ -126,9 +150,10 @@ export function LoginForm() {
             {error}
           </p>
         )}
-        <Button type="submit" variant="primary" className="w-full" disabled={busy}>
+        <Button type="submit" variant="primary" className="w-full" disabled={busy || !hydrated}>
           {busy ? "Vérification…" : "Valider"}
         </Button>
+        <NotReadyHint hydrated={hydrated} />
         <p className="pt-2 text-center">
           <button
             type="button"
@@ -146,7 +171,8 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3 text-left" noValidate={false}>
+    // POST, never GET: even a submit without JavaScript can't put the e-mail and password in the address.
+    <form method="post" onSubmit={onSubmit} className="space-y-3 text-left" noValidate={false}>
       <h1 className="mb-6 text-center text-title-l font-semibold">{mode === "signin" ? "Connexion" : "Inscription"}</h1>
       {mode === "signup" && (
         <label className="block">
@@ -175,9 +201,10 @@ export function LoginForm() {
           {error}
         </p>
       )}
-      <Button type="submit" variant="primary" className="w-full" disabled={busy}>
+      <Button type="submit" variant="primary" className="w-full" disabled={busy || !hydrated}>
         {busy ? "Un instant…" : mode === "signin" ? "Se connecter" : "Créer mon compte"}
       </Button>
+      <NotReadyHint hydrated={hydrated} />
       <p className="pt-2 text-center text-ink-muted">
         {mode === "signin" ? "Pas encore de compte ?" : "Déjà inscrit·e ?"}{" "}
         <button

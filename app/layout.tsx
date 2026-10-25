@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { CookieConsent } from "@/components/layout/CookieConsent";
+import { TitleFallback } from "@/components/layout/TitleFallback";
 import { WishlistSync } from "@/components/layout/WishlistSync";
 import "./globals.css";
 
@@ -23,6 +24,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <CookieConsent />
         <WishlistSync />
+        {/* A title while a page's own (streamed) title is on its way: components/layout/TitleFallback.tsx. */}
+        <TitleFallback title="Sigma" />
       </body>
     </html>
   );

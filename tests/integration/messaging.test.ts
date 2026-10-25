@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -260,6 +261,26 @@ describe("WhatsApp webhook", () => {
     expect(msg.conversation.listingId).toBe(home);
     expect(msg.conversation.bookingId).not.toBeNull();
     expect(await db.booking.count({ where: { id: bookingId } })).toBe(1);
+  });
+});
+
+describe("senders' keys", () => {
+  it("a conversation keyed by the first version's salted SHA-256 still gets the sender's next message, then carries the HMAC key", async () => {
+    const { ingestInboundMessages } = await import("@/lib/server/messaging/inbound");
+    const { guestKey } = await import("@/lib/secrets/messaging");
+    const legacy = `phone:${createHash("sha256").update(`sigma:conversation:phone:org=${otherOrg}:`).update("212655443322").digest("hex")}`;
+    const old = await db.conversation.create({ data: { organizationId: otherOrg, guestKey: legacy }, select: { id: true } });
+    const wa = (id: string, phone: string) => ({ channel: "WHATSAPP" as const, externalId: `${id}-${RUN}`, from: { name: "Youssef", phone, email: null }, text: "Salam", receivedAt: new Date() });
+    expect(await ingestInboundMessages(otherOrg, [wa("legacy-1", "06 55 44 33 22")])).toEqual({ received: 1, duplicates: 0, failed: 0 });
+    const conv = await db.conversation.findUniqueOrThrow({ where: { id: old.id }, select: { guestKey: true, _count: { select: { messages: true } } } });
+    expect(conv).toEqual({ guestKey: guestKey("phone", "+212655443322", otherOrg), _count: { messages: 1 } });
+    // The same number typed the international way lands there too; never in another organization's conversation.
+    expect(await ingestInboundMessages(otherOrg, [wa("legacy-2", "00212 655 443 322")])).toEqual({ received: 1, duplicates: 0, failed: 0 });
+    expect(await db.message.count({ where: { conversationId: old.id } })).toBe(2);
+    expect(await db.conversation.count({ where: { organizationId: otherOrg, guestKey: { not: null }, bookingId: null } })).toBe(1);
+    expect(guestKey("phone", "+212655443322", sigma)).not.toBe(conv.guestKey);
+    await db.message.deleteMany({ where: { conversationId: old.id } });
+    await db.conversation.delete({ where: { id: old.id } });
   });
 });
 

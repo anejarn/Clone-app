@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Role } from "@/lib/generated/prisma/enums";
 import { CONTROL_RE } from "@/lib/server/schemas";
+import { toE164 } from "@/lib/phone";
 
 /**
  * Utilisateurs (back-office, ADMIN only): labels, invitation rules and form validation shared by the pages, the
@@ -49,17 +50,11 @@ export function invitationExpiry(now = new Date(), days = INVITATION_DAYS): Date
 }
 
 /**
- * Digits for a wa.me link: international format without "+" or "00". A Moroccan number typed the local way
- * (06…, 07…, 05…: ten digits) gets the country code 212. Null when it can't be a phone number.
+ * Digits for a wa.me link: international format without "+" or "00" (lib/phone.ts). A number typed the national way
+ * (06…, 07…, 05…) gets the default country code (212). Null when it can't be a phone number.
  */
-export function whatsappNumber(phone: string | null | undefined): string | null {
-  if (!phone) return null;
-  let d = phone.replace(/[^\d+]/g, "");
-  if (d.startsWith("+")) d = d.slice(1);
-  else if (d.startsWith("00")) d = d.slice(2);
-  else if (/^0[5-7]\d{8}$/.test(d)) d = `212${d.slice(1)}`;
-  d = d.replace(/\D/g, "");
-  return /^[1-9]\d{7,14}$/.test(d) ? d : null;
+export function whatsappNumber(phone: string | null | undefined, defaultCountryCode?: string): string | null {
+  return toE164(phone, defaultCountryCode)?.slice(1) ?? null;
 }
 
 /** "Partager sur WhatsApp": a plain wa.me link with the text prefilled (no API, nothing is sent by Sigma). */

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { whatsappNumber } from "../admin/users";
 import type { Prisma } from "../generated/prisma/client";
 import type { MessageChannel, MessageDelivery, MessageDirection } from "../generated/prisma/enums";
-import { encryptBody, encryptGuest, guestKey, type GuestIdentity } from "../secrets/messaging";
+import { encryptBody, encryptGuest, guestKeyCandidates, identityGuestKey, type GuestIdentity } from "../secrets/messaging";
 import type { AuditEntry } from "../server/audit";
 
 /**
@@ -24,10 +24,6 @@ export async function audit(tx: Tx, e: Omit<AuditEntry, "targetType"> & { target
 export function normalPhone(phone: string | null | undefined): string | null {
   const n = whatsappNumber(phone);
   return n ? `+${n}` : null;
-}
-
-export function phoneKey(phone: string | null | undefined, organizationId: string): string | null {
-  return guestKey("phone", whatsappNumber(phone), organizationId);
 }
 
 /** The guest of a booking: the contact typed or received with it, else the guest's account. */
@@ -58,7 +54,7 @@ export async function bookingConversation(tx: Tx, organizationId: string, bookin
       bookingId,
       listingId: b.listingId,
       guestEnc: encryptGuest(g, { organizationId, conversationId: id }),
-      guestKey: guestKey("email", g.email, organizationId) ?? phoneKey(g.phone, organizationId),
+      guestKey: identityGuestKey(g, organizationId),
       platformRef: b.source !== "DIRECT" && b.source !== "OWNER" ? b.externalRef?.slice(0, 64) ?? null : null,
     },
   });
@@ -159,16 +155,27 @@ export async function findGuestBooking(tx: Tx, organizationId: string, by: { ema
 }
 
 /**
- * The conversation of a sender without a known stay (an e-mail address, a WhatsApp number): the latest one with the
- * same key, else a new one (identity encrypted).
+ * The conversation of a sender without a known stay (an e-mail address, a WhatsApp number): the latest one with one of
+ * the sender's keys (guestKeyCandidates: the current one first, then older ones — rewritten with the current key when
+ * found under one of them), else a new one (identity encrypted).
  */
-export async function senderConversation(tx: Tx, organizationId: string, key: string, guest: GuestIdentity, opts: { platformRef?: string | null; listingId?: string | null } = {}): Promise<{ id: string; created: boolean }> {
-  const found = await tx.conversation.findFirst({ where: { organizationId, guestKey: key, bookingId: null }, orderBy: { lastMessageAt: "desc" }, select: { id: true } });
-  if (found) return { id: found.id, created: false };
+export async function senderConversation(tx: Tx, organizationId: string, keys: readonly string[], guest: GuestIdentity, opts: { platformRef?: string | null; listingId?: string | null } = {}): Promise<{ id: string; created: boolean }> {
+  const key = keys[0];
+  if (!key) throw new Error("senderConversation: no key");
+  const found = await tx.conversation.findFirst({ where: { organizationId, guestKey: { in: [...keys] }, bookingId: null }, orderBy: { lastMessageAt: "desc" }, select: { id: true, guestKey: true } });
+  if (found) {
+    if (found.guestKey !== key) await tx.conversation.update({ where: { id: found.id }, data: { guestKey: key } });
+    return { id: found.id, created: false };
+  }
   const id = randomUUID();
   await tx.conversation.create({
     data: { id, organizationId, guestKey: key, guestEnc: encryptGuest(guest, { organizationId, conversationId: id }), platformRef: opts.platformRef ?? null, listingId: opts.listingId ?? null },
   });
   await audit(tx, { organizationId, actorId: null, action: "conversation.created", targetType: "conversation", targetId: id, details: { from: key.split(":")[0] } });
   return { id, created: true };
+}
+
+/** The keys a sender's conversation may carry, the current one first ([] without a usable address). */
+export function senderKeys(kind: "email" | "phone", value: string | null | undefined, organizationId: string): string[] {
+  return guestKeyCandidates(kind, value, organizationId);
 }

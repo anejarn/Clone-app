@@ -5,6 +5,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { headers } from "next/headers";
+import { trustedOriginsFor } from "@/lib/auth-origins";
 import { SESSION_CACHE_MINUTES, SESSION_DAYS } from "@/lib/browser-storage";
 import type { Role } from "@/lib/generated/prisma/client";
 import { db } from "./db";
@@ -16,6 +17,12 @@ export const ACCOUNT_DEACTIVATED_MESSAGE = "Ce compte est désactivé. Contactez
 export const auth = betterAuth({
   appName: "Sigma",
   database: prismaAdapter(db, { provider: "postgresql" }),
+  // Besides BETTER_AUTH_URL: BETTER_AUTH_TRUSTED_ORIGINS in every environment; in development also localhost,
+  // 127.0.0.1 and the private LAN address the request comes from (testing from a phone). lib/auth-origins.ts.
+  trustedOrigins: (request) => trustedOriginsFor(process.env, request?.headers.get("origin")),
+  // The origin check stays on under NODE_ENV=test too (Better Auth skips it there by default), so the test suites
+  // exercise the same check as production.
+  advanced: { disableOriginCheck: false },
   emailAndPassword: { enabled: true, minPasswordLength: 8, maxPasswordLength: 128, autoSignIn: true },
   user: {
     // Read-only for clients (input: false): a sign-up always creates a GUEST with no organization, whatever the

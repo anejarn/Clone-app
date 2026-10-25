@@ -1,7 +1,16 @@
 import type { NextConfig } from "next";
 
+/**
+ * `pnpm dev` only (ignored by `next build` / `next start`): the dev server serves its scripts to other hostnames than
+ * localhost only when listed — without them, a page opened at http://127.0.0.1:3000 or from a phone at the computer's
+ * LAN address never hydrates and nothing works (sign-in included). Hostnames, « * » = one label (allowedDevOrigins
+ * docs). Sign-in from these addresses also needs Better Auth to trust them: lib/auth-origins.ts.
+ */
+const DEV_ORIGINS = ["127.0.0.1", "[::1]", "10.*.*.*", "192.168.*.*", ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*.*`)];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  ...(process.env.NODE_ENV !== "production" && { allowedDevOrigins: DEV_ORIGINS }),
   partialPrefetching: true,
   turbopack: {
     rules: {

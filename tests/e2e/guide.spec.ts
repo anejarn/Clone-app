@@ -47,18 +47,24 @@ test("an associé fills a home's guide, creates a stay's link; before arrival th
 
   const add = page.getByTestId("add-code-form");
   await add.getByLabel("Type de code").selectOption("GATE");
-  await add.getByLabel("Précision (facultatif)").fill(`Portail e2e ${testInfo.project.name}`);
+  // Unique per run (--repeat-each adds a code to the same home each time).
+  const label = `Portail e2e ${testInfo.project.name} ${code}`;
+  await add.getByLabel("Précision (facultatif)").fill(label);
   await add.getByLabel("Code", { exact: true }).fill(code);
   await add.getByRole("button", { name: "Ajouter le code" }).click();
   await expect(page.getByText("Code ajouté.")).toBeVisible();
   // Masked until asked; then shown (and audited).
-  const row = page.getByTestId("guide-code-row").filter({ hasText: `Portail e2e ${testInfo.project.name}` });
+  const row = page.getByTestId("guide-code-row").filter({ hasText: label });
   await expect(row.getByTestId("code-value")).toHaveText("••••••");
   await page.getByRole("button", { name: "Afficher les codes" }).click();
   await expect(row.getByTestId("code-value")).toHaveText(code);
   await expect(page.getByTestId("audit-rows")).toContainText("a affiché les codes d'accès du guide");
   expect(await noSideScroll(page)).toBe(true);
   await audit(page, "guide editor");
+  // Removed again, so the spec can run many times on the same home (12 codes at most per home).
+  page.once("dialog", (dialog) => void dialog.accept());
+  await row.getByRole("button", { name: "Supprimer le code Portail" }).click();
+  await expect(row).toHaveCount(0);
 
   // A phone booking to come, then its guide link.
   await page.goto("/admin/reservations/nouvelle");

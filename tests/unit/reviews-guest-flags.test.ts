@@ -64,13 +64,13 @@ describe("reviews", () => {
 describe("guests with a problem", () => {
   const org = "org_sigma";
 
-  it("keys: normalised, salted per organization and separate from the messaging's", () => {
+  it("keys: normalised, keyed per organization and separate from the messaging's", () => {
     const a = guestFlagKeys({ email: " Ana@Example.TEST ", phone: "+34 611 000 314" }, org);
     const b = guestFlagKeys({ email: "ana@example.test", phone: "0034611000314" }, org);
     expect(a.emailKey).toMatch(/^email:[0-9a-f]{64}$/);
     expect(a.emailKey).toBe(b.emailKey);
-    // "+34 611…" and "0034 611…" are different digits: no guessing of international prefixes.
-    expect(a.phoneKey).not.toBe(b.phoneKey);
+    // "+34 611…" and "0034 611…" are the same number (E.164, lib/phone.ts).
+    expect(a.phoneKey).toBe(b.phoneKey);
     expect(guestFlagKeys({ phone: "+34 611 000 314" }, org).phoneKey).toBe(a.phoneKey);
     expect(guestFlagKeys({ email: "ana@example.test" }, "org_other").emailKey).not.toBe(a.emailKey);
     expect(a.emailKey).not.toBe(guestKey("email", "ana@example.test", org));

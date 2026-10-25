@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import { DEMO_PASSWORD, DEMO_TOTP_SECRET } from "../../prisma/fixtures";
+import { totpCode } from "../support/totp";
 import { expect, stayDays, test } from "./fixtures";
 
 const uniqueEmail = () => `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@test.sigma.test`;
@@ -104,4 +106,38 @@ test("book through the API, see it in Voyages, cancel it", async ({ page, baseUR
   await trip.getByRole("button", { name: "Annuler la réservation" }).click();
   await expect(page.getByRole("heading", { name: "Séjours passés et annulés" })).toBeVisible();
   await expect(trip).toContainText("Annulée");
+});
+
+test("signed in, the login page links to the account's own space; the form posts, never in the address", async ({ page, browser }, testInfo) => {
+  // Before JavaScript runs nothing can be sent: the form is POST and its button waits for the page to be ready.
+  await page.goto("/login");
+  await expect(page.locator("form")).toHaveAttribute("method", "post");
+  await expect(page.getByRole("button", { name: "Se connecter" })).toBeEnabled();
+  await expect(page.getByTestId("login-not-ready")).toHaveCount(0);
+
+  // An owner: « Mon espace propriétaire ».
+  await page.getByLabel("Adresse e-mail").fill("hassan.benjelloun@demo.sigma.test");
+  await page.getByLabel("Mot de passe").fill(DEMO_PASSWORD);
+  await page.getByRole("button", { name: "Se connecter" }).click();
+  await expect(page).toHaveURL(/\/proprietaire$/);
+  expect(page.url()).not.toContain("password");
+  await page.goto("/login");
+  await expect(page.getByTestId("account-home")).toHaveText("Mon espace propriétaire");
+  await page.getByTestId("account-home").click();
+  await expect(page).toHaveURL(/\/proprietaire$/);
+
+  // An associé: « Espace équipe ».
+  const team = await browser.newContext({ locale: "fr-FR", ...(testInfo.project.use.viewport && { viewport: testInfo.project.use.viewport }) });
+  const p = await team.newPage();
+  await p.goto("/login");
+  await p.getByLabel("Adresse e-mail").fill("amine@demo.sigma.test");
+  await p.getByLabel("Mot de passe").fill(DEMO_PASSWORD);
+  await p.getByRole("button", { name: "Se connecter" }).click();
+  await p.getByLabel("Code à 6 chiffres").fill(totpCode(DEMO_TOTP_SECRET));
+  await p.getByRole("button", { name: "Valider" }).click();
+  await expect(p).toHaveURL(/\/admin$/);
+  await p.goto("/login");
+  await expect(p.getByTestId("account-home")).toHaveText("Espace équipe");
+  await expect(p.getByTestId("account-home")).toHaveAttribute("href", "/admin");
+  await team.close();
 });

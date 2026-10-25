@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Role } from "@/lib/generated/prisma/enums";
 
 /**
  * The internal list of guests with a problem (Lot 9c) through the real server actions and functions: an entry made
- * from a stay (encrypted note, salted keys of the e-mail and phone, audit without personal data), recognised on a new
+ * from a stay (encrypted note, keyed hashes (HMAC) of the e-mail and phone — older salted SHA-256 rows still found and rewritten, audit without personal data), recognised on a new
  * booking (same phone typed differently) and on the dashboard's coming arrivals, the right to erasure by e-mail or
  * phone, the retention setting and the worker's purge, and who may do what: anonymous visitors, guests, owners, agents
  * and an associé without double authentification are refused; another organization's associé finds nothing and its
@@ -25,6 +26,7 @@ const { DAILY_JOBS } = await import("@/lib/server/jobs/worker");
 const { issueGuideLink } = await import("@/lib/server/guide/admin");
 const { getGuestGuide } = await import("@/lib/server/guide/guest");
 const { db } = await import("@/lib/server/db");
+const { guestFlagKeys } = await import("@/lib/secrets/guest-flags");
 const { day } = await import("./helpers");
 const { signedInMember } = await import("./staff");
 
@@ -204,12 +206,43 @@ describe("erasure and retention", () => {
   it("the right to erasure: every entry matching the e-mail or the phone typed, which is not kept", async () => {
     expect(await act.createGuestFlagAction(past, {}, form(entry()))).toMatchObject({ message: expect.any(String) });
     expect(await act.eraseGuestFlagsAction({}, form({}))).toEqual({ error: "Indiquez l'e-mail ou le téléphone du voyageur." });
-    // Digits only: « +33 (0)6… » is not the number recorded.
-    expect(await act.eraseGuestFlagsAction({}, form({ phone: "+33 (0)6 12 34 56 78" }))).toEqual({ message: "Aucune inscription pour ce voyageur." });
+    // The number in another form (E.164: « +33 (0)6… » is « +33 6… »), or the e-mail in capitals.
+    expect(await act.eraseGuestFlagsAction({}, form({ phone: "0044 7700 900000" }))).toEqual({ message: "Aucune inscription pour ce voyageur." });
+    expect(await act.eraseGuestFlagsAction({}, form({ phone: "+33 (0)6 12 34 56 78" }))).toEqual({ message: "1 inscription(s) effacée(s)." });
+    expect(await act.createGuestFlagAction(past, {}, form(entry()))).toMatchObject({ message: expect.any(String) });
     expect(await act.eraseGuestFlagsAction({}, form({ email: EMAIL.toUpperCase() }))).toEqual({ message: "1 inscription(s) effacée(s)." });
     expect(await db.guestFlag.count({ where: { organizationId: orgA } })).toBe(0);
     const audit = await db.auditLog.findFirstOrThrow({ where: { organizationId: orgA, action: "guest_flag.erasure_request" }, orderBy: { createdAt: "desc" } });
     expect(audit.details).toEqual({ deleted: 1, by: ["email"] });
     expect(JSON.stringify(audit)).not.toContain("nuit-blanche");
+  });
+});
+
+describe("entries written before the keyed hashes (salted SHA-256 of the first version)", () => {
+  const legacy = (organizationId: string, kind: "email" | "phone", v: string) => `${kind}:${createHash("sha256").update(`sigma:guest-flag:${kind}:org=${organizationId}:`).update(v).digest("hex")}`;
+  const legacyFlag = (bookingId: string | null, keys: { emailKey?: string | null; phoneKey?: string | null }) =>
+    db.guestFlag.create({ data: { organizationId: orgA, bookingId, category: "NOISE_PARTY", noteEnc: "v1.00000000.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAA", incidentDate: utc(day(-6)), authorId: admin.actor.user.id, ...keys }, select: { id: true } }).then((f) => f.id);
+
+  it("still match a new booking (the phone typed another way), and are rewritten with the current key on match", async () => {
+    // Flagged with « +212 6 98 76 54 32 » (old key: its digits), the guest books again as « 06 98 76 54 32 ».
+    const id = await legacyFlag(null, { phoneKey: legacy(orgA, "phone", "212698765432"), emailKey: legacy(orgA, "email", `vieux-${TAG.toLowerCase()}@example.test`) });
+    const back = await booking(orgA, homeA, 30, 32, { guestPhone: "06 98 76 54 32" });
+    expect((await matchesForBooking(admin.actor, back)).map((f) => f.id)).toEqual([id]);
+    const row = await db.guestFlag.findUniqueOrThrow({ where: { id } });
+    expect(row.phoneKey).toBe(guestFlagKeys({ phone: "+212698765432" }, orgA).phoneKey);
+    // The e-mail key didn't match anything here: left as it is (rewritten when it matches).
+    expect(row.emailKey).toBe(legacy(orgA, "email", `vieux-${TAG.toLowerCase()}@example.test`));
+    expect((await matchesForBooking(admin.actor, back)).map((f) => f.id)).toEqual([id]);
+    // Never another organization's.
+    expect(await matchesForBooking(otherAdmin.actor, back)).toEqual([]);
+    // The dashboard too, and the right to erasure finds the old e-mail key.
+    const soon = await booking(orgA, homeA, 33, 35, { guestEmail: `Vieux-${TAG}@example.test` });
+    expect((await flaggedArrivals(orgA, utc(day(0)))).map((a) => a.bookingId)).toEqual(expect.arrayContaining([back, soon]));
+    expect((await db.guestFlag.findUniqueOrThrow({ where: { id } })).emailKey).toBe(guestFlagKeys({ email: `vieux-${TAG.toLowerCase()}@example.test` }, orgA).emailKey);
+    const other = await legacyFlag(null, { emailKey: legacy(orgA, "email", `efface-${TAG.toLowerCase()}@example.test`) });
+    as(admin.headers);
+    expect(await act.eraseGuestFlagsAction({}, form({ email: `efface-${TAG.toLowerCase()}@example.test` }))).toEqual({ message: "1 inscription(s) effacée(s)." });
+    expect(await db.guestFlag.count({ where: { id: other } })).toBe(0);
+    await db.guestFlag.deleteMany({ where: { id } });
   });
 });
