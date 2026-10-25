@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { todayInTimeZone } from "@/lib/dates";
+import { MAX_STAY_NIGHTS } from "@/lib/listing/stay";
 import { syncBookingTasks } from "@/lib/operations/sync";
 import { nightsBetween, priceStay, type PriceBreakdown } from "@/lib/pricing";
 import { fromISODate, isoDate } from "@/lib/search/params";
@@ -11,7 +12,7 @@ import { AppError } from "./errors";
 import { pricingRules } from "./pricing";
 import { idSchema } from "./schemas";
 
-export const MAX_NIGHTS = 60;
+export const MAX_NIGHTS = MAX_STAY_NIGHTS;
 /** How far ahead stays can start. */
 export const BOOKING_WINDOW_DAYS = 365;
 const DAY = 86_400_000;

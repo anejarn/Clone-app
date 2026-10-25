@@ -2,7 +2,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import { formatDateRange, formatPrice } from "@/lib/format";
 import { MIN_REVIEWS_FOR_RATING, PROPERTY_TYPE_LABEL } from "@/lib/labels";
 import { nightsBetween, priceStay, type PricingRule } from "@/lib/pricing";
-import { toISODate, toSearchParams } from "@/lib/search/params";
+import { toISODate, toSearchParams, type GuestCounts } from "@/lib/search/params";
 
 /** Everything a ListingCard renders, precomputed on the server. */
 export interface CardData {
@@ -45,10 +45,16 @@ export function searchHref(placeSlug: string, q: Parameters<typeof toSearchParam
   return `/s/${placeSlug}/homes${qs ? `?${qs}` : ""}`;
 }
 
+/** The public page of a home (/logements/[id]), with the dates searched so its calendar opens on them. */
+export function listingHref(id: string, q: Parameters<typeof toSearchParams>[0] = {}): string {
+  const qs = toSearchParams(q).toString();
+  return `/logements/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`;
+}
+
 export function toCard(
   l: CardRow,
   /** `rules`: the organization's price rules over the dates, so a stay's total is the quote's (lib/pricing/engine.ts). */
-  opts: { checkin?: Date; checkout?: Date; pinned?: boolean; rules?: readonly PricingRule[] } = {},
+  opts: { checkin?: Date; checkout?: Date; pinned?: boolean; rules?: readonly PricingRule[]; guests?: Partial<GuestCounts> } = {},
 ): CardData {
   const hasRating = l.reviewCount >= MIN_REVIEWS_FOR_RATING && l.ratingAvg !== null;
   const common = {
@@ -74,11 +80,8 @@ export function toCard(
   const type = l.propertyType ? PROPERTY_TYPE_LABEL[l.propertyType] : "Logement";
   return {
     ...common,
-    href: searchHref(l.place.slug, {
-      pinned: l.id,
-      checkin: checkin && toISODate(checkin),
-      checkout: checkout && toISODate(checkout),
-    }),
+    // The detail page opens on the search's dates and party (its calendar and breakdown).
+    href: listingHref(l.id, { checkin: checkin && toISODate(checkin), checkout: checkout && toISODate(checkout), ...opts.guests }),
     title: `${type} · ${l.place.name}`,
     subtitle: checkin && checkout ? formatDateRange(checkin, checkout) : undefined,
     // Without dates the base price of a night; with dates the stay's total, each night at its season's price.

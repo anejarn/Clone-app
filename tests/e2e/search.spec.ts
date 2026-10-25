@@ -178,11 +178,10 @@ test("results tolerate unknown places and junk params", async ({ page }) => {
   await expect(page.getByText("Sans dates · 2 voyageurs · Prix de la nuit, hors ménage")).toBeVisible();
 });
 
-test("clicking a homepage card pins it first in the results", async ({ page }) => {
+test("clicking a homepage card opens that home's page", async ({ page }) => {
   await page.goto("/");
   const card = page.getByRole("region", { name: "Logements populaires · Hivernage" }).getByTestId("card-container").nth(2);
-  const title = await card.getByTestId("listing-card-title").textContent();
   await card.click();
-  await expect(page).toHaveURL(/\/s\/hivernage\/homes\?.*pinned=\d+/);
-  await expect(page.getByTestId("listing-card-title").first()).toHaveText(title!);
+  await expect(page).toHaveURL(/\/logements\/\d+(\?|$)/);
+  await expect(page.getByTestId("listing-page")).toContainText("Hivernage");
 });
