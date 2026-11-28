@@ -4,7 +4,7 @@ import { LogoMark } from "@/components/layout/Logo";
 import { OWNER_LOCALES, OWNER_LOCALE_INFO, type OwnerLocale, type OwnerMessages } from "@/lib/i18n/owner";
 import { OwnerSignOut } from "./OwnerSignOut";
 
-export type OwnerSection = "dashboard" | "listings" | "revenue" | "statements" | "documents" | "security";
+export type OwnerSection = "dashboard" | "listings" | "revenue" | "statements" | "documents" | "mandate" | "security";
 
 const NAV: { key: OwnerSection; href: string }[] = [
   { key: "dashboard", href: "/proprietaire" },
@@ -12,6 +12,7 @@ const NAV: { key: OwnerSection; href: string }[] = [
   { key: "revenue", href: "/proprietaire/revenus" },
   { key: "statements", href: "/proprietaire/releves" },
   { key: "documents", href: "/proprietaire/documents" },
+  { key: "mandate", href: "/proprietaire/mandat" },
   { key: "security", href: "/proprietaire/securite" },
 ];
 

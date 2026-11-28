@@ -82,6 +82,18 @@ export async function statementInput(organizationId: string, ownerId: string, mo
   const bookingIds = [...new Set(entries.map((e) => e.bookingId).filter((x): x is string => !!x))];
   const expenseIds = [...new Set(entries.map((e) => e.expenseId).filter((x): x is string => !!x))];
   const payoutEntryIds = entries.filter((e) => e.account === "OWNER_PAYOUT").map((e) => e.id);
+  // Lot 11: each home's mandate (latest), the owner's residency and bank details (Office des changes).
+  const allListingIds = [...new Set([...listingIds, ...ownedListings.map((l) => l.id)])];
+  const [mandates, settings] = await Promise.all([
+    db.managementMandate.findMany({ where: { organizationId, listingId: { in: allListingIds } }, orderBy: { createdAt: "desc" }, select: { listingId: true, type: true, ownerNameListing: true } }),
+    db.ownerSettings.findFirst({ where: { organizationId, ownerId }, select: { residency: true, residenceCountry: true, accountHolder: true, bankName: true, bankAccountLast4: true, swiftBic: true } }),
+  ]);
+  const mandateOf = new Map<string, (typeof mandates)[number]>();
+  for (const m of mandates) if (!mandateOf.has(m.listingId)) mandateOf.set(m.listingId, m);
+  const collecting = [...mandateOf.values()].filter((m) => m.ownerNameListing).map((m) => m.listingId);
+  const previousCollected = collecting.length
+    ? await db.financialEntry.aggregate({ where: { organizationId, ownerId, period: { lt: month }, kind: "BOOKING", listingId: { in: collecting }, account: { in: ["CLEANING_SIGMA", "CLEANING_OWNER", "COMMISSION", "OWNER_SHARE"] } }, _sum: { amountCents: true } })
+    : null;
   const [listings, bookings, expenses, payouts] = await Promise.all([
     db.listing.findMany({ where: { organizationId, id: { in: [...new Set([...listingIds, ...ownedListings.map((l) => l.id)])] } }, select: { id: true, title: true, managementType: true } }),
     bookingIds.length
@@ -108,7 +120,10 @@ export async function statementInput(organizationId: string, ownerId: string, mo
     owner,
     month,
     provisional: !closed,
-    listings: listings.map((l) => ({ id: l.id, title: l.title, managementType: l.managementType })),
+    listings: listings.map((l) => {
+      const m = mandateOf.get(l.id);
+      return { id: l.id, title: l.title, managementType: l.managementType, ...(m && { mandateType: m.type }), ...(m?.ownerNameListing && { ownerCollects: true }) };
+    }),
     entries: entries.map((e) => ({ kind: e.kind, account: e.account, period: e.period, originPeriod: e.originPeriod, amountCents: e.amountCents, listingId: e.listingId, bookingId: e.bookingId, expenseId: e.expenseId, description: e.description })),
     bookings: bookings.map((b) => {
       const months = ((b.finance?.months ?? []) as unknown as MonthSplit[]).map((m) => [m.month, m.nights] as const);
@@ -124,6 +139,8 @@ export async function statementInput(organizationId: string, ownerId: string, mo
         return { paidOn: x ? isoDay(x.p.paidOn) : "", reference: x?.p.reference ?? "", forMonth: x?.p.month ?? month, reversal: x?.reversal ?? e.amountCents < 0, amountCents: e.amountCents };
       }),
     projectedRents,
+    ...(previousCollected && { previousCollectedCents: previousCollected._sum.amountCents ?? 0 }),
+    ...(settings?.residency === "NON_RESIDENT" && { transfer: { residency: settings.residency, residenceCountry: settings.residenceCountry, accountHolder: settings.accountHolder, bankName: settings.bankName, accountLast4: settings.bankAccountLast4, swiftBic: settings.swiftBic } }),
   };
   return { input, closed, logoKey: branding.logoKey };
 }

@@ -24,6 +24,15 @@ import { monthLabel } from "./months";
  * Summary: net due of the month (+ the sub-let rents closing will post, for an open month's preview: « prévu »),
  * previous balance = Σ net due of the earlier months − Σ transfers recorded in them, transfers recorded in this month
  * (« virements effectués »), balance to pay = previous balance + net due − transfers.
+ *
+ * Lot 11:
+ * - a home whose mandate is « annonces et encaissements au nom du propriétaire » (ownerCollects): the platforms paid
+ *   the stays to the owner, so what the owner collected (gross − platform fees = cleaning + commission + owner's share)
+ *   is deducted from the balance (« encaissé directement par vous ») — the balance is then usually in Sigma's favour
+ *   (its commission and cleaning, to invoice). The journal is unchanged: the net due stays the overview's;
+ *   previousCollectedCents carries the earlier months' collections;
+ * - a non-resident owner (Office des changes): `transfer` (residency, account holder, bank, last digits, BIC) is
+ *   printed with a certification line — format to validate with the bank.
  */
 
 export interface StatementBranding {
@@ -55,6 +64,22 @@ export interface StatementListingInput {
   id: string;
   title: string;
   managementType: "MANAGED" | "SUBLEASE";
+  /** Lot 11: the home's mandate type, when it has one. */
+  mandateType?: "FULL_MANAGEMENT" | "REMOTE_MANAGEMENT" | null;
+  /** Lot 11: « annonces et encaissements au nom du propriétaire »: the owner collected the stays. */
+  ownerCollects?: boolean;
+}
+
+/** Lot 11, Office des changes: what a non-resident owner's statement carries for the bank (format to validate). */
+export interface StatementTransfer {
+  residency: "RESIDENT" | "NON_RESIDENT";
+  /** ISO 3166-1 alpha-2, or "". */
+  residenceCountry: string;
+  accountHolder: string;
+  bankName: string;
+  /** The account number's last 4 characters only (the full number stays encrypted). */
+  accountLast4: string | null;
+  swiftBic: string;
 }
 
 export interface StatementBookingInput {
@@ -104,6 +129,10 @@ export interface StatementInput {
   payouts: StatementPayoutInput[];
   /** Open month only: the sub-let rents its closing will post, by home. */
   projectedRents: { listingId: string; cents: number }[];
+  /** Lot 11: Σ collected by the owner in the earlier months (homes « au nom du propriétaire »). */
+  previousCollectedCents?: number;
+  /** Lot 11: non-resident owner's transfer details; null/absent = none printed. */
+  transfer?: StatementTransfer | null;
 }
 
 export interface StayLine {
@@ -151,6 +180,10 @@ export interface ListingSection {
   listingId: string;
   title: string;
   managementType: "MANAGED" | "SUBLEASE";
+  mandateType?: "FULL_MANAGEMENT" | "REMOTE_MANAGEMENT";
+  /** Lot 11: the owner collected this home's stays; collectedCents = what they collected this month. */
+  ownerCollects?: true;
+  collectedCents?: number;
   stays: StayLine[];
   expenses: ExpenseLine[];
   rents: SimpleLine[];
@@ -194,7 +227,11 @@ export interface StatementData {
     balanceCents: number;
     /** Indicative, at the organization's rate; null without one. */
     balanceEurCents: number | null;
+    /** Lot 11: collected directly by the owner this month (homes « au nom du propriétaire »); absent when none. */
+    collectedByOwnerCents?: number;
   };
+  /** Lot 11: Office des changes (non-resident owner). */
+  transfer?: StatementTransfer;
 }
 
 const STAY_ACCOUNTS = new Set<LedgerAccount>(["PLATFORM_FEE", "CLEANING_SIGMA", "CLEANING_OWNER", "COMMISSION", "OWNER_SHARE", "SIGMA_RENTAL"]);
@@ -321,7 +358,13 @@ export function assembleStatement(input: StatementInput): StatementData {
     if (t.ownerShareCents + t.expensesNetCents + t.rentCents + t.adjustmentsCents !== netDueCents) {
       throw new StatementMismatchError(`statement lines of ${listingId} don't add up to its net due`);
     }
-    return { listingId, title: l.title, managementType: l.managementType, stays, expenses: expenseLines, rents, adjustments, totals: t };
+    const section: ListingSection = { listingId, title: l.title, managementType: l.managementType, stays, expenses: expenseLines, rents, adjustments, totals: t };
+    if (l.mandateType && l.managementType === "MANAGED") section.mandateType = l.mandateType;
+    if (l.ownerCollects && l.managementType === "MANAGED") {
+      section.ownerCollects = true;
+      section.collectedCents = t.cleaningCents + t.commissionCents + t.ownerShareCents;
+    }
+    return section;
   });
   sections.sort((a, b) => a.title.localeCompare(b.title, "fr") || a.listingId.localeCompare(b.listingId));
 
@@ -336,8 +379,10 @@ export function assembleStatement(input: StatementInput): StatementData {
   const projectedRentCents = sum((s) => s.totals.projectedRentCents);
   const payoutsCents = totals.ownerPayoutsCents;
   if (input.payouts.reduce((s, p) => s + p.amountCents, 0) !== payoutsCents) throw new StatementMismatchError("transfers don't match the journal");
-  const previousBalanceCents = input.previousNetDueCents - input.previousPayoutsCents;
-  const balanceCents = previousBalanceCents + netDueCents + projectedRentCents - payoutsCents;
+  const collected = sum((s) => s.collectedCents ?? 0);
+  const anyCollects = sections.some((s) => s.ownerCollects) || !!input.previousCollectedCents;
+  const previousBalanceCents = input.previousNetDueCents - input.previousPayoutsCents - (input.previousCollectedCents ?? 0);
+  const balanceCents = previousBalanceCents + netDueCents + projectedRentCents - payoutsCents - collected;
   return {
     schema: 1,
     month: input.month,
@@ -359,6 +404,8 @@ export function assembleStatement(input: StatementInput): StatementData {
       payoutsCents,
       balanceCents,
       balanceEurCents: input.branding.eurRateMicros ? madToEur(balanceCents, input.branding.eurRateMicros) : null,
+      ...(anyCollects && { collectedByOwnerCents: collected }),
     },
+    ...(input.transfer && input.transfer.residency === "NON_RESIDENT" && { transfer: input.transfer }),
   };
 }

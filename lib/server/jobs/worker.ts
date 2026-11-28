@@ -12,6 +12,9 @@ import { jobLocker } from "./locks";
 import { runAutoMessages } from "../messaging/auto";
 import { purgeGuestFlags } from "../admin/guest-flags";
 import { recordHeartbeat } from "../health";
+import { runPreventiveMaintenance } from "../quality/maintenance";
+import { finalizeTerminations } from "../quality/mandates";
+import { runQualityScores } from "../quality/score";
 
 /**
  * The background worker (scripts/worker.ts, `pnpm worker`: a process of its own, never inside a web request). Each
@@ -24,7 +27,7 @@ import { recordHeartbeat } from "../health";
  * - every 10 minutes, the automatic messages of the stays (Lot 8, lib/server/messaging/auto.ts): plans, makes the due
  *   ones in the guest's language and hands them to their channel (without a provider: « À envoyer » in the inbox);
  * - runs the daily jobs that are due (DAILY_JOBS), at their hour in Marrakech (purges: identities, journals, booking
- *   e-mails, price reminders, the list of guests with a problem).
+ *   e-mails, price reminders, the list of guests with a problem). Lot 11: mandate terminations, preventive maintenance, quality scores.
  * Every job and feed runs under its Postgres advisory lock: several workers can run side by side, never the same job
  * twice at once. scheduled_jobs keeps when each daily job runs next and how its last run went.
  */
@@ -72,6 +75,22 @@ export const DAILY_JOBS: readonly DailyJob[] = [
     name: "guest-flags-purge",
     at: 4 * 60 + 10,
     run: async () => ({ ...(await purgeGuestFlags()) }),
+  },
+  // Lot 11: terminations of mandates whose notice is over, preventive maintenance tasks and reminders, quality scores.
+  {
+    name: "mandate-terminations",
+    at: 4 * 60 + 30,
+    run: async () => ({ ...(await finalizeTerminations()) }),
+  },
+  {
+    name: "preventive-maintenance",
+    at: 5 * 60,
+    run: async () => ({ ...(await runPreventiveMaintenance()) }),
+  },
+  {
+    name: "quality-scores",
+    at: 5 * 60 + 20,
+    run: async () => ({ ...(await runQualityScores()) }),
   },
 ];
 

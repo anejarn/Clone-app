@@ -30,6 +30,9 @@ export type AdminPath =
   | "/admin/mes-taches"
   | "/admin/ma-journee"
   | "/admin/pannes"
+  | "/admin/inspections"
+  | "/admin/stocks"
+  | "/admin/qualite"
   | "/admin/declarations"
   | "/admin/prix"
   | "/admin/conciergerie"
@@ -61,6 +64,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { href: "/admin/ma-journee", label: "Ma journée", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
   // Breakdown reports: associés see and manage them all; agents report and follow theirs (reported or assigned).
   { href: "/admin/pannes", label: "Pannes", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
+  // Lot 11: inspections with reference photos (agents do theirs; the random spot-check is drawn by an associé) and the
+  // stocks of consumables (the team counts them; associés manage the items).
+  { href: "/admin/inspections", label: "Inspections", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
+  { href: "/admin/stocks", label: "Stocks", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
+  // Lot 11: quality and mandates — scores and alerts, each home's rooms, maintenance plans, stock items, mandate,
+  // compliance certificate; owners' approvals and terminations; the parameters. Associés only.
+  { href: "/admin/qualite", label: "Qualité", roles: ["ADMIN"], ready: true, nav: true },
   // Travellers' identity documents (fiches de police), DGSN export, taxe de séjour report: associés only. Agents record
   // the fiches of their own check-in from the task's page (Mes tâches), never here.
   { href: "/admin/declarations", label: "Déclarations", roles: ["ADMIN"], ready: true, nav: true },
@@ -112,6 +122,10 @@ export const OPERATIONS_PATH: AdminPath = "/admin/operations";
 export const MY_TASKS_PATH: AdminPath = "/admin/mes-taches";
 export const MY_DAY_PATH: AdminPath = "/admin/ma-journee";
 export const TICKETS_PATH: AdminPath = "/admin/pannes";
+/** Lot 11. */
+export const INSPECTIONS_PATH: AdminPath = "/admin/inspections";
+export const STOCKS_PATH: AdminPath = "/admin/stocks";
+export const QUALITY_PATH: AdminPath = "/admin/qualite";
 export const DECLARATIONS_PATH: AdminPath = "/admin/declarations";
 export const SETTINGS_PATH: AdminPath = "/admin/parametres";
 /** Synchronisation with the platforms: « Synchroniser maintenant », conflicts (Lot 7). */

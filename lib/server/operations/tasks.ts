@@ -590,3 +590,28 @@ export async function completeLocked(tx: Prisma.TransactionClient, actor: Author
 export async function taskPhotoAccess(storageKey: string): Promise<{ organizationId: string } | null> {
   return db.taskPhoto.findUnique({ where: { storageKey }, select: { organizationId: true } });
 }
+
+/**
+ * Lot 11: a task the system creates (a preventive maintenance due, a consumable to restock), type OTHER with a title,
+ * on `day` (a local day, UTC midnight; today at the earliest) from 09:00 to 12:00, unassigned, with the organization's
+ * OTHER check-list. Audited with a null actor (via names what created it). Inside the caller's transaction.
+ */
+export async function createSystemTask(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  input: { listingId: string; title: string; day: Date; notes?: string; via: string },
+): Promise<{ id: string }> {
+  const listing = await tx.listing.findFirst({ where: { id: input.listingId, organizationId }, select: { id: true, place: { select: { timezone: true } } } });
+  if (!listing) throw new AppError(404, "NOT_FOUND", "Bien introuvable.");
+  const today = todayInTimeZone(listing.place.timezone);
+  const day = input.day < today ? today : input.day;
+  const w = typedWindow(day, 9 * 60, 12 * 60, listing.place.timezone)!;
+  const task = await tx.task.create({
+    data: { organizationId, listingId: listing.id, type: "OTHER", title: input.title.slice(0, 120), notes: input.notes?.slice(0, 1000) || null, scheduledDate: day, ...w },
+    select: { id: true },
+  });
+  const templates = await checklistTemplates(tx, organizationId);
+  await tx.taskChecklistItem.createMany({ data: itemsData(organizationId, task.id, templates.OTHER) });
+  await recordAudit(tx, { organizationId, actorId: null, action: "task.created", targetType: "task", targetId: task.id, details: { type: "OTHER", listingId: listing.id, scheduledDate: isoDay(day), via: input.via } });
+  return task;
+}

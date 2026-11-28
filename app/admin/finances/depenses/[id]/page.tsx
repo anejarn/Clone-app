@@ -8,6 +8,7 @@ import { EntriesTable, FinanceTabs, mad } from "@/components/admin/finances/Fina
 import { AuditList } from "@/components/admin/users/AuditList";
 import { todayInTimeZone } from "@/lib/dates";
 import { EXPENSE_CATEGORY_LABEL, EXPENSE_STATUS_LABEL, PAYER_LABEL } from "@/lib/finance/expense-form";
+import { APPROVAL_LABEL } from "@/lib/quality/approval";
 import { FINANCE_TIMEZONE } from "@/lib/finance/months";
 import { centimesToDirhams } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -58,6 +59,13 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         <section className="rounded-lg border border-line bg-white p-4 md:p-6" data-testid="expense-detail" data-status={e.status}>
           <p className="text-title-s font-semibold">
             {mad(e.amountCents)} TTC · <span data-testid="expense-status">{EXPENSE_STATUS_LABEL[e.status]}</span>
+            {e.approvalStatus !== "NOT_REQUIRED" && (
+              <span data-testid="expense-approval">
+                {" "}
+                · {APPROVAL_LABEL[e.approvalStatus]}
+                {e.approvalNote && ` (« ${e.approvalNote} »)`}
+              </span>
+            )}
           </p>
           <dl className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>

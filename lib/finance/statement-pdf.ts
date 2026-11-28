@@ -63,20 +63,22 @@ function canEncode(font: PDFFont, s: string): boolean {
   }
 }
 
-const A4: [number, number] = [595.28, 841.89];
-const M = 40;
-const W = A4[0] - 2 * M;
-const INK = rgb(0.13, 0.13, 0.13);
-const MUTED = rgb(0.42, 0.42, 0.42);
-const LINE = rgb(0.85, 0.85, 0.85);
-const BRAND = rgb(0.2, 0.33, 0.8);
+export const A4: [number, number] = [595.28, 841.89];
+export const M = 40;
+export const W = A4[0] - 2 * M;
+export const INK = rgb(0.13, 0.13, 0.13);
+export const MUTED = rgb(0.42, 0.42, 0.42);
+export const LINE = rgb(0.85, 0.85, 0.85);
+export const BRAND = rgb(0.2, 0.33, 0.8);
+export { FR_DATE };
 
-interface Col {
+export interface Col {
   w: number;
   align?: "right";
 }
 
-class Writer {
+/** The page writer of the statements, reused by the compliance certificate (lib/quality/certificate-pdf.ts). */
+export class Writer {
   pages: PDFPage[] = [];
   page!: PDFPage;
   y = 0;
@@ -115,6 +117,21 @@ class Writer {
     this.ensure(size + 4);
     this.y -= size + (opts.gap ?? 4);
     this.text(t, M, size, { ...opts, w: W });
+  }
+  /** A paragraph wrapped on the page's width (words never cut). */
+  para(t: string, size = 9, opts: { bold?: boolean; color?: ReturnType<typeof rgb>; gap?: number } = {}) {
+    const f = opts.bold ? this.bold : this.font;
+    let cur = "";
+    const lines: string[] = [];
+    for (const word of this.safe(t, f).split(/\s+/)) {
+      const next = cur ? `${cur} ${word}` : word;
+      if (cur && f.widthOfTextAtSize(next, size) > W) {
+        lines.push(cur);
+        cur = word;
+      } else cur = next;
+    }
+    if (cur) lines.push(cur);
+    lines.forEach((l, i) => this.line(l, size, { ...opts, gap: i ? 2 : opts.gap }));
   }
   rule(color = LINE) {
     this.page.drawLine({ start: { x: M, y: this.y - 3 }, end: { x: M + W, y: this.y - 3 }, thickness: 0.5, color });
@@ -156,7 +173,10 @@ function section(w: Writer, s: ListingSection) {
   w.ensure(60);
   w.y -= 10;
   w.line(s.title, 11, { bold: true });
-  w.line(s.managementType === "SUBLEASE" ? "Sous-location" : "Mandat de gestion", 8, { color: MUTED, gap: 3 });
+  w.line(s.managementType === "SUBLEASE" ? "Sous-location" : s.mandateType === "REMOTE_MANAGEMENT" ? "Mandat de gestion à distance (ménage organisé par vous)" : s.mandateType === "FULL_MANAGEMENT" ? "Mandat de gestion complète" : "Mandat de gestion", 8, { color: MUTED, gap: 3 });
+  if (s.ownerCollects) {
+    w.para(`Annonces et encaissements à votre nom : les plateformes vous ont versé ${formatStatementMad(s.collectedCents ?? 0)} (brut - frais de plateforme), déduits du solde.`, 8, { color: MUTED });
+  }
   if (s.managementType === "SUBLEASE" && !s.stays.length) {
     w.line("Séjours : sans objet (sous-location : les séjours sont le revenu de Sigma, vous percevez le loyer convenu).", 8, { color: MUTED });
   }
@@ -282,7 +302,9 @@ export async function renderStatementPdf(data: StatementData, opts: StatementPdf
     ["Net dû pour le mois", sm.netDueCents, true],
   ];
   if (sm.projectedRentCents) sumRows.push(["Loyer de sous-location prévu à la clôture", sm.projectedRentCents]);
-  sumRows.push(["Solde des mois précédents", sm.previousBalanceCents], ["Virements effectués ce mois-ci", -sm.payoutsCents], ["Solde à vous verser", sm.balanceCents, true]);
+  sumRows.push(["Solde des mois précédents", sm.previousBalanceCents], ["Virements effectués ce mois-ci", -sm.payoutsCents]);
+  if (sm.collectedByOwnerCents !== undefined) sumRows.push(["Encaissé directement par vous (annonces à votre nom)", -sm.collectedByOwnerCents]);
+  sumRows.push([sm.collectedByOwnerCents !== undefined && sm.balanceCents < 0 ? "Solde en faveur de Sigma" : "Solde à vous verser", sm.balanceCents, true]);
   for (const [label, cents, strong] of sumRows) {
     if (strong) w.rule();
     w.row(SIMPLE_COLS, [label, formatStatementMad(cents)], 9, !!strong);
@@ -298,13 +320,17 @@ export async function renderStatementPdf(data: StatementData, opts: StatementPdf
     sm.balanceCents > 0
       ? "Sigma vous verse le solde par virement bancaire, sur le compte que vous lui avez communiqué, après la clôture du mois."
       : sm.balanceCents < 0
-        ? "Le solde est en faveur de Sigma : il sera déduit de vos prochains relevés."
+        ? sm.collectedByOwnerCents !== undefined
+          ? "Vous avez encaissé les séjours : le solde (commission et ménage de Sigma) vous est facturé, à régler par virement à Sigma."
+          : "Le solde est en faveur de Sigma : il sera déduit de vos prochains relevés."
         : "Rien à verser pour ce mois.",
     8.5,
   );
   for (const p of data.payouts) {
     w.line(`${p.reversal ? "Annulation du virement" : "Virement effectué"} le ${isoToFr(p.paidOn)}, réf. ${p.reference} (relevé ${monthShort(p.forMonth)}) : ${formatStatementMad(p.amountCents)}`, 8.5);
   }
+
+  if (data.transfer) transferSection(w, data, opts.generatedAt);
 
   // Watermark and footer on every page.
   const n = w.pages.length;
@@ -316,6 +342,36 @@ export async function renderStatementPdf(data: StatementData, opts: StatementPdf
     p.drawText(foot.length > 140 ? `${foot.slice(0, 137)}...` : foot, { x: M, y: M - 10, size: 7, font, color: MUTED });
   });
   return doc.save({ useObjectStreams: false });
+}
+
+/**
+ * Lot 11, Office des changes: the details a bank asks to transfer a non-resident owner's rental income abroad, and a
+ * certification line. FORMAT À VALIDER AVEC LA BANQUE (fields and wording are a proposal).
+ */
+function transferSection(w: Writer, data: StatementData, at: Date) {
+  const t = data.transfer!;
+  const b = data.branding;
+  w.ensure(150);
+  w.y -= 14;
+  w.line("Transfert des revenus - propriétaire non résident (Office des changes)", 10, { bold: true });
+  w.line("Format à valider avec la banque.", 7.5, { color: MUTED, gap: 2 });
+  const rows: [string, string][] = [
+    ["Résidence", `Non-résident${t.residenceCountry ? ` (${t.residenceCountry})` : ""}`],
+    ["Titulaire du compte", t.accountHolder || "à compléter"],
+    ["Banque", t.bankName || "à compléter"],
+    ["Compte (IBAN / RIB)", t.accountLast4 ? `se terminant par ${t.accountLast4}` : "à compléter"],
+    ["BIC / SWIFT", t.swiftBic || "à compléter"],
+    ["Nature des fonds", "Revenus locatifs nets d'un bien situé au Maroc (location de courte durée)"],
+    ["Montant net du mois", formatStatementMad(data.summary.netDueCents)],
+    ["Solde transférable", formatStatementMad(Math.max(0, data.summary.balanceCents))],
+  ];
+  for (const [k, v] of rows) w.row([{ w: 170 }, { w: W - 170 }], [k, v], 8.5);
+  w.y -= 6;
+  w.para(
+    `${b.legalName || b.name} certifie que les montants ci-dessus correspondent aux revenus locatifs perçus pour le compte de ${data.owner.name} au titre de la période ${data.monthLabel}, après commission et frais justifiés. Fait à Marrakech le ${FR_DATE.format(at)}. Signature et cachet :`,
+    8,
+  );
+  w.y -= 30;
 }
 
 /** Several PDFs as one (« Télécharger tous les relevés du mois »). */

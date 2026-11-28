@@ -151,17 +151,17 @@ Référence : les intégrations de serrures connectées et de capteurs de bruit 
 
 Référence : Breezeway pour les inspections, les portails propriétaires de Guesty et Hospitable, et la transparence de YourHostHelper.
 
-- [ ] **Inspections avec photos de référence** : pour chaque pièce, la photo « comme il faut » ; l'agent compare et prend la sienne. Contrôle aléatoire par un associé.
-- [ ] **Stocks et consommables** par logement (linge, produits d'accueil) avec alerte de réapprovisionnement.
-- [ ] **Maintenance préventive** : calendrier par équipement (climatisation, chauffe-eau, piscine) avec rappels.
-- [ ] **Score qualité par logement** : avis, problèmes signalés, délais de ménage ; alerte quand il baisse.
-- [ ] **Certificat de conformité par logement**, visible par le propriétaire : autorisation 80-14, déclarations voyageurs à jour, taxes reversées, assurance.
-- [ ] **Coffre-fort de documents** par propriétaire : mandat, autorisation, assurance, relevés.
-- [ ] Validation par le propriétaire des dépenses au-dessus d'un montant qu'il fixe.
-- [ ] Option « annonces et encaissements au nom du propriétaire » (le propriétaire garde son compte et ses avis s'il part).
-- [ ] Résiliation du mandat de gestion par le propriétaire sans frais, depuis son portail ; s'il a choisi l'option « annonce à son nom », il garde son annonce et ses avis.
-- [ ] Deux types de mandat paramétrables : gestion complète (commission par défaut 20 %) et gestion à distance où le propriétaire organise le ménage (commission par défaut 15 %).
-- [ ] Relevés de gestion utilisables pour les transferts des propriétaires non résidents (Office des changes), au format validé avec la banque.
+- [x] **Inspections avec photos de référence** : pour chaque pièce, la photo « comme il faut » ; l'agent compare et prend la sienne. Contrôle aléatoire par un associé. *Espace équipe → Inspections (agents et associés) ; pièces et photos de référence dans Qualité → fiche du logement ; « Tirer au sort un contrôle » parmi les logements nettoyés ces 7 derniers jours.*
+- [x] **Stocks et consommables** par logement (linge, produits d'accueil) avec alerte de réapprovisionnement. *Espace équipe → Stocks : au minimum, alerte dans Qualité et tâche « Réapprovisionner » créée une fois dans Opérations.*
+- [x] **Maintenance préventive** : calendrier par équipement (climatisation, chauffe-eau, piscine) avec rappels. *Plans par logement (fréquence, rappel N jours avant) ; tâche créée par le travail de nuit `preventive-maintenance` et rappel aux associés (e-mail quand un fournisseur sera choisi).*
+- [x] **Score qualité par logement** : avis, problèmes signalés, délais de ménage ; alerte quand il baisse. *Formule `lib/quality/score.ts` (avis 40 %, pannes 25 %, ménages à l'heure 20 %, inspections 15 %, sur 90 jours), calcul chaque nuit ; seuil d'alerte (70) et baisse (10 points) provisoires, réglables dans Qualité → Paramètres.*
+- [x] **Certificat de conformité par logement**, visible par le propriétaire : autorisation 80-14, déclarations voyageurs à jour, taxes reversées, assurance. *PDF établi à la demande (`/api/compliance-certificates/<id>`) ; « taxes reversées » = taxe de séjour clôturée pour les séjours des mois passés ; assurance = attestation du coffre-fort avec date de validité. Libellé et valeur du certificat à valider avec l'avocat.*
+- [x] **Coffre-fort de documents** par propriétaire : mandat, autorisation, assurance, relevés. *Espace propriétaire → Documents : par type, date de validité, relevés, certificats ; le propriétaire peut déposer son assurance ou son autorisation.*
+- [x] Validation par le propriétaire des dépenses au-dessus d'un montant qu'il fixe. *Seuil dans Espace propriétaire → Mandat ; « Valider » une dépense refacturée au-dessus du seuil la met en attente ; acceptée = validée et passée au journal, refusée = reste un brouillon.*
+- [x] Option « annonces et encaissements au nom du propriétaire » (le propriétaire garde son compte et ses avis s'il part). *Case du mandat ; le relevé déduit ce que le propriétaire a encaissé (le solde devient la commission et le ménage de Sigma, à facturer). Le journal financier n'est pas modifié : écritures et facturation à valider avec le comptable.*
+- [x] Résiliation du mandat de gestion par le propriétaire sans frais, depuis son portail ; s'il a choisi l'option « annonce à son nom », il garde son annonce et ses avis. *Mot de confirmation, préavis paramétrable (30 jours provisoire, à valider avec l'avocat), associés prévenus, journalisé ; à la date de fin le logement repasse en brouillon.*
+- [x] Deux types de mandat paramétrables : gestion complète (commission par défaut 20 %) et gestion à distance où le propriétaire organise le ménage (commission par défaut 15 %). *Commissions par défaut = paramètres de l'organisation ; gestion à distance : frais de ménage au propriétaire ; tests unitaires `tests/unit/quality-mandate.test.ts`.*
+- [x] Relevés de gestion utilisables pour les transferts des propriétaires non résidents (Office des changes), au format validé avec la banque. *Section « Transfert des revenus » (résidence, titulaire, banque, fin du compte, BIC, nature des fonds, solde transférable) et ligne de certification : **format à valider avec la banque** (provisoire).*
 
 ## Lot 12 — Gestion des revenus
 

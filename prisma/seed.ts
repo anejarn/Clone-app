@@ -85,6 +85,15 @@ async function main() {
     prisma.ownerPayout.deleteMany(),
     prisma.ownerStatement.deleteMany(),
     prisma.ownerDocument.deleteMany(),
+    // Lot 11 (quality and mandates).
+    prisma.qualityScore.deleteMany(),
+    prisma.inspectionCheck.deleteMany(),
+    prisma.inspection.deleteMany(),
+    prisma.inspectionRoom.deleteMany(),
+    prisma.stockItem.deleteMany(),
+    prisma.maintenancePlan.deleteMany(),
+    prisma.managementMandate.deleteMany(),
+    prisma.ownerSettings.deleteMany(),
     prisma.expense.deleteMany(),
     prisma.financeMonthClosing.deleteMany(),
     // Conciergerie (Lot 4b): requests hold their booking, service and partner (restricted), so they go first.
@@ -258,6 +267,7 @@ async function main() {
   await seedReviewsAndFlags(organizationId, guideLinks.find((g) => g.what === "séjour terminé hier")?.bookingId ?? null, today);
   const requests = await seedConcierge(organizationId, guideLinks.find((g) => g.what === "séjour en cours")?.bookingId ?? null, today);
   // After the declarations: the splits carry the demo stay's taxe de séjour.
+  const quality = await seedQuality(organizationId, listings, today);
   const finance = await seedFinances(organizationId, listings, waiting.id, today);
   const messaging = await seedMessaging(organizationId, today);
 
@@ -266,7 +276,7 @@ async function main() {
       `(${staff.length} staff, ${owners.length} owners), ${listings.length} listings ` +
       `(${listings.filter((l) => l.managementType === "SUBLEASE").length} sub-let), ` +
       `${reviews.length} reviews, ${bookings.length + platform.length + ownerBlocks.length} bookings ` +
-      `(${bookings.length} direct, ${platform.length} from platforms, ${ownerBlocks.length} owner blocks), ${rules.length} price rules, ${tasks.created} field tasks, 2 breakdown reports, ${guideLinks.length} demo guide links, ${travelers} fictitious travellers and a demo taxe de séjour rate, ${DEMO_PARTNERS.length} demo partners, ${DEMO_SERVICES.length} services and ${requests} service requests, ${finance.splits} booking splits and ${finance.expenses} expenses, ${messaging.templates} message templates and ${messaging.auto} automatic messages planned.`,
+      `(${bookings.length} direct, ${platform.length} from platforms, ${ownerBlocks.length} owner blocks), ${rules.length} price rules, ${tasks.created} field tasks, 2 breakdown reports, ${guideLinks.length} demo guide links, ${travelers} fictitious travellers and a demo taxe de séjour rate, ${DEMO_PARTNERS.length} demo partners, ${DEMO_SERVICES.length} services and ${requests} service requests, ${finance.splits} booking splits and ${finance.expenses} expenses, ${messaging.templates} message templates and ${messaging.auto} automatic messages planned, ${quality.mandates} mandates with rooms, stocks, maintenance plans and quality scores.`,
   );
   for (const g of guideLinks) console.log(`  Guide (${g.what}): ${(process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/guide/${g.token}`);
 }
@@ -363,6 +373,69 @@ async function seedFinances(organizationId: string, listings: ReturnType<typeof 
     }
   }
   return { splits: await prisma.bookingFinance.count({ where: { organizationId } }), expenses: demo.length };
+}
+
+/**
+ * Lot 11, quality and mandates (demo, fictitious): a mandate for every managed home (« gestion complète » at the
+ * home's commission), Karim Alaoui's first home in « gestion à distance » (commission from the organization's
+ * remoteCommissionBps, cleaning fees to the owner) with listings in his name, his settings as a non-resident (France,
+ * a demo IBAN, encrypted); Hassan Benjelloun's approval threshold (1 000 MAD) and an expense of 1 500 MAD waiting for
+ * his approval; rooms, stocks (one item to restock), maintenance plans (one due within the week) and two quality scores
+ * (a drop below the threshold) on Hassan's first home. Run before seedFinances, so the splits use the mandates' terms.
+ */
+async function seedQuality(organizationId: string, listings: ReturnType<typeof buildFixtures>["listings"], today: Date): Promise<{ mandates: number }> {
+  const day = (n: number) => new Date(today.getTime() + n * 86_400_000);
+  const org = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { remoteCommissionBps: true, mandateNoticeDays: true } });
+  const managed = listings.filter((l) => l.category === "HOME" && l.managementType === "MANAGED");
+  const remote = managed.find((l) => l.ownerId === "owner_alaoui");
+  for (const l of managed) {
+    const isRemote = l.id === remote?.id;
+    if (isRemote) await prisma.listing.update({ where: { id: l.id }, data: { commissionBps: org.remoteCommissionBps, cleaningFeeBeneficiary: "OWNER" } });
+    await prisma.managementMandate.create({
+      data: { organizationId, listingId: l.id, ownerId: l.ownerId, type: isRemote ? "REMOTE_MANAGEMENT" : "FULL_MANAGEMENT", ownerNameListing: isRemote, noticeDays: org.mandateNoticeDays, startsOn: new Date(Date.UTC(2026, 0, 1)), createdById: "staff_amine" },
+    });
+  }
+  await prisma.ownerSettings.create({ data: { organizationId, ownerId: "owner_benjelloun", expenseApprovalThresholdCents: 100_000 } });
+  const iban = "FR7630006000011234567890189";
+  await prisma.ownerSettings.create({
+    data: { organizationId, ownerId: "owner_alaoui", residency: "NON_RESIDENT", residenceCountry: "FR", accountHolder: "Karim Alaoui", bankName: "Banque de démonstration", bankAccountEnc: encryptSecret(iban, { organizationId, purpose: "owner-bank-account", scope: "owner_alaoui" }), bankAccountLast4: iban.slice(-4), swiftBic: "DEMOFRPP" },
+  });
+  const home = managed.find((l) => l.ownerId === "owner_benjelloun");
+  if (home) {
+    await prisma.expense.create({
+      data: { id: "exp_demo_chauffeeau", organizationId, listingId: home.id, date: day(-1), category: "REPAIR", description: "Remplacement de la résistance du chauffe-eau", supplier: "Plombier de démonstration", amountCents: 150_000, paidBy: "SIGMA", rebillToOwner: true, createdById: "staff_amine", approvalStatus: "PENDING", approvalRequestedAt: new Date() },
+    });
+    const rooms = [
+      { name: "Salon", instructions: "Coussins alignés, table basse dégagée, plaids pliés" },
+      { name: "Chambre principale", instructions: "Lit fait au carré, deux serviettes pliées sur le lit" },
+      { name: "Salle de bain", instructions: "Produits d'accueil complets, miroir sans trace" },
+      { name: "Terrasse", instructions: "Coussins rentrés si vent, plantes arrosées" },
+    ];
+    await prisma.inspectionRoom.createMany({ data: rooms.map((r, position) => ({ organizationId, listingId: home.id, position, ...r })) });
+    await prisma.stockItem.createMany({
+      data: [
+        { organizationId, listingId: home.id, name: "Draps 2 places", category: "LINEN", unit: "jeu", quantity: 6, minQuantity: 4 },
+        { organizationId, listingId: home.id, name: "Savon d'accueil", category: "AMENITIES", unit: "flacon", quantity: 2, minQuantity: 5 },
+        { organizationId, listingId: home.id, name: "Capsules de café", category: "KITCHEN", unit: "boîte", quantity: 3, minQuantity: 2 },
+      ],
+    });
+    await prisma.maintenancePlan.createMany({
+      data: [
+        { organizationId, listingId: home.id, equipment: "AIR_CONDITIONING", label: "Nettoyage des filtres de climatisation", intervalDays: 90, leadDays: 7, nextDueOn: day(5) },
+        { organizationId, listingId: home.id, equipment: "WATER_HEATER", label: "Détartrage du chauffe-eau", intervalDays: 365, leadDays: 14, nextDueOn: day(60) },
+      ],
+    });
+    const pool = managed.find((l) => l.id !== home.id);
+    if (pool) await prisma.maintenancePlan.create({ data: { organizationId, listingId: pool.id, equipment: "POOL", label: "Contrôle du pH et du chlore de la piscine", intervalDays: 14, leadDays: 2, nextDueOn: day(20) } });
+    const components = (reviews: number, problems: number) => ({ reviews, problems, cleaning: 75, inspections: null, counts: { reviews: 3, tickets: 2, cleanings: 4, lateCleanings: 1, inspectedRooms: 0 } });
+    await prisma.qualityScore.createMany({
+      data: [
+        { organizationId, listingId: home.id, computedOn: day(-1), score: 82, components: components(87.5, 85) },
+        { organizationId, listingId: home.id, computedOn: today, score: 68, components: components(62.5, 70), alerted: true },
+      ],
+    });
+  }
+  return { mandates: managed.length };
 }
 
 /**

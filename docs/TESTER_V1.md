@@ -163,6 +163,16 @@ Sigma propose automatiquement des services au bon moment du séjour : avec le me
 4. **Droit à l'effacement** : tape l'e-mail `sofia-avis@demo.sigma.test` → les inscriptions de ce voyageur sont supprimées. **Conservation** : 730 jours par défaut (provisoire), effacement automatique chaque nuit.
 5. Connecte-toi avec `agent1@demo.sigma.test` : la page n'existe pas pour lui, et la réservation n'affiche ni l'avertissement ni le formulaire.
 
+### Tester la qualité et les mandats
+
+1. Avec `amine@demo.sigma.test`, **Qualité** : les alertes (score en baisse de 82 à 68 sur un logement de Hassan Benjelloun, savon à réapprovisionner, maintenance de la climatisation dans 5 jours, dépense de 1 500 MAD en attente du propriétaire), le score de chaque logement, la liste des mandats (un en gestion à distance à 15 % avec annonces au nom du propriétaire) et les **Paramètres** (commissions par défaut 20 % / 15 %, préavis, seuils d'alerte).
+2. Ouvre la fiche qualité du logement de Hassan : mandat (change le type : la commission du bien suit), conformité et **certificat PDF**, pièces (ajoute une photo de référence), plans de maintenance, stocks.
+3. **Inspections** : commence une inspection de ce logement, prends chaque pièce en photo, conforme ou non, puis « Terminer » (refusé tant qu'une pièce n'a pas de photo ou de verdict). Dans **Qualité**, « Tirer au sort un contrôle » ouvre une inspection d'un logement nettoyé ces 7 derniers jours. Avec `agent1@demo.sigma.test` : Inspections et Stocks sont visibles, Qualité ne l'est pas ; un agent ne voit que ses inspections.
+4. **Stocks** : compte un article sous son minimum → « à réapprovisionner » et une tâche « Réapprovisionner : … » dans Opérations (une seule).
+5. Avec `hassan.benjelloun@demo.sigma.test`, **Mandat** : la dépense en attente → Valider (elle passe au journal) ou Refuser (elle reste en brouillon chez l'équipe). Règle ton seuil, ta résidence et ton compte (seuls les 4 derniers caractères s'affichent ensuite). « Résilier le mandat » : tape RÉSILIER ; la date de fin = aujourd'hui + préavis, l'équipe est prévenue. Pour revenir en arrière : l'associé « Annuler la résiliation » sur la fiche qualité.
+6. **Documents** (coffre-fort) : mandats, autorisations, assurances, relevés, certificats ; ajoute une attestation d'assurance avec sa date de validité → le certificat de conformité passe « Assurance : conforme ».
+7. Relevé d'un propriétaire **non résident** (démo : Karim Alaoui, France) : section « Transfert des revenus — Office des changes, format à valider avec la banque ». Son logement en gestion à distance « au nom du propriétaire » : le relevé déduit ce qu'il a encaissé.
+
 ## 5. Valeurs provisoires à confirmer avant la vraie mise en service
 
 - Délai de conservation des pièces d'identité (365 jours provisoire) — avocat / CNDP.
@@ -177,6 +187,7 @@ Sigma propose automatiquement des services au bon moment du séjour : avec le me
 - Ventes au bon moment : temps de préparation entre deux séjours (180 minutes), services et prix proposés à chaque moment (démo fictive), textes des propositions dans les messages.
 - Avis : modèles de réponse (fr/es/en) à relire ; publication éventuelle sur le site des avis du guide (aujourd'hui internes : il faudrait le consentement du voyageur).
 - Voyageurs signalés : notice loi 09-08 et durée de conservation (730 jours) à valider par l'avocat, déclaration CNDP de ce traitement.
+- Qualité et mandats : formule et seuils du score qualité (70, baisse de 10 points), préavis de résiliation (30 jours), commissions par défaut (20 % / 15 %), libellé du certificat de conformité (avocat), écritures de l'option « au nom du propriétaire » (comptable), section Office des changes des relevés (**format à valider avec la banque**), impression du compte bancaire (4 derniers caractères seulement).
 - Enregistrement en ligne : notice loi 09-08 / RGPD et formulation de la signature du règlement intérieur (valeur probante, loi 53-05) à valider par l'avocat ; pièce d'identité photographiée par le voyageur acceptée telle quelle ou vérifiée à l'arrivée (choix des associés).
 
 ## Pas encore livré

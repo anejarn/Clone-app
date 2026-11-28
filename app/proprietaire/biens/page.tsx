@@ -45,9 +45,14 @@ async function Content() {
                 {l.license.expiresAt && <span className="text-ink-muted">{fill(t.listings.expires, { date: ownerDate(l.license.expiresAt, locale) })}</span>}
               </p>
               {l.status === "DRAFT" && <p className="mt-1 text-caption text-ink-muted">{t.listings.draft}</p>}
-              <Link href={`/proprietaire/biens/${l.id}`} className="mt-4 inline-flex h-11 items-center rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
-                {t.listings.bookings}
-              </Link>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link href={`/proprietaire/biens/${l.id}`} className="inline-flex h-11 items-center rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
+                  {t.listings.bookings}
+                </Link>
+                <a href={`/api/compliance-certificates/${l.id}`} className="inline-flex h-11 items-center rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
+                  {t.listings.certificate}
+                </a>
+              </div>
             </li>
           ))}
         </ul>

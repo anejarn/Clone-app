@@ -122,9 +122,10 @@ export async function validateExpenseAction(id: string): Promise<SimpleResult> {
   if ("error" in access) return access;
   if (!ok(id)) return { error: "Dépense introuvable." };
   try {
-    const { period } = await validateExpense(access, id);
+    const r = await validateExpense(access, id);
     refresh();
-    return { message: `Dépense validée et passée au journal (${monthShort(period)}).` };
+    if (r.pendingApproval) return { message: "Au-dessus du seuil fixé par le propriétaire : la dépense attend sa validation (il est prévenu)." };
+    return { message: `Dépense validée et passée au journal (${monthShort(r.period)}).` };
   } catch (e) {
     return { error: errorMessage(e) };
   }

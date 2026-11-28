@@ -6,7 +6,10 @@ import { FINANCE_TIMEZONE } from "@/lib/finance/months";
 import { EXPENSE_LIMITS, type ExpenseInput } from "@/lib/finance/expense-form";
 import { postExpense, postExpenseReversal } from "@/lib/finance/post";
 import type { Prisma } from "@/lib/generated/prisma/client";
-import type { ExpenseCategory, ExpensePayer, ExpenseStatus, Role } from "@/lib/generated/prisma/enums";
+import type { ExpenseApproval, ExpenseCategory, ExpensePayer, ExpenseStatus, Role } from "@/lib/generated/prisma/enums";
+import { formatMad } from "@/lib/format";
+import { notifier } from "@/lib/notifications";
+import { validationGate } from "@/lib/quality/approval";
 import { fileStorage } from "@/lib/storage";
 import { MAX_PHOTO_BYTES, sniffImageType } from "@/lib/storage/images";
 import { recordAudit } from "../audit";
@@ -68,6 +71,9 @@ export interface ExpenseView {
   validatedAt: string | null;
   reversedAt: string | null;
   reversalReason: string | null;
+  /** Lot 11: the owner's approval (lib/quality/approval.ts). */
+  approvalStatus: ExpenseApproval;
+  approvalNote: string | null;
 }
 
 const expenseSelect = {
@@ -90,6 +96,8 @@ const expenseSelect = {
   validatedAt: true,
   reversedAt: true,
   reversalReason: true,
+  approvalStatus: true,
+  approvalNote: true,
   listing: { select: { title: true, owner: { select: { name: true } } } },
 } satisfies Prisma.ExpenseSelect;
 
@@ -113,6 +121,8 @@ function toView(e: Prisma.ExpenseGetPayload<{ select: typeof expenseSelect }>): 
     validatedAt: e.validatedAt?.toISOString() ?? null,
     reversedAt: e.reversedAt?.toISOString() ?? null,
     reversalReason: e.reversalReason,
+    approvalStatus: e.approvalStatus,
+    approvalNote: e.approvalNote,
   };
 }
 
@@ -194,7 +204,7 @@ export async function createExpense(actor: Authorized, input: ExpenseInput, rece
 async function lockExpense(tx: Prisma.TransactionClient, organizationId: string, id: string) {
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "expenses" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`;
   if (!rows[0]) throw notFound();
-  return tx.expense.findUniqueOrThrow({ where: { id }, select: { id: true, organizationId: true, listingId: true, status: true, date: true, description: true, supplier: true, amountCents: true, paidBy: true, rebillToOwner: true, receiptKey: true, ownerId: true, listing: { select: { ownerId: true } } } });
+  return tx.expense.findUniqueOrThrow({ where: { id }, select: { id: true, organizationId: true, listingId: true, status: true, date: true, description: true, supplier: true, amountCents: true, paidBy: true, rebillToOwner: true, receiptKey: true, ownerId: true, approvalStatus: true, listing: { select: { ownerId: true } } } });
 }
 
 const frozen = () => new AppError(409, "EXPENSE_VALIDATED", "Une dépense validée ne se modifie plus : contre-passez-la puis saisissez la bonne.");
@@ -207,9 +217,25 @@ export async function updateExpense(actor: Authorized, id: string, input: Expens
     await checkRefs(tx, organizationId, input);
     await tx.expense.update({
       where: { id },
-      data: { listingId: input.listingId, ticketId: input.ticketId, date: new Date(`${input.date}T00:00:00Z`), category: input.category, description: input.description, supplier: input.supplier, amountCents: input.amountCents, paidBy: input.paidBy, rebillToOwner: input.rebillToOwner },
+      data: {
+        listingId: input.listingId,
+        ticketId: input.ticketId,
+        date: new Date(`${input.date}T00:00:00Z`),
+        category: input.category,
+        description: input.description,
+        supplier: input.supplier,
+        amountCents: input.amountCents,
+        paidBy: input.paidBy,
+        rebillToOwner: input.rebillToOwner,
+        // Lot 11: a changed draft is a new question for the owner (asked again at the next « Valider » if needed).
+        approvalStatus: "NOT_REQUIRED",
+        approvalRequestedAt: null,
+        approvalDecidedAt: null,
+        approvalDecidedById: null,
+        approvalNote: null,
+      },
     });
-    await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "expense.updated", targetType: "expense", targetId: id, details: auditDetails(input) });
+    await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "expense.updated", targetType: "expense", targetId: id, details: { ...auditDetails(input), ...(e.approvalStatus !== "NOT_REQUIRED" && { approvalReset: e.approvalStatus }) } });
   });
 }
 
@@ -250,17 +276,50 @@ export async function attachReceipt(actor: Authorized, id: string, bytes: Uint8A
 }
 
 /** Posts the draft to the journal and freezes it. */
-export async function validateExpense(actor: Authorized, id: string): Promise<{ period: string }> {
+/**
+ * Validates a draft: posted to the journal and frozen. Lot 11: an expense rebilled to the owner above the threshold the
+ * owner set is sent for their approval instead ({ pendingApproval: true }, the owner is told); it is validated when the
+ * owner approves it (lib/server/quality/approvals.ts).
+ */
+export async function validateExpense(actor: Authorized, id: string): Promise<{ period: string; pendingApproval?: false } | { period: null; pendingApproval: true }> {
   const { organizationId } = actor;
-  return db.$transaction(async (tx) => {
+  const r = await db.$transaction(async (tx) => {
+    const e = await lockExpense(tx, organizationId, id);
+    if (e.status !== "DRAFT") throw new AppError(409, "EXPENSE_VALIDATED", "Cette dépense est déjà validée.");
+    const settings = await tx.ownerSettings.findFirst({ where: { organizationId, ownerId: e.listing.ownerId }, select: { expenseApprovalThresholdCents: true } });
+    const gate = validationGate(e, settings?.expenseApprovalThresholdCents ?? null);
+    if (!gate.ok && !gate.ask) throw new AppError(409, gate.code, gate.message);
+    if (!gate.ok) {
+      await tx.expense.update({ where: { id }, data: { approvalStatus: "PENDING", approvalRequestedAt: new Date() } });
+      await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "expense.approval_requested", targetType: "expense", targetId: id, details: { amountCents: e.amountCents, thresholdCents: settings!.expenseApprovalThresholdCents } });
+      return { period: null, pendingApproval: true as const, ownerId: e.listing.ownerId, description: e.description, amountCents: e.amountCents };
+    }
+    return validateLockedExpense(tx, actor, id);
+  });
+  if (!r.pendingApproval) return { period: r.period };
+  const owner = await db.user.findFirst({ where: { id: r.ownerId, organizationId }, select: { name: true, email: true, phone: true } });
+  if (owner) {
+    try {
+      await notifier().send({ kind: "expense_approval", to: owner, subject: "Sigma : une dépense attend votre accord", text: `Une dépense de ${formatMad(r.amountCents)} (« ${r.description} ») dépasse le seuil que vous avez fixé. Validez-la ou refusez-la depuis votre espace propriétaire (Mandat).`, channels: ["email", "whatsapp"] });
+    } catch (err) {
+      console.error(`approval notification failed: ${(err as Error).message}`);
+    }
+  }
+  return { period: null, pendingApproval: true };
+}
+
+/** The validation itself, on an expense already locked in `tx` (an associé's « Valider », or the owner's approval). */
+export async function validateLockedExpense(tx: Prisma.TransactionClient, actor: Authorized, id: string): Promise<{ period: string; pendingApproval?: false }> {
+  const { organizationId } = actor;
+  {
     const e = await lockExpense(tx, organizationId, id);
     if (e.status !== "DRAFT") throw new AppError(409, "EXPENSE_VALIDATED", "Cette dépense est déjà validée.");
     const ownerId = e.listing.ownerId;
     await tx.expense.update({ where: { id }, data: { status: "VALIDATED", validatedAt: new Date(), validatedById: actor.user.id, ownerId } });
     const posted = await postExpense(tx, { ...e, ownerId }, actor.user.id);
-    await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "expense.validated", targetType: "expense", targetId: id, details: { amountCents: e.amountCents, period: posted.period, entryId: posted.id } });
+    await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "expense.validated", targetType: "expense", targetId: id, details: { amountCents: e.amountCents, period: posted.period, entryId: posted.id, ...(e.approvalStatus === "APPROVED" && { approvedByOwner: true }) } });
     return { period: posted.period };
-  });
+  }
 }
 
 /** Writes the opposite entry and marks the expense REVERSED. */

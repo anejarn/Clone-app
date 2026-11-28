@@ -15,6 +15,10 @@ import { sniffReceiptType, type ReceiptType } from "../finance/expenses";
  * most (the server actions' body limit), stored by lib/storage under owner-documents/<organizationId>/<ownerId>/…
  * with its SHA-256 (checked again at every download). Added and deleted by associés only, audited (kind, title, size:
  * never the file). An owner reads their own documents only; anything else is « introuvable » (404).
+ * Lot 11, document vault: a document has an optional end of validity (validUntil: insurance, authorisation — the
+ * compliance certificate reads the insurance's) and the owner can add their own (an insurance certificate…:
+ * addedByOwner, kinds OWNER_UPLOAD_KINDS), never delete one (an associé does). The portal's vault groups them by kind
+ * with the statements and the compliance certificates.
  */
 
 export const MAX_OWNER_DOCUMENT_BYTES = 5 * 1024 * 1024;
@@ -35,7 +39,12 @@ export interface OwnerDocumentInput {
   listingId: string | null;
   kind: OwnerDocumentKind;
   title: string;
+  /** yyyy-MM-dd, or null. */
+  validUntil?: string | null;
 }
+
+/** What an owner may add to their vault themselves. */
+export const OWNER_UPLOAD_KINDS = ["INSURANCE", "LICENSE", "OTHER"] as const satisfies readonly OwnerDocumentKind[];
 
 export interface OwnerDocumentView {
   id: string;
@@ -46,6 +55,8 @@ export interface OwnerDocumentView {
   contentType: string;
   sizeBytes: number;
   createdAt: string;
+  validUntil: string | null;
+  addedByOwner: boolean;
 }
 
 export function checkOwnerDocument(bytes: Uint8Array): ReceiptType {
@@ -58,6 +69,10 @@ export function checkOwnerDocument(bytes: Uint8Array): ReceiptType {
 
 export async function addOwnerDocument(actor: Authorized, input: OwnerDocumentInput, bytes: Uint8Array): Promise<{ id: string }> {
   const { organizationId } = actor;
+  const byOwner = actor.user.role === "OWNER";
+  if (byOwner && (input.ownerId !== actor.user.id || !(OWNER_UPLOAD_KINDS as readonly string[]).includes(input.kind))) throw new AppError(403, "FORBIDDEN", "Accès refusé.");
+  if (input.validUntil && !/^\d{4}-\d{2}-\d{2}$/.test(input.validUntil)) throw new AppError(422, "INVALID_DATE", "Date de fin de validité invalide.");
+  const validUntil = input.validUntil ? new Date(`${input.validUntil}T00:00:00Z`) : null;
   const title = input.title.trim();
   if (title.length < 2 || title.length > 160) throw new AppError(422, "INVALID_TITLE", "Indiquez un titre (2 à 160 caractères).");
   if (!(OWNER_DOCUMENT_KINDS as readonly string[]).includes(input.kind)) throw new AppError(422, "INVALID_KIND", "Type de document invalide.");
@@ -73,10 +88,10 @@ export async function addOwnerDocument(actor: Authorized, input: OwnerDocumentIn
   try {
     return await db.$transaction(async (tx) => {
       const d = await tx.ownerDocument.create({
-        data: { organizationId, ownerId: owner.id, listingId: input.listingId, kind: input.kind, title, fileKey, contentType: type, sizeBytes: bytes.byteLength, sha256: sha256(bytes), uploadedById: actor.user.id },
+        data: { organizationId, ownerId: owner.id, listingId: input.listingId, kind: input.kind, title, fileKey, contentType: type, sizeBytes: bytes.byteLength, sha256: sha256(bytes), uploadedById: actor.user.id, validUntil, addedByOwner: byOwner },
         select: { id: true },
       });
-      await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "owner_document.added", targetType: "owner_document", targetId: d.id, details: { ownerId: owner.id, listingId: input.listingId, kind: input.kind, title, contentType: type, size: bytes.byteLength } });
+      await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "owner_document.added", targetType: "owner_document", targetId: d.id, details: { ownerId: owner.id, listingId: input.listingId, kind: input.kind, title, contentType: type, size: bytes.byteLength, validUntil: input.validUntil ?? null, byOwner } });
       return d;
     });
   } catch (e) {
@@ -101,10 +116,10 @@ export async function deleteOwnerDocument(actor: Authorized, id: string): Promis
 export async function listOwnerDocuments(organizationId: string, ownerId: string): Promise<OwnerDocumentView[]> {
   const rows = await db.ownerDocument.findMany({
     where: { organizationId, ownerId },
-    select: { id: true, kind: true, title: true, listingId: true, contentType: true, sizeBytes: true, createdAt: true, listing: { select: { title: true } } },
+    select: { id: true, kind: true, title: true, listingId: true, contentType: true, sizeBytes: true, createdAt: true, validUntil: true, addedByOwner: true, listing: { select: { title: true } } },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
   });
-  return rows.map((d) => ({ id: d.id, kind: d.kind, title: d.title, listingId: d.listingId, listingTitle: d.listing?.title ?? null, contentType: d.contentType, sizeBytes: d.sizeBytes, createdAt: d.createdAt.toISOString() }));
+  return rows.map((d) => ({ id: d.id, kind: d.kind, title: d.title, listingId: d.listingId, listingTitle: d.listing?.title ?? null, contentType: d.contentType, sizeBytes: d.sizeBytes, createdAt: d.createdAt.toISOString(), validUntil: d.validUntil ? d.validUntil.toISOString().slice(0, 10) : null, addedByOwner: d.addedByOwner }));
 }
 
 /** The file, for an associé of its organization or its owner; null (404) for anyone else. */

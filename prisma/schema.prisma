@@ -68,6 +68,17 @@ model Organization {
   /// incident (purge job in the worker). 30–3650 (organizations_guest_flag_retention_check). The default 730 (two
   /// years) is a PLACEHOLDER to confirm with Sigma's lawyer (loi 09-08, CNDP).
   guestFlagRetentionDays     Int               @default(730)
+  /// Lot 11, the two kinds of management mandate (lib/quality/mandate.ts): defaultCommissionBps above is the default
+  /// of « gestion complète »; remoteCommissionBps the default of « gestion à distance » (the owner organises the
+  /// cleaning), 1500 = 15 %. A home's own commission (Listing.commissionBps) is what the split uses.
+  remoteCommissionBps        Int               @default(1500)
+  /// Lot 11: notice (préavis) in days for an owner's termination of a mandate from the portal, without fees (0–180).
+  /// Default 30: PLACEHOLDER to confirm with Sigma's lawyer.
+  mandateNoticeDays          Int               @default(30)
+  /// Lot 11, quality score (lib/quality/score.ts): alert when a home's score falls below qualityAlertBelow, or drops by
+  /// at least qualityDropPoints since the previous score. Both 0–100; defaults to confirm with the associés.
+  qualityAlertBelow          Int               @default(70)
+  qualityDropPoints          Int               @default(10)
   createdAt                  DateTime          @default(now())
 
   users                User[]
@@ -121,6 +132,14 @@ model Organization {
   upsellSettings       UpsellSetting[]
   upsellOffers         UpsellOffer[]
   guestFlags           GuestFlag[]
+  mandates             ManagementMandate[]
+  ownerSettings        OwnerSettings[]
+  inspectionRooms      InspectionRoom[]
+  inspections          Inspection[]
+  inspectionChecks     InspectionCheck[]
+  stockItems           StockItem[]
+  maintenancePlans     MaintenancePlan[]
+  qualityScores        QualityScore[]
 
   @@map("organizations")
 }
@@ -183,6 +202,10 @@ model User {
   ownerDocuments      OwnerDocument[]
   /// Messagerie (Lot 8): the conversations this associé is in charge of.
   conversationsAssigned Conversation[]
+  /// Lot 11: this owner's mandates and settings (approval threshold, residency, bank details); inspections done.
+  mandates              ManagementMandate[]
+  ownerSettings         OwnerSettings?
+  inspectionsDone       Inspection[]
 
   /// Target of listings' (ownerId, organizationId) foreign key: an owner is always in the listing's organization.
   @@unique([id, organizationId])
@@ -458,6 +481,14 @@ model Listing {
   /// Messagerie (Lot 8): conversations about this home, automatic messages of its stays.
   conversations        Conversation[]
   autoMessages         AutoMessage[]
+  /// Lot 11, quality and trust: mandates, inspection rooms (reference photos), inspections, stocks, preventive
+  /// maintenance plans, daily quality scores.
+  mandates             ManagementMandate[]
+  inspectionRooms      InspectionRoom[]
+  inspections          Inspection[]
+  stockItems           StockItem[]
+  maintenancePlans     MaintenancePlan[]
+  qualityScores        QualityScore[]
 
   /// Target of bookings' (listingId, organizationId) foreign key: a booking is always in its listing's organization.
   @@unique([id, organizationId])
@@ -2221,6 +2252,14 @@ enum ExpensePayer {
 
 /// DRAFT = being typed (changed and deleted freely); VALIDATED = posted to the journal, immutable; REVERSED = taken back
 /// by a reversing entry (reason, who, when), immutable.
+/// Lot 11: an expense's approval by the owner (see Expense.approvalStatus).
+enum ExpenseApproval {
+  NOT_REQUIRED
+  PENDING
+  APPROVED
+  REFUSED
+}
+
 enum ExpenseStatus {
   DRAFT
   VALIDATED
@@ -2261,6 +2300,15 @@ model Expense {
   reversedAt         DateTime?
   reversedById       String?
   reversalReason     String?
+  /// Lot 11: the owner's approval, needed before validation when the expense is rebilled to the owner and above the
+  /// threshold the owner set (OwnerSettings.expenseApprovalThresholdCents; lib/quality/approval.ts). PENDING = waiting
+  /// for the owner (the draft can't be validated); APPROVED = the owner agreed (validated at once); REFUSED = the
+  /// owner refused (stays a draft: change it — which asks again — or delete it). Decided by the owner (plain id).
+  approvalStatus     ExpenseApproval @default(NOT_REQUIRED)
+  approvalRequestedAt DateTime?
+  approvalDecidedAt  DateTime?
+  approvalDecidedById String?
+  approvalNote       String?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 
@@ -2377,6 +2425,11 @@ model OwnerDocument {
   sizeBytes      Int
   sha256         String
   uploadedById   String?
+  /// Lot 11, document vault: until when the document is valid (insurance, authorisation), a local date; null = no end.
+  /// The compliance certificate reads the insurance's.
+  validUntil     DateTime?         @db.Date
+  /// Lot 11: true when the owner added it from the portal (an insurance certificate…), false when an associé did.
+  addedByOwner   Boolean           @default(false)
   createdAt      DateTime          @default(now())
 
   @@index([organizationId, ownerId])
@@ -2586,4 +2639,262 @@ model AutoMessage {
   @@index([organizationId, status, scheduledAt])
   @@index([status, scheduledAt])
   @@map("automatic_messages")
+}
+
+// ---------- Quality and trust (Lot 11) ----------
+
+/// FULL_MANAGEMENT = gestion complète (Sigma organises everything, default commission Organization.defaultCommissionBps);
+/// REMOTE_MANAGEMENT = gestion à distance (the owner organises the cleaning and keeps the cleaning fees, default
+/// commission Organization.remoteCommissionBps).
+enum MandateType {
+  FULL_MANAGEMENT
+  REMOTE_MANAGEMENT
+}
+
+/// ACTIVE; TERMINATION_REQUESTED = the owner gave notice (effective on terminationEffectiveOn); TERMINATED.
+enum MandateStatus {
+  ACTIVE
+  TERMINATION_REQUESTED
+  TERMINATED
+}
+
+/// A home's management mandate (Lot 11, lib/server/quality/mandates.ts). At most one not TERMINATED per home
+/// (management_mandates_open_key). Its commission is the home's (Listing.commissionBps, what the split uses): saving
+/// the mandate writes it there, with the owner as the cleaning fees' beneficiary for REMOTE_MANAGEMENT.
+/// ownerNameListing: « annonces et encaissements au nom du propriétaire » — the platforms' listings and their payouts
+/// are in the owner's name (statements: the owner collected the stays, Sigma's commission is owed by the owner; at
+/// termination the owner keeps the listing and its reviews: ownerKeepsListing records it). Termination by the owner
+/// from the portal, without fees, after noticeDays (copied from the organization when the mandate is created).
+model ManagementMandate {
+  id                       String        @id @default(cuid())
+  organizationId           String
+  organization             Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId                String
+  listing                  Listing       @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  ownerId                  String
+  owner                    User          @relation(fields: [ownerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  type                     MandateType   @default(FULL_MANAGEMENT)
+  ownerNameListing         Boolean       @default(false)
+  noticeDays               Int           @default(30)
+  startsOn                 DateTime      @db.Date
+  status                   MandateStatus @default(ACTIVE)
+  terminationRequestedAt   DateTime?
+  terminationRequestedById String?
+  terminationEffectiveOn   DateTime?     @db.Date
+  terminationReason        String?
+  /// Recorded when the owner gives notice: whether they keep the platforms' listing and reviews (ownerNameListing).
+  ownerKeepsListing        Boolean?
+  terminatedAt             DateTime?
+  createdById              String?
+  createdAt                DateTime      @default(now())
+  updatedAt                DateTime      @updatedAt
+
+  @@index([organizationId, status])
+  @@index([listingId])
+  @@index([ownerId])
+  @@map("management_mandates")
+}
+
+enum OwnerResidency {
+  RESIDENT
+  NON_RESIDENT
+}
+
+/// An owner's own settings (Lot 11), written by the owner from the portal: the amount above which an expense rebilled
+/// to them needs their approval (null = never), their tax residency and the bank account Sigma pays (for the statements
+/// of non-residents, Office des changes: format to validate with the bank). The account number (IBAN / RIB) is
+/// encrypted (bankAccountEnc, lib/secrets/access-codes.ts, purpose owner-bank-account); bankAccountLast4 is what pages
+/// and statements show.
+model OwnerSettings {
+  id                            String         @id @default(cuid())
+  organizationId                String
+  organization                  Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  ownerId                       String         @unique
+  owner                         User           @relation(fields: [ownerId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  expenseApprovalThresholdCents Int?
+  residency                     OwnerResidency @default(RESIDENT)
+  /// ISO 3166-1 alpha-2 (« FR »), or empty.
+  residenceCountry              String         @default("")
+  accountHolder                 String         @default("")
+  bankName                      String         @default("")
+  bankAccountEnc                String?
+  bankAccountLast4              String?
+  swiftBic                      String         @default("")
+  updatedAt                     DateTime       @updatedAt
+
+  @@unique([ownerId, organizationId])
+  @@index([organizationId])
+  @@map("owner_settings")
+}
+
+/// A room of a home for the inspections (Lot 11), with its reference photo (« comme il faut »): stored by lib/storage
+/// under inspections/<organizationId>/<listingId>/ref-…, served by /media to the organization's staff.
+model InspectionRoom {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId      String
+  listing        Listing           @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  name           String
+  position       Int
+  /// What to look at (« lits faits, coussins alignés »).
+  instructions   String            @default("")
+  referenceKey   String?           @unique
+  referenceUpdatedAt DateTime?
+  createdAt      DateTime          @default(now())
+
+  checks InspectionCheck[]
+
+  @@unique([id, organizationId])
+  @@index([listingId, position])
+  @@map("inspection_rooms")
+}
+
+/// ROUTINE = after a cleaning (an agent); SPOT_CHECK = contrôle aléatoire, drawn by an associé.
+enum InspectionKind {
+  ROUTINE
+  SPOT_CHECK
+}
+
+enum InspectionStatus {
+  IN_PROGRESS
+  DONE
+}
+
+/// An inspection of a home (Lot 11, lib/server/quality/inspections.ts): one check per room (the agent's photo next to
+/// the reference one, conform or not, a note). DONE only when every room has a photo and a verdict; score = % of rooms
+/// conform. inspectorId: who does it (ADMIN or AGENT). taskId: the cleaning it follows (plain id), if any.
+model Inspection {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId      String
+  listing        Listing          @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  kind           InspectionKind   @default(ROUTINE)
+  status         InspectionStatus @default(IN_PROGRESS)
+  inspectorId    String?
+  inspector      User?            @relation(fields: [inspectorId], references: [id], onDelete: SetNull)
+  taskId         String?
+  notes          String           @default("")
+  score          Int?
+  createdById    String?
+  startedAt      DateTime         @default(now())
+  completedAt    DateTime?
+
+  checks InspectionCheck[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, status])
+  @@index([listingId, startedAt])
+  @@index([inspectorId])
+  @@map("inspections")
+}
+
+/// One room of an inspection: the inspector's photo (inspections/<organizationId>/<listingId>/<inspectionId>-…), the
+/// verdict and a note.
+model InspectionCheck {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  inspectionId   String
+  inspection     Inspection     @relation(fields: [inspectionId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  roomId         String
+  room           InspectionRoom @relation(fields: [roomId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  photoKey       String?        @unique
+  conforms       Boolean?
+  note           String         @default("")
+  checkedAt      DateTime?
+  checkedById    String?
+
+  @@unique([inspectionId, roomId])
+  @@map("inspection_checks")
+}
+
+enum StockCategory {
+  LINEN
+  AMENITIES
+  CLEANING
+  KITCHEN
+  OTHER
+}
+
+/// A consumable kept in a home (Lot 11): linen, welcome products… quantity counted by the team; at or below
+/// minQuantity it is « à réapprovisionner » and a restock task is created once (restockTaskId, plain id) until the
+/// count is back above the minimum.
+model StockItem {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId      String
+  listing        Listing       @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  name           String
+  category       StockCategory @default(OTHER)
+  unit           String        @default("unité")
+  quantity       Int           @default(0)
+  minQuantity    Int           @default(0)
+  restockTaskId  String?
+  countedAt      DateTime?
+  countedById    String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([listingId, name])
+  @@index([organizationId])
+  @@map("stock_items")
+}
+
+enum EquipmentKind {
+  AIR_CONDITIONING
+  WATER_HEATER
+  POOL
+  BOILER
+  GARDEN
+  APPLIANCE
+  OTHER
+}
+
+/// A preventive maintenance plan of an equipment of a home (Lot 11): every intervalDays from nextDueOn. The worker's
+/// daily job (lib/server/quality/maintenance.ts) creates the task leadDays before it is due (openTaskId, plain id) and
+/// tells the associés; once the task is done the plan moves to the next date.
+model MaintenancePlan {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId      String
+  listing        Listing       @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  equipment      EquipmentKind
+  label          String
+  intervalDays   Int
+  leadDays       Int           @default(7)
+  nextDueOn      DateTime      @db.Date
+  lastDoneOn     DateTime?     @db.Date
+  openTaskId     String?
+  active         Boolean       @default(true)
+  notes          String        @default("")
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([organizationId, active, nextDueOn])
+  @@index([listingId])
+  @@map("maintenance_plans")
+}
+
+/// A home's quality score of a day (Lot 11, lib/quality/score.ts), computed by the worker's daily job: 0–100 and its
+/// components ({ reviews, problems, cleaning, inspections }: each a sub-score or null without data, with the counts).
+/// alerted = the associés were told it dropped (lib/quality/score.ts shouldAlert).
+model QualityScore {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId      String
+  listing        Listing      @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  computedOn     DateTime     @db.Date
+  score          Int
+  components     Json         @default("{}")
+  alerted        Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  @@unique([listingId, computedOn])
+  @@index([organizationId, computedOn])
+  @@map("quality_scores")
 }

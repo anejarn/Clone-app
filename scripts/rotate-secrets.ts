@@ -69,6 +69,11 @@ async function main() {
     const u = f.importUrlEnc ? rotate(f.importUrlEnc, { organizationId: f.organizationId, listingId: f.listingId, purpose: "ical-import-url", scope: f.source }, `import ${f.id}`) : null;
     if (t || u) await prisma.channelFeed.update({ where: { id: f.id }, data: { ...(t && { exportTokenEnc: t }), ...(u && { importUrlEnc: u }) } });
   }
+  // Owners' bank account numbers (Lot 11).
+  for (const o of await prisma.ownerSettings.findMany({ where: { bankAccountEnc: { not: null } }, select: { id: true, organizationId: true, ownerId: true, bankAccountEnc: true } })) {
+    const v = rotate(o.bankAccountEnc!, { organizationId: o.organizationId, purpose: "owner-bank-account", scope: o.ownerId }, `bank account ${o.ownerId}`);
+    if (v) await prisma.ownerSettings.update({ where: { id: o.id }, data: { bankAccountEnc: v } });
+  }
   // Booking e-mails (Lot 7b): the webhook tokens, the raw messages and their details.
   for (const o of await prisma.organization.findMany({ where: { inboundEmailTokenEnc: { not: null } }, select: { id: true, inboundEmailTokenEnc: true } })) {
     const v = rotate(o.inboundEmailTokenEnc!, { organizationId: o.id, purpose: "inbound-email-token" }, `inbound token ${o.id}`);

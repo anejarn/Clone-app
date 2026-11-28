@@ -37,7 +37,7 @@ export function OwnerDocuments({ ownerId, docs, listings, kinds }: { ownerId: st
   const [state, action, pending] = useActionState<DocumentState, FormData>(addOwnerDocumentAction.bind(null, ownerId), {});
   const [removing, start] = useTransition();
   const [removed, setRemoved] = useState<ActionState>({});
-  const ids = { kind: useId(), title: useId(), listing: useId(), file: useId() };
+  const ids = { kind: useId(), title: useId(), listing: useId(), file: useId(), valid: useId() };
   return (
     <section className="space-y-4 rounded-lg border border-line bg-white p-4 md:p-6" aria-labelledby="owner-docs-title" data-testid="owner-documents-admin">
       <h2 id="owner-docs-title" className="text-title-s font-semibold">
@@ -111,6 +111,12 @@ export function OwnerDocuments({ ownerId, docs, listings, kinds }: { ownerId: st
                 </option>
               ))}
             </select>
+          </div>
+          <div>
+            <label htmlFor={ids.valid} className="mb-1 block text-micro font-medium">
+              Valable jusqu&apos;au (facultatif : assurance, autorisation)
+            </label>
+            <input id={ids.valid} name="validUntil" type="date" className={input} />
           </div>
           <div>
             <label htmlFor={ids.file} className="mb-1 block text-micro font-medium">

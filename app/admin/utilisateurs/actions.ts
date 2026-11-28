@@ -226,7 +226,7 @@ export async function addOwnerDocumentAction(ownerId: string, prev: DocumentStat
   const listingId = String(form.get("listingId") ?? "");
   const kind = String(form.get("kind") ?? "") as OwnerDocumentKind;
   try {
-    await addOwnerDocument(access, { ownerId, listingId: listingId && ID_RE.test(listingId) ? listingId : null, kind, title: String(form.get("title") ?? "") }, new Uint8Array(await file.arrayBuffer()));
+    await addOwnerDocument(access, { ownerId, listingId: listingId && ID_RE.test(listingId) ? listingId : null, kind, title: String(form.get("title") ?? ""), validUntil: String(form.get("validUntil") ?? "") || null }, new Uint8Array(await file.arrayBuffer()));
   } catch (e) {
     return failure(e);
   }

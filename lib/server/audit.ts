@@ -48,6 +48,13 @@ import { db } from "./db";
  * Lot 9b: the « ventes au bon moment » settings (moments on/off, services, preparation time) and a home's opt-out; the
  * services an automatic message proposed (ids, in auto_message.created); a guest's review from the guide (actor null:
  * ids and rating), a platform's review typed in, a reply written, a typed review deleted — never a text or a name.
+ * Lot 11, quality and trust (lib/server/quality/): mandates created and changed (type, commission, « au nom du
+ * propriétaire », notice), the owner's termination asked from the portal (effective date, keeps the listing or not),
+ * cancelled, made effective by the worker; the owner's settings (which fields changed: never the bank account), every
+ * expense sent for the owner's approval, approved or refused (amount, note's length); inspection rooms and their
+ * reference photos, inspections started (routine or spot-check), each room checked (verdict), finished (score); stock
+ * items created, changed, counted (from → to), deleted; maintenance plans and the tasks the worker creates; quality
+ * alerts (score, reason); every compliance certificate generated (who, home, verdict).
  * Lot 9c, the internal list of guests with a problem: an entry created (stay, category), deleted (by hand or on an
  * erasure request: counts only, never the e-mail or phone typed), the purge (counts), the retention setting — never
  * the note, the guest's name, e-mail or phone.
@@ -201,13 +208,41 @@ export type AuditAction =
   | "guest_flag.deleted"
   | "guest_flag.erasure_request"
   | "guest_flag.purged"
-  | "organization.guest_flag_retention_updated";
+  | "organization.guest_flag_retention_updated"
+  | "organization.quality_settings_updated"
+  | "mandate.created"
+  | "mandate.updated"
+  | "mandate.termination_requested"
+  | "mandate.termination_cancelled"
+  | "mandate.terminated"
+  | "owner_settings.updated"
+  | "expense.approval_requested"
+  | "expense.approved"
+  | "expense.refused"
+  | "inspection_room.created"
+  | "inspection_room.updated"
+  | "inspection_room.deleted"
+  | "inspection_room.reference_photo"
+  | "inspection.started"
+  | "inspection.checked"
+  | "inspection.completed"
+  | "stock_item.created"
+  | "stock_item.updated"
+  | "stock_item.counted"
+  | "stock_item.deleted"
+  | "maintenance_plan.created"
+  | "maintenance_plan.updated"
+  | "maintenance_plan.deleted"
+  | "maintenance_plan.task_created"
+  | "maintenance_plan.advanced"
+  | "quality_score.alert"
+  | "compliance_certificate.generated";
 
 export interface AuditEntry {
   organizationId: string;
   actorId: string | null;
   action: AuditAction;
-  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag";
+  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score";
   targetId: string;
   details?: Prisma.InputJsonObject;
 }

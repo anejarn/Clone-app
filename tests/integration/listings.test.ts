@@ -26,11 +26,13 @@ const PRIVATE_KEYS = ["owner", "ownerId", "commissionBps", "managementType", "ad
 describe("seeded listings", () => {
   it("each belong to an owner (OWNER) of Sigma and take Sigma's default commission (none for sub-lets)", async () => {
     const org = await db.organization.findUniqueOrThrow({ where: { id: sigma } });
-    const listings = await db.listing.findMany({ where: { organizationId: sigma }, include: { owner: true } });
+    const listings = await db.listing.findMany({ where: { organizationId: sigma }, include: { owner: true, mandates: { select: { type: true } } } });
     expect(listings.length).toBeGreaterThan(100);
     for (const l of listings) {
       expect(l.owner).toMatchObject({ role: "OWNER", organizationId: sigma });
-      expect(l.commissionBps).toBe(l.managementType === "SUBLEASE" ? 0 : org.defaultCommissionBps);
+      // Lot 11: a home in « gestion à distance » takes the organization's remote management default.
+      const remote = l.mandates.some((m) => m.type === "REMOTE_MANAGEMENT");
+      expect(l.commissionBps).toBe(l.managementType === "SUBLEASE" ? 0 : remote ? org.remoteCommissionBps : org.defaultCommissionBps);
       expect(l.address).toMatch(/Marrakech$/);
       expect([1, 2, 3]).toContain(l.minNights);
     }
