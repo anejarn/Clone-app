@@ -2,7 +2,7 @@
 
 import { Sparkles, Star, Trash2 } from "lucide-react";
 import { useActionState, useState, useTransition } from "react";
-import { addPlatformReviewAction, deleteReviewAction, replyReviewAction, type ReviewFormState } from "@/app/admin/avis/actions";
+import { addPlatformReviewAction, deleteReviewAction, draftReviewReplyAction, replyReviewAction, type ReviewFormState } from "@/app/admin/avis/actions";
 import { Feedback } from "@/components/admin/guide/GuideForms";
 import { REVIEW_LIMITS } from "@/lib/reviews/form";
 import { REVIEW_SOURCE_LABEL, TYPED_REVIEW_SOURCES } from "@/lib/reviews/labels";
@@ -94,9 +94,26 @@ export function PlatformReviewForm({ listings, today }: { listings: { id: string
   );
 }
 
-export function ReplyForm({ reviewId, rating, locale, reply, values }: { reviewId: string; rating: number; locale: string | null; reply: string | null; values: { prenom: string | null; logement: string; organisation: string } }) {
+export function ReplyForm({
+  reviewId,
+  rating,
+  locale,
+  reply,
+  values,
+  ai,
+}: {
+  reviewId: string;
+  rating: number;
+  locale: string | null;
+  reply: string | null;
+  values: { prenom: string | null; logement: string; organisation: string };
+  /** Lot 13: null = the AI draft is offered; otherwise why not. */
+  ai: string | null;
+}) {
   const [state, action, pending] = useActionState<ReviewFormState, FormData>(replyReviewAction.bind(null, reviewId), {});
   const [text, setText] = useState(state.values?.reply ?? reply ?? "");
+  const [drafting, startDraft] = useTransition();
+  const [aiError, setAiError] = useState<string | null>(null);
   const templates = templatesFor(rating);
   return (
     <form action={action} className="space-y-2" data-testid="reply-form">
@@ -121,11 +138,36 @@ export function ReplyForm({ reviewId, rating, locale, reply, values }: { reviewI
             ))}
           </select>
         </label>
-        <button type="button" disabled title="Fournisseur d'IA à choisir par les associés (transfert de données, loi 09-08)" className="inline-flex h-11 items-center gap-2 rounded-sm border border-line px-4 font-semibold text-ink-muted" data-testid="reply-ai-disabled">
-          <Sparkles className="size-4" aria-hidden="true" />
-          Brouillon par IA : bientôt
-        </button>
+        {ai === null ? (
+          <button
+            type="button"
+            disabled={drafting}
+            onClick={() =>
+              startDraft(async () => {
+                setAiError(null);
+                const r = await draftReviewReplyAction(reviewId);
+                if (r.reply) setText(r.reply);
+                else setAiError(r.error ?? "Brouillon impossible.");
+              })
+            }
+            className="inline-flex h-11 items-center gap-2 rounded-sm border border-ink px-4 font-semibold disabled:opacity-60"
+            data-testid="reply-ai"
+          >
+            <Sparkles className="size-4" aria-hidden="true" />
+            {drafting ? "Rédaction…" : "Brouillon par IA"}
+          </button>
+        ) : (
+          <button type="button" disabled title={ai} className="inline-flex h-11 items-center gap-2 rounded-sm border border-line px-4 font-semibold text-ink-muted" data-testid="reply-ai-disabled">
+            <Sparkles className="size-4" aria-hidden="true" />
+            Brouillon par IA : {ai.startsWith("IA non configurée") ? "IA non configurée" : "désactivé"}
+          </button>
+        )}
       </div>
+      {aiError && (
+        <p role="alert" className="text-caption text-error">
+          {aiError}
+        </p>
+      )}
       <label className="block">
         <span className="mb-1 block text-micro font-medium">Réponse (relue et validée par vous)</span>
         <textarea name="reply" rows={4} maxLength={REVIEW_LIMITS.reply} value={text} onChange={(ev) => setText(ev.target.value)} className={area} />

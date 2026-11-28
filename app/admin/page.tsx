@@ -22,6 +22,10 @@ import { syncAlerts } from "@/lib/server/channels/conflicts";
 import { conciergeStats } from "@/lib/server/concierge/requests";
 import { toSendCount } from "@/lib/server/messaging/auto";
 import { TicketBadges } from "@/components/admin/tickets/TicketBadges";
+import { ActionForm } from "@/components/quality/ActionForm";
+import { regenerateSummaryAction } from "@/app/admin/parametres/ia/actions";
+import { aiAvailability } from "@/lib/server/ai/settings";
+import { todaySummary } from "@/lib/server/ai/summary";
 
 export const metadata: Metadata = { title: "Tableau de bord" };
 
@@ -44,7 +48,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
   // Indicators (Lot 8b): the Finances section's roles (associés). Agents keep their day-to-day cards.
   const indicators = canSeeDashboardIndicators(user.role);
   const bien = typeof sp.bien === "string" && ID_RE.test(sp.bien) ? sp.bien : null;
-  const [counts, alerts, urgent, undeclared, sync, concierge, kpis, late, toSend, upsell, flagged] = await Promise.all([
+  const [counts, alerts, urgent, undeclared, sync, concierge, kpis, late, toSend, upsell, flagged, summary] = await Promise.all([
     dashboardCounts(organizationId, today),
     expiringLicenses(organizationId, today),
     urgentTickets(access),
@@ -62,6 +66,8 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
     admin ? upsellConversion(organizationId, 30) : null,
     // Lot 9c: coming stays of a guest of the internal list (associés only).
     canSeeGuestFlags(user.role) ? flaggedArrivals(organizationId, today) : null,
+    // Lot 13: the AI's daily summary (aggregated figures), associés only, when the organization turned it on.
+    admin ? aiAvailability(organizationId, "dailySummary").then(async (a) => (a.ok ? { row: await todaySummary(organizationId, today) } : null)) : null,
   ]);
 
   const cards = [
@@ -214,6 +220,31 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
 
   return (
     <AdminPage title="Tableau de bord" intro={`Bonjour ${user.name}. Situation au ${formatDate(today)}.`}>
+      {summary && (
+        <section className="mb-6 rounded-lg border border-line bg-white p-4 md:p-6" aria-labelledby="ai-summary-title" data-testid="ai-daily-summary">
+          <h2 id="ai-summary-title" className="mb-2 flex items-center gap-2 text-title-s font-semibold">
+            <Sparkles className="size-5" aria-hidden="true" />
+            Résumé du jour
+            <span className="text-caption font-normal text-ink-muted">(écrit par l&apos;IA à partir des chiffres de l&apos;application, à vérifier)</span>
+          </h2>
+          {summary.row ? (
+            <>
+              <p className="whitespace-pre-line" data-testid="ai-daily-summary-text">
+                {summary.row.text}
+              </p>
+              <p className="mt-2 text-caption text-ink-muted">
+                Écrit le {formatDateTime(summary.row.createdAt)}
+                {summary.row.emailedAt && " · envoyé par e-mail aux associés"}
+              </p>
+            </>
+          ) : (
+            <p className="text-ink-muted">Pas encore écrit aujourd&apos;hui (le worker l&apos;écrit chaque matin vers 06:50).</p>
+          )}
+          <div className="mt-3">
+            <ActionForm action={regenerateSummaryAction} submit={summary.row ? "Réécrire le résumé" : "Écrire le résumé maintenant"} variant="outline" testId="ai-summary-regenerate" />
+          </div>
+        </section>
+      )}
       {kpis && <Indicators data={kpis} />}
       {kpis && (
         <h2 className="mb-3 text-title font-semibold" id="alerts-title">

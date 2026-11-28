@@ -10,6 +10,7 @@ import { ID_RE } from "@/lib/ids";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { REVIEW_SOURCE_LABEL, REVIEW_SOURCE_PARAM } from "@/lib/reviews/labels";
 import { listReviews, reviewPageContext } from "@/lib/server/admin/reviews";
+import { aiAvailability, UNAVAILABLE_MESSAGE } from "@/lib/server/ai/settings";
 import { requireAdminPage } from "@/lib/server/authz";
 
 export const metadata: Metadata = { title: "Avis" };
@@ -21,7 +22,7 @@ const day = (d: Date) => formatDate(new Date(`${isoDay(d)}T00:00:00Z`));
 /**
  * Avis (Lot 9b, associés): every review of the organization — the site's, the guests' from their guide after the
  * departure, the platforms' typed in by hand — with the team's reply (from a template, edited and validated by hand;
- * the AI draft waits for the AI provider choice). Platform reviews can't be read automatically (no API before V3).
+ * the AI draft when the organization turned it on, Lot 13). Platform reviews can't be read automatically (no API before V3).
  */
 export default function Page({ searchParams }: PageProps<"/admin/avis">) {
   return (
@@ -38,6 +39,8 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
   const bien = ID_RE.test(one(sp.bien)) ? one(sp.bien) : "";
   const toAnswer = one(sp.statut) === "a-repondre";
   const { listings, organizationName } = await reviewPageContext(access);
+  const ai = await aiAvailability(access.organizationId, "reviewReply");
+  const aiReason = ai.ok ? null : UNAVAILABLE_MESSAGE[ai.reason];
   const listingId = listings.some((l) => l.id === bien) ? bien : undefined;
   const { items, truncated } = await listReviews(access, { source: sourceParam ? REVIEW_SOURCE_PARAM[sourceParam] : undefined, listingId, toAnswer });
   const field = "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 outline-none focus:border-ink focus:ring-1 focus:ring-ink";
@@ -128,7 +131,7 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
                   <details className="mt-3">
                     <summary className="cursor-pointer font-semibold">{r.reply ? "Modifier la réponse" : "Répondre"}</summary>
                     <div className="mt-3">
-                      <ReplyForm reviewId={r.id} rating={r.rating} locale={r.locale} reply={r.reply} values={{ prenom: r.firstName, logement: r.listing.title, organisation: organizationName }} />
+                      <ReplyForm reviewId={r.id} rating={r.rating} locale={r.locale} reply={r.reply} values={{ prenom: r.firstName, logement: r.listing.title, organisation: organizationName }} ai={aiReason} />
                     </div>
                   </details>
                   {r.typed && (

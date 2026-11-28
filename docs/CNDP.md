@@ -50,11 +50,23 @@ est en principe, à vérifier au moment du dépôt.
 |---|---|---|---|---|
 | Hébergement (OVHcloud : serveur, base PostgreSQL, stockage des sauvegardes) | France (UE) | **toutes** les données ci-dessus | proposé, à valider | déclaration du transfert vers un pays de l'UE ; contrat OVH (accord de traitement des données, données hébergées en France) ; alternative : hébergeur au Maroc |
 | E-mails transactionnels et réception des e-mails de réservation (Brevo) | France / UE | nom, e-mail, contenu des messages (invitations, messages aux voyageurs), e-mails de réservation reçus (nom du voyageur, dates, montants) | adaptateur prêt, désactivé tant que la clé n'est pas fournie | déclaration du transfert UE ; accord de traitement Brevo |
-| Assistant IA (DeepSeek), prévu | **Chine — pays non adéquat** | messages des voyageurs (peuvent contenir noms, lieux, santé, famille) | **pas branché** (aucun appel dans le code) | **autorisation préalable de la CNDP obligatoire**, ou **consentement explicite** de chaque voyageur avant tout envoi ; ne jamais envoyer de pièce d'identité ni de code d'accès ; envisager un fournisseur dans l'UE à la place |
+| IA (DeepSeek, Lot 13) : textes d'annonces, traduction des messages, brouillons de réponse aux avis, résumé quotidien, message → panne | **Chine — pays non adéquat** | **après masquage** (voir ci-dessous) : texte de la fiche publique du logement, texte d'un message ou d'un avis, chiffres agrégés du jour et noms des logements ; jamais de pièce d'identité, de fiche de police, de code d'accès, de mot de passe Wi-Fi, ni de nom, téléphone, e-mail ou adresse exacte | **branché mais désactivé** : rien n'est envoyé sans la clé `DEEPSEEK_API_KEY` sur le serveur **et** sans qu'un associé ait accepté la notice et activé la fonction (Paramètres → IA) | **autorisation préalable de la CNDP obligatoire** (ou consentement explicite de chaque voyageur) **avant toute activation avec de vraies données** ; contrat / conditions de DeepSeek à examiner ; envisager un fournisseur dans l'UE (le code est indépendant du fournisseur, `lib/ai/`) |
 | WhatsApp Business (Meta), prévu | Irlande / États-Unis | téléphone, nom, contenu des messages | pas branché (liens wa.me manuels) | autorisation ou exception art. 43 (exécution du contrat) à faire valider |
 | Plateformes de réservation | Irlande / États-Unis (Airbnb), Pays-Bas (Booking.com), Singapour (Agoda), Chine / Singapour (Trip.com) | aucune donnée envoyée par Sigma (export iCal : dates seulement) ; les données reçues viennent d'elles | en place (lecture iCal) | pas de transfert sortant ; mentionner la réception dans la déclaration |
 | Serrures connectées, capteurs de bruit (module 14), prévus | selon le fournisseur | codes par séjour, dates | pas branchés | à évaluer lors du choix |
 | Moniteur de disponibilité (UptimeRobot / Better Stack) | UE / États-Unis | aucune (contrôle de santé sans donnée personnelle) | à créer | rien à déclarer |
+
+**Masquage avant l'envoi à l'IA** (`lib/ai/redact.ts`, testé dans `tests/unit/ai-redact.test.ts` et sur la requête
+sortante dans `tests/integration/ai.test.ts`) : chaque texte passe par un masqueur qui remplace par des marqueurs
+([NOM_1], [TEL_1], [ADRESSE_1]…) les valeurs connues (nom, téléphone et e-mail du voyageur et du propriétaire, adresse
+exacte du logement, codes d'accès et mot de passe Wi-Fi, déchiffrés en mémoire seulement pour être cherchés) et ce qui
+y ressemble (e-mails, téléphones et longs numéros — cartes, RIB —, liens, numéros de passeport / CIN / DNI / NIE, lignes
+MRZ, codes après « code / digicode / boîte à clés… », mots de passe, adresses « 12 rue … », « Derb … »). Un dernier
+contrôle refuse la requête si une valeur connue y est encore. Les valeurs sont remises dans la réponse pour l'équipe
+(traduction), jamais dans un texte public (annonce : un marqueur restant bloque la validation ; avis : seul le prénom
+revient). Journal `ai_usage` : qui, quelle fonction, sur quoi (identifiant), jetons, coût, nombre de valeurs masquées —
+jamais le texte envoyé ni reçu. Quotas mensuels par organisation. Le résumé quotidien n'utilise que des chiffres et
+les noms des logements (aucune identité de voyageur).
 
 Polices de caractères : téléchargées à la construction de l'application et servies par Sigma (aucun appel à Google
 depuis le navigateur des visiteurs). Cartes : plan approximatif du quartier sans service tiers ; les liens OpenStreetMap et
@@ -65,7 +77,7 @@ Google Maps (guide d'accueil) ne sont suivis que si le visiteur clique.
 1. Désigner l'interlocuteur CNDP et déposer la déclaration du traitement principal (gestion locative et
    conciergerie) sur le portail de la CNDP.
 2. Demander l'**autorisation** pour : la liste des voyageurs à problème ; les transferts hors du Maroc (hébergeur,
-   Brevo), et plus tard WhatsApp et l'assistant IA (DeepSeek : pays non adéquat).
+   Brevo), l'IA (DeepSeek : pays non adéquat, à obtenir **avant d'activer** une fonction d'IA avec de vraies données), et plus tard WhatsApp.
 3. Rédiger la politique de confidentialité (français, anglais, espagnol ; arabe pour l'équipe) et l'afficher sur le
    site, le formulaire de réservation, l'enregistrement en ligne et le guide d'accueil.
 4. Signer les accords de sous-traitance (OVHcloud, Brevo, partenaires de conciergerie).

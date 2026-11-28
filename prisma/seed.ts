@@ -86,6 +86,11 @@ async function main() {
     prisma.ownerPayout.deleteMany(),
     prisma.ownerStatement.deleteMany(),
     prisma.ownerDocument.deleteMany(),
+    // Lot 13 (AI: settings off again, journal, drafts, summaries).
+    prisma.aiDailySummary.deleteMany(),
+    prisma.aiListingDraft.deleteMany(),
+    prisma.aiUsage.deleteMany(),
+    prisma.aiSettings.deleteMany(),
     // Lot 12 (revenue management).
     prisma.revenuePriceChange.deleteMany(),
     prisma.revenueNightPrice.deleteMany(),

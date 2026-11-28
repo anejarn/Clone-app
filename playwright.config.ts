@@ -32,6 +32,9 @@ export default defineConfig({
       IDENTITY_DOCS_KEY: TEST_IDENTITY_DOCS_KEY,
       // Lot 7: the e2e tests serve iCal feeds from a local server (never set on a real server).
       CHANNELS_ALLOW_PRIVATE_URLS: "1",
+      // Lot 13: the local AI simulation (lib/ai/mock.ts): never the real provider in tests.
+      AI_PROVIDER: "mock",
+      AI_ALLOW_MOCK: "1",
     },
   },
 });

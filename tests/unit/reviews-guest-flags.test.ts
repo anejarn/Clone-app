@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGuestFlagForm, parseRetentionDays, retentionCutoff } from "@/lib/guest-flags/form";
 import { parseGuideReviewForm, parsePlatformReviewForm, parseReplyForm } from "@/lib/reviews/form";
-import { reviewReplyDrafter } from "@/lib/reviews/ai-draft";
+import { replyLanguage } from "@/lib/reviews/ai-draft";
 import { renderReply, REPLY_TEMPLATES, templatesFor } from "@/lib/reviews/replies";
 import { summarizeBySource } from "@/lib/reviews/summary";
 import { decryptFlagNote, encryptFlagNote, guestFlagKeys } from "@/lib/secrets/guest-flags";
@@ -42,8 +42,10 @@ describe("reviews", () => {
     expect(parseReplyForm({ reply: "Merci !" })).toEqual({ ok: true, reply: "Merci !" });
   });
 
-  it("the AI draft is a disabled slot: no provider", () => {
-    expect(reviewReplyDrafter()).toBeNull();
+  it("the AI draft replies in the review's language (Lot 13)", () => {
+    expect(replyLanguage("es", "x")).toBe("es");
+    expect(replyLanguage(null, "We loved the riad and the terrace, thank you for the welcome")).toBe("en");
+    expect(replyLanguage(null, "ok")).toBe("fr");
   });
 
   it("the dashboard's split by source", () => {

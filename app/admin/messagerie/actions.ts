@@ -15,6 +15,9 @@ import { addNote, assignConversation, MANUAL_ROUTES, markRead, markSent, openBoo
 import { createDefaultTemplates, deleteTemplate, saveTemplate, setListingAutoMessages } from "@/lib/server/messaging/templates";
 import { ID_RE } from "@/lib/server/schemas";
 import { isTranslationLanguage } from "@/lib/translation";
+import { parseNewTicketForm, ticketFormValues } from "@/lib/admin/ticket-form";
+import type { TicketSuggestion } from "@/lib/ai/prompts";
+import { createTicketFromMessage, suggestTicketFromMessage } from "@/lib/server/ai/messages";
 
 /**
  * Messagerie (Lot 8), associés only: every action checks the session, the role and double authentification again
@@ -248,4 +251,33 @@ export async function setListingAutoMessagesAction(listingId: string, _prev: Mes
   }
   refresh();
   return { message: "Réglage du bien enregistré." };
+}
+
+/** Lot 13e: the AI's suggested breakdown ticket for a guest's message (nothing is created). */
+export async function suggestTicketAction(messageId: string): Promise<{ suggestion?: TicketSuggestion; error?: string }> {
+  const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
+  if ("error" in a) return a;
+  if (!valid(messageId)) return { error: "Message introuvable." };
+  try {
+    return { suggestion: await suggestTicketFromMessage(a, messageId) };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+/** « Créer la panne »: the suggestion as checked by the associé, one click, never automatic. */
+export async function createTicketFromMessageAction(messageId: string, _prev: MessagingState, form: FormData): Promise<MessagingState> {
+  const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
+  if ("error" in a) return a;
+  if (!valid(messageId)) return { error: "Message introuvable." };
+  const values = ticketFormValues(form, ["listingId", "title", "description", "category", "priority"]);
+  const parsed = parseNewTicketForm(values);
+  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  try {
+    const t = await createTicketFromMessage(a, messageId, parsed.input);
+    refresh();
+    return { message: "Panne créée.", sentId: t.id };
+  } catch (e) {
+    return { ...failure(e), values };
+  }
 }

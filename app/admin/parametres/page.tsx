@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { ListingRateForm, OrgRateForm, RateDeleteButton, RetentionForm } from "@/components/admin/settings/SettingsForms";
@@ -26,6 +27,12 @@ async function Content() {
   return (
     <AdminPage title="Paramètres" intro="Réglages de l'organisation : taxe de séjour et conservation des pièces d'identité.">
       <div className="space-y-8">
+        <p className="rounded-lg border border-line bg-white p-4">
+          <Link href="/admin/parametres/ia" className="font-semibold underline underline-offset-2" data-testid="ai-settings-link">
+            Intelligence artificielle
+          </Link>{" "}
+          : fonctions activées, quotas, modèle, notice de transfert de données et journal des demandes.
+        </p>
         <section aria-labelledby="tax-title" className="space-y-4">
           <h2 id="tax-title" className="text-title-m font-semibold">
             Taxe de séjour

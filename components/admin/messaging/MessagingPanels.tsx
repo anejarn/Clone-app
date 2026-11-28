@@ -17,8 +17,11 @@ import {
   setListingAutoMessagesAction,
   skipAutoMessageAction,
   translateAction,
+  createTicketFromMessageAction,
+  suggestTicketAction,
   type MessagingState,
 } from "@/app/admin/messagerie/actions";
+import type { TicketSuggestion } from "@/lib/ai/prompts";
 import { Feedback } from "@/components/admin/guide/GuideForms";
 import type { ChannelCapabilities, ManualRoute } from "@/lib/channels/messaging/types";
 import type { AutoMessageTrigger, ConversationStatus, MessageChannel, TemplateChannel } from "@/lib/generated/prisma/enums";
@@ -282,7 +285,7 @@ export function MarkRead({ conversationId, unread }: { conversationId: string; u
   return null;
 }
 
-export function TranslationForm({ messageId, translation, translationLanguage }: { messageId: string; translation: string | null; translationLanguage: string | null }) {
+export function TranslationForm({ messageId, translation, translationLanguage, ai = false }: { messageId: string; translation: string | null; translationLanguage: string | null; ai?: boolean }) {
   const [state, action, pending] = useActionState<MessagingState, FormData>(translateAction.bind(null, messageId), {});
   const ids = { lang: useId(), text: useId() };
   return (
@@ -290,7 +293,11 @@ export function TranslationForm({ messageId, translation, translationLanguage }:
       <summary className="cursor-pointer font-semibold underline underline-offset-2">{translation ? "Modifier la traduction" : "Traduction"}</summary>
       <form action={action} className="mt-2 space-y-2">
         <Feedback state={state} />
-        <p className="text-ink-muted">Aucun service de traduction n&apos;est branché (choix des associés) : saisissez la traduction à la main, elle est enregistrée chiffrée avec le message.</p>
+        <p className="text-ink-muted">
+          {ai
+            ? "Traduisez par IA (texte envoyé sans noms, téléphones, e-mails, adresses ni codes) ou saisissez la traduction à la main ; elle est enregistrée chiffrée avec le message."
+            : "Aucun service de traduction n'est branché (IA désactivée) : saisissez la traduction à la main, elle est enregistrée chiffrée avec le message."}
+        </p>
         <label htmlFor={ids.lang} className="block font-medium">
           Langue de la traduction
         </label>
@@ -309,12 +316,127 @@ export function TranslationForm({ messageId, translation, translationLanguage }:
           <button type="submit" name="intent" value="manual" disabled={pending} className={secondary}>
             Enregistrer la traduction
           </button>
-          <button type="submit" name="intent" value="auto" disabled={pending} className={secondary}>
-            Traduire automatiquement
+          <button type="submit" name="intent" value="auto" disabled={pending} className={secondary} data-testid="translate-auto">
+            {ai ? "Traduire par IA" : "Traduire automatiquement"}
           </button>
         </div>
       </form>
     </details>
+  );
+}
+
+const TICKET_CATEGORY: Record<string, string> = { PLUMBING: "Plomberie", ELECTRICITY: "Électricité", AIR_CONDITIONING: "Climatisation", APPLIANCE: "Électroménager", LOCK: "Serrure", OTHER: "Autre" };
+const TICKET_PRIORITY: Record<string, string> = { LOW: "Basse", NORMAL: "Normale", HIGH: "Haute", URGENT: "Urgente" };
+
+/** Lot 13e: « Proposer une panne (IA) » on a guest's message, then a form the associé checks before creating it. */
+export function TicketFromMessage({ messageId, listings }: { messageId: string; listings: { id: string; title: string }[] }) {
+  const [suggestion, setSuggestion] = useState<TicketSuggestion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [asking, startAsk] = useTransition();
+  const [state, action, pending] = useActionState<MessagingState, FormData>(createTicketFromMessageAction.bind(null, messageId), {});
+  const ids = { listing: useId(), title: useId(), description: useId(), category: useId(), priority: useId() };
+  if (state.message) {
+    return (
+      <p role="status" className="mt-2 text-caption font-semibold text-brand-deep" data-testid="ticket-created">
+        {state.message}{" "}
+        {state.sentId && (
+          <a href={`/admin/pannes/${state.sentId}`} className="underline underline-offset-2">
+            Voir la panne
+          </a>
+        )}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-2 text-caption">
+      {!suggestion && (
+        <button
+          type="button"
+          disabled={asking}
+          className={secondary}
+          data-testid="suggest-ticket"
+          onClick={() =>
+            startAsk(async () => {
+              setError(null);
+              const r = await suggestTicketAction(messageId);
+              if (r.suggestion) setSuggestion(r.suggestion);
+              else setError(r.error ?? "Suggestion impossible.");
+            })
+          }
+        >
+          {asking ? "Analyse…" : "Proposer une panne (IA)"}
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="mt-1 text-error">
+          {error}
+        </p>
+      )}
+      {suggestion && !suggestion.problem && (
+        <p className="mt-1 text-ink-muted" data-testid="no-ticket-suggested">
+          L&apos;IA ne voit pas de panne dans ce message. Vous pouvez en créer une depuis Pannes.
+        </p>
+      )}
+      {suggestion?.problem && (
+        <form action={action} className="mt-2 space-y-2 rounded-md border border-line bg-white p-3" data-testid="ticket-suggestion">
+          <Feedback state={state} />
+          <p className="font-semibold">Panne proposée par l&apos;IA : vérifiez avant de créer</p>
+          <label htmlFor={ids.listing} className="block font-medium">
+            Logement
+          </label>
+          <select id={ids.listing} name="listingId" defaultValue={suggestion.listingId ?? ""} className={input}>
+            <option value="">Choisir…</option>
+            {listings.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.title}
+              </option>
+            ))}
+          </select>
+          <label htmlFor={ids.title} className="block font-medium">
+            Titre
+          </label>
+          <input id={ids.title} name="title" defaultValue={suggestion.title} maxLength={120} className={input} />
+          <label htmlFor={ids.description} className="block font-medium">
+            Description
+          </label>
+          <textarea id={ids.description} name="description" defaultValue={suggestion.description} rows={3} maxLength={4000} className={area} />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <label htmlFor={ids.category} className="block font-medium">
+                Catégorie
+              </label>
+              <select id={ids.category} name="category" defaultValue={suggestion.category} className={input}>
+                {Object.entries(TICKET_CATEGORY).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor={ids.priority} className="block font-medium">
+                Priorité
+              </label>
+              <select id={ids.priority} name="priority" defaultValue={suggestion.priority} className={input}>
+                {Object.entries(TICKET_PRIORITY).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={pending} className={secondary} data-testid="create-ticket">
+              Créer la panne
+            </button>
+            <button type="button" className={secondary} onClick={() => setSuggestion(null)}>
+              Annuler
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 

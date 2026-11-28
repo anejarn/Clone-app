@@ -7,6 +7,7 @@ import { formValues } from "@/lib/guide/form";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { parsePlatformReviewForm, parseReplyForm } from "@/lib/reviews/form";
 import { addPlatformReview, deleteTypedReview, replyToReview } from "@/lib/server/admin/reviews";
+import { draftReviewReply } from "@/lib/server/ai/reviews";
 import { requireAdminAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
@@ -74,4 +75,16 @@ export async function deleteReviewAction(reviewId: string): Promise<{ error?: st
   }
   refresh();
   return { message: "Avis supprimé." };
+}
+
+/** Lot 9 / 13c: an AI draft of the reply, returned to the form; nothing is saved until the associé saves the reply. */
+export async function draftReviewReplyAction(reviewId: string): Promise<{ reply?: string; error?: string }> {
+  const a = await requireAdminAction(REVIEWS_PATH).catch(failure);
+  if ("error" in a) return a;
+  if (typeof reviewId !== "string" || !ID_RE.test(reviewId)) return NOT_FOUND;
+  try {
+    return { reply: (await draftReviewReply(a, reviewId)).reply };
+  } catch (e) {
+    return failure(e);
+  }
 }

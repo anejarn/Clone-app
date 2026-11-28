@@ -7,6 +7,9 @@ import { audit, appendMessage, bookingConversation } from "@/lib/messaging/store
 import { readTexts, renderTemplate } from "@/lib/messaging/template";
 import { decryptBody, decryptGuest, decryptTranslation, encryptTranslation, ignoreDecryptError, type GuestIdentity } from "./crypto";
 import { messageTranslator, isTranslationLanguage } from "@/lib/translation";
+import { aiProvider } from "@/lib/ai";
+import { aiTranslateMessage } from "../ai/messages";
+import { aiAvailability } from "../ai/settings";
 import type { Authorized } from "../authz";
 import { db } from "../db";
 import { AppError } from "../errors";
@@ -363,12 +366,16 @@ export async function translateMessage(actor: Authorized, messageId: string, to:
   if (!isTranslationLanguage(to)) throw new AppError(422, "INVALID_LANGUAGE", "Langue inconnue.");
   const m = await db.message.findFirst({ where: { id: messageId, organizationId: actor.organizationId }, select: { id: true, bodyEnc: true, language: true, conversationId: true } });
   if (!m) throw messageNotFound();
+  // Lot 13: the AI, when the organization turned it on (redacted text, quota, journal: lib/server/ai/messages.ts);
+  // otherwise the plugged-in translator, if any.
+  const ai = (await aiAvailability(actor.organizationId, "messageTranslation")).ok;
   const t = messageTranslator();
-  const out = await t.translate(safeBody(m.bodyEnc, actor.organizationId, m.id).text, to, m.language);
+  const by = ai ? `ai:${aiProvider().name}` : t.name;
+  const out = ai ? await aiTranslateMessage(actor, m.id, to) : await t.translate(safeBody(m.bodyEnc, actor.organizationId, m.id).text, to, m.language);
   if (!out) return null;
   await db.$transaction(async (tx) => {
     await tx.message.update({ where: { id: m.id }, data: { translationEnc: encryptTranslation(out, { organizationId: actor.organizationId, messageId: m.id }), translationLanguage: to } });
-    await audit(tx, { organizationId: actor.organizationId, actorId: actor.user.id, action: "message.translation_set", targetType: "message", targetId: m.id, details: { conversationId: m.conversationId, language: to, by: t.name } });
+    await audit(tx, { organizationId: actor.organizationId, actorId: actor.user.id, action: "message.translation_set", targetType: "message", targetId: m.id, details: { conversationId: m.conversationId, language: to, by } });
   });
   return out;
 }

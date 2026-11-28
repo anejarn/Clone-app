@@ -170,6 +170,11 @@ Envoi (invitations, messages aux voyageurs) : `BREVO_API_KEY` (Brevo → SMTP & 
 domaine authentifié dans Brevo (SPF, DKIM, DMARC). Sans clé, rien n'est envoyé et l'équipe garde les liens manuels.
 Code : `lib/notifications/brevo.ts`.
 
+IA (lot 13, DeepSeek) : `DEEPSEEK_API_KEY` (facultatif : `DEEPSEEK_MODEL`, défaut `deepseek-chat` ; `AI_TIMEOUT_MS`).
+Sans clé, tout affiche « IA non configurée » et rien n'est envoyé. **Ne pas installer la clé avant l'autorisation CNDP
+du transfert vers la Chine** (`docs/CNDP.md` § 3). Ensuite chaque fonction s'active dans Paramètres → IA. Jamais
+`AI_PROVIDER=mock` en production (réponses simulées, réservé aux tests).
+
 Réception des e-mails de réservation des plateformes (lot 7b) :
 1. Dans Sigma : Synchronisation → E-mails → générer l'adresse ; copier le jeton (fin de l'URL `/api/inbound-email/<jeton>`).
 2. Chez Brevo : activer « Inbound parsing » sur un sous-domaine (ex. `resa.sigma.ma`, MX vers Brevo) ; créer le webhook

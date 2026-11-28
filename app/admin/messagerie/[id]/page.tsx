@@ -4,12 +4,13 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { SourceBadge } from "@/components/admin/bookings/SourceBadge";
-import { AssignForm, Composer, ConversationStatusButtons, ManualSend, MarkRead, NoteForm, TranslationForm } from "@/components/admin/messaging/MessagingPanels";
+import { AssignForm, Composer, ConversationStatusButtons, ManualSend, MarkRead, NoteForm, TicketFromMessage, TranslationForm } from "@/components/admin/messaging/MessagingPanels";
 import { MessagingTabs } from "@/components/admin/messaging/MessagingTabs";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { LOCALE_INFO, matchLocale } from "@/lib/i18n/locales";
 import { REPLY_CHANNELS } from "@/lib/messaging/form";
 import { CHANNEL_LABEL, CONVERSATION_STATUS_LABEL, DELIVERY_LABEL, TRIGGER_SHORT } from "@/lib/messaging/labels";
+import { aiAvailability } from "@/lib/server/ai/settings";
 import { requireAdminPage } from "@/lib/server/authz";
 import { db } from "@/lib/server/db";
 import { toSendCount } from "@/lib/server/messaging/auto";
@@ -37,11 +38,15 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   // Another organization's conversation: not found, like an unknown one.
   const c = ID_RE.test(id) ? await getConversation(access, id) : null;
   if (!c) notFound();
-  const [templates, admins, toSend, unread] = await Promise.all([
+  const [templates, admins, toSend, unread, aiTranslate, aiTask, homes] = await Promise.all([
     composerTemplates(access, c.id),
     db.user.findMany({ where: { organizationId: access.organizationId, role: "ADMIN", deactivatedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     toSendCount(access.organizationId),
     unreadCount(access.organizationId),
+    // Lot 13: the AI's translation and « message → panne », when the organization turned them on.
+    aiAvailability(access.organizationId, "messageTranslation"),
+    aiAvailability(access.organizationId, "messageToTask"),
+    db.listing.findMany({ where: { organizationId: access.organizationId, category: "HOME" }, orderBy: [{ title: "asc" }, { id: "asc" }], select: { id: true, title: true } }),
   ]);
   const locale = matchLocale(c.booking?.guestLocale);
   const title = c.guest.name ?? (c.platformRef ? `Voyageur (réf. ${c.platformRef})` : "Expéditeur inconnu");
@@ -113,7 +118,8 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
                         </p>
                       )}
                       {m.links && <ManualSend messageId={m.id} channel={m.channel} links={m.links} text={m.text} />}
-                      {!note && <TranslationForm messageId={m.id} translation={m.translation} translationLanguage={m.translationLanguage} />}
+                      {!note && <TranslationForm messageId={m.id} translation={m.translation} translationLanguage={m.translationLanguage} ai={aiTranslate.ok} />}
+                      {!note && !out && aiTask.ok && <TicketFromMessage messageId={m.id} listings={homes} />}
                     </li>
                   );
                 })}

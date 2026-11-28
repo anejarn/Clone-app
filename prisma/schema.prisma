@@ -146,6 +146,10 @@ model Organization {
   revenueSuggestions   RevenueSuggestion[]
   revenueNightPrices   RevenueNightPrice[]
   revenuePriceChanges  RevenuePriceChange[]
+  aiSettings           AiSettings?
+  aiUsages             AiUsage[]
+  aiListingDrafts      AiListingDraft[]
+  aiDailySummaries     AiDailySummary[]
 
   @@map("organizations")
 }
@@ -184,28 +188,28 @@ model User {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
-  sessions            Session[]
-  accounts            Account[]
-  twoFactors          TwoFactor[]
+  sessions              Session[]
+  accounts              Account[]
+  twoFactors            TwoFactor[]
   /// Listings this user owns (role OWNER, same organization: see listings_owner_role_check).
-  listings            Listing[]           @relation("OwnedListings")
-  bookings            Booking[]
-  reviews             Review[]
-  wishlists           Wishlist[]
-  invitationsSent     Invitation[]        @relation("InvitationsSent")
-  invitationsAccepted Invitation[]        @relation("InvitationsAccepted")
+  listings              Listing[]           @relation("OwnedListings")
+  bookings              Booking[]
+  reviews               Review[]
+  wishlists             Wishlist[]
+  invitationsSent       Invitation[]        @relation("InvitationsSent")
+  invitationsAccepted   Invitation[]        @relation("InvitationsAccepted")
   /// Field tasks assigned to this member (ADMIN or AGENT of the task's organization: tasks_assignee_check).
-  tasksAssigned       Task[]              @relation("TaskAssignee")
+  tasksAssigned         Task[]              @relation("TaskAssignee")
   /// Offline « Ma journée » changes this member sent (idempotency records).
-  taskSyncOperations  TaskSyncOperation[]
+  taskSyncOperations    TaskSyncOperation[]
   /// Breakdown reports (Pannes) this member wrote, and those assigned to them (ADMIN or AGENT: tickets_assignee_check).
-  ticketsReported     Ticket[]            @relation("TicketReporter")
-  ticketsAssigned     Ticket[]            @relation("TicketAssignee")
-  ticketEvents        TicketEvent[]
+  ticketsReported       Ticket[]            @relation("TicketReporter")
+  ticketsAssigned       Ticket[]            @relation("TicketAssignee")
+  ticketEvents          TicketEvent[]
   /// Owner portal (Lot 6b): this owner's monthly statements, the transfers Sigma recorded, the documents shared.
-  ownerStatements     OwnerStatement[]
-  ownerPayouts        OwnerPayout[]
-  ownerDocuments      OwnerDocument[]
+  ownerStatements       OwnerStatement[]
+  ownerPayouts          OwnerPayout[]
+  ownerDocuments        OwnerDocument[]
   /// Messagerie (Lot 8): the conversations this associé is in charge of.
   conversationsAssigned Conversation[]
   /// Lot 11: this owner's mandates and settings (approval threshold, residency, bank details); inspections done.
@@ -389,37 +393,37 @@ enum ListingStatus {
 }
 
 model Listing {
-  id                     String          @id @default(cuid())
-  category               Category        @default(HOME)
+  id                     String               @id @default(cuid())
+  category               Category             @default(HOME)
   /// Null for experiences.
   propertyType           PropertyType?
   title                  String
   description            String
   organizationId         String
-  organization           Organization    @relation(fields: [organizationId], references: [id])
+  organization           Organization         @relation(fields: [organizationId], references: [id])
   placeId                String
-  place                  Place           @relation(fields: [placeId], references: [id])
+  place                  Place                @relation(fields: [placeId], references: [id])
   /// The propriétaire. Never exposed by the public site or API (lib/server/catalog.ts).
   ownerId                String
-  owner                  User            @relation("OwnedListings", fields: [ownerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  owner                  User                 @relation("OwnedListings", fields: [ownerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   /// Existing rows and direct inserts are PUBLISHED; the back-office creates listings as it is told (DRAFT by default).
-  status                 ListingStatus   @default(PUBLISHED)
-  managementType         ManagementType  @default(MANAGED)
+  status                 ListingStatus        @default(PUBLISHED)
+  managementType         ManagementType       @default(MANAGED)
   /// Sigma's commission in basis points (2000 = 20 %), 0–10000 (listings_commission_bps_check). New listings take
   /// their organization's defaultCommissionBps. Always 0 for SUBLEASE (listings_sublease_commission_check): Sigma
   /// keeps the revenue and pays the owner a rent, so there is no commission to take.
-  commissionBps          Int             @default(2000)
+  commissionBps          Int                  @default(2000)
   /// Street address, internal (team, guest guide); the public site shows only the neighbourhood.
   address                String
-  city                   String          @default("Marrakech")
+  city                   String               @default("Marrakech")
   /// Règlement intérieur shown to guests (free text, one rule per line).
-  houseRules             String          @default("")
+  houseRules             String               @default("")
   /// Loi 80-14 authorisation (number and expiry); null while the application is pending.
   licenseNumber          String?
-  licenseExpiresAt       DateTime?       @db.Date
+  licenseExpiresAt       DateTime?            @db.Date
   /// Shortest stay, in nights (listings_min_nights_check: at least 1). A price rule can raise it for the stays that
   /// have a night in its dates (effectiveMinNights, lib/pricing/engine.ts). Enforced by quoteStay and the search.
-  minNights              Int             @default(1)
+  minNights              Int                  @default(1)
   /// Check-in / check-out time of this home in minutes after local midnight; null = the organization's.
   checkInMinutes         Int?
   checkOutMinutes        Int?
@@ -427,38 +431,38 @@ model Listing {
   /// departure (0–7, listings_booking_rules_check), for the site's bookings and in every iCal export (lib/channels/busy.ts).
   /// minNoticeDays: the earliest arrival is today + this many days (0 = same day allowed, 1 = no same-day booking;
   /// 0–30). Both are to be set the same on each platform by hand (iCal carries no rule).
-  preparationDays        Int             @default(0)
-  minNoticeDays          Int             @default(0)
+  preparationDays        Int                  @default(0)
+  minNoticeDays          Int                  @default(0)
   lat                    Float
   lng                    Float
   maxGuests              Int
-  bedrooms               Int             @default(0)
-  beds                   Int             @default(0)
-  bathrooms              Float           @default(0)
+  bedrooms               Int                  @default(0)
+  beds                   Int                  @default(0)
+  bathrooms              Float                @default(0)
   /// Centimes of dirham (MAD): per night for homes, per person for experiences. For homes this is the base price:
   /// price rules (PriceRule, lib/pricing/engine.ts) change it for some nights.
   priceCents             Int
-  cleaningFeeCents       Int             @default(0)
+  cleaningFeeCents       Int                  @default(0)
   /// Finances (Lot 6): who keeps this home's cleaning fees; null = the organization's financeCleaningBeneficiary
   /// (OWNER for a « gestion à distance » where the owner organizes the cleaning). Ignored for SUBLEASE (Sigma's).
   cleaningFeeBeneficiary FeeBeneficiary?
   /// SUBLEASE only: the monthly rent Sigma pays the owner (centimes of dirham, TTC), from subleaseRentFrom (a local
   /// date; null = always). Posted in the journal as SUBLEASE_RENT when a month is closed (listings_sublease_rent_check).
   subleaseRentCents      Int?
-  subleaseRentFrom       DateTime?       @db.Date
-  isGuestFavorite        Boolean         @default(false)
+  subleaseRentFrom       DateTime?            @db.Date
+  isGuestFavorite        Boolean              @default(false)
   /// Messagerie (Lot 8): automatic messages to this home's guests (before, during, after the stay). false = none at
   /// all; autoMessagesOff = the triggers turned off for this home only (the organization's templates say which exist).
-  autoMessagesEnabled    Boolean         @default(true)
+  autoMessagesEnabled    Boolean              @default(true)
   autoMessagesOff        AutoMessageTrigger[] @default([])
   /// Lot 9b: false = no service proposal (« ventes au bon moment ») for this home's stays, neither in the automatic
   /// messages nor in the guide.
-  upsellEnabled          Boolean         @default(true)
+  upsellEnabled          Boolean              @default(true)
   /// Denormalised from Review (the site's reviews only: source SITE); kept in sync by lib/server/reviews.ts.
   ratingAvg              Float?
-  reviewCount            Int             @default(0)
-  createdAt              DateTime        @default(now())
-  updatedAt              DateTime        @default(now()) @updatedAt
+  reviewCount            Int                  @default(0)
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @default(now()) @updatedAt
 
   photos               Photo[]
   amenities            ListingAmenity[]
@@ -499,6 +503,7 @@ model Listing {
   revenueSuggestions   RevenueSuggestion[]
   revenueNightPrices   RevenueNightPrice[]
   revenuePriceChanges  RevenuePriceChange[]
+  aiListingDrafts      AiListingDraft[]
 
   /// Target of bookings' (listingId, organizationId) foreign key: a booking is always in its listing's organization.
   @@unique([id, organizationId])
@@ -1273,29 +1278,29 @@ model GuideLink {
 /// (lib/server/declarations/purge.ts), leaving an IdentityPurge trace. Never for an owner block
 /// (travelers_booking_check trigger).
 model Traveler {
-  id             String       @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  bookingId      String
-  booking        Booking      @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  identityEnc    String
-  isMinor        Boolean      @default(false)
-  guardianId     String?
-  guardian       Traveler?    @relation("TravelerGuardian", fields: [guardianId], references: [id], onDelete: SetNull)
-  minors         Traveler[]   @relation("TravelerGuardian")
+  id              String       @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  bookingId       String
+  booking         Booking      @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  identityEnc     String
+  isMinor         Boolean      @default(false)
+  guardianId      String?
+  guardian        Traveler?    @relation("TravelerGuardian", fields: [guardianId], references: [id], onDelete: SetNull)
+  minors          Traveler[]   @relation("TravelerGuardian")
   /// Declared to the authorities (télé-déclaration done) and by whom (plain id).
-  declaredAt     DateTime?
-  declaredById   String?
+  declaredAt      DateTime?
+  declaredById    String?
   /// Plain ids of who typed and last changed the fiche (null: the guest, online check-in).
-  createdById    String?
-  updatedById    String?
+  createdById     String?
+  updatedById     String?
   /// Lot 9a: typed by the guest in the online check-in; such a fiche is « à vérifier » until a team member validates
   /// the check-in (verifiedAt, verifiedById: plain id). Never declared nor exported before (travelers_identity_check).
-  submittedOnline Boolean     @default(false)
-  verifiedAt     DateTime?
-  verifiedById   String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  submittedOnline Boolean      @default(false)
+  verifiedAt      DateTime?
+  verifiedById    String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
   documents TravelerDocument[]
 
@@ -2284,43 +2289,43 @@ enum ExpenseStatus {
 /// VALIDATED → REVERSED with the reversal's fields, or adding a receipt that was missing); reversing writes the
 /// opposite entry. ticketId: the breakdown (Pannes) it pays for, a plain id checked by the code (same home).
 model Expense {
-  id                 String          @id @default(cuid())
-  organizationId     String
-  organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  listingId          String
-  listing            Listing         @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  id                  String          @id @default(cuid())
+  organizationId      String
+  organization        Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId           String
+  listing             Listing         @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   /// The home's owner when validated (plain id).
-  ownerId            String?
-  ticketId           String?
-  date               DateTime        @db.Date
-  category           ExpenseCategory
-  description        String
-  supplier           String          @default("")
+  ownerId             String?
+  ticketId            String?
+  date                DateTime        @db.Date
+  category            ExpenseCategory
+  description         String
+  supplier            String          @default("")
   /// TTC, centimes of dirham, > 0.
-  amountCents        Int
-  paidBy             ExpensePayer
-  rebillToOwner      Boolean
-  receiptKey         String?         @unique
-  receiptContentType String?
-  receiptSize        Int?
-  status             ExpenseStatus   @default(DRAFT)
-  createdById        String?
-  validatedAt        DateTime?
-  validatedById      String?
-  reversedAt         DateTime?
-  reversedById       String?
-  reversalReason     String?
+  amountCents         Int
+  paidBy              ExpensePayer
+  rebillToOwner       Boolean
+  receiptKey          String?         @unique
+  receiptContentType  String?
+  receiptSize         Int?
+  status              ExpenseStatus   @default(DRAFT)
+  createdById         String?
+  validatedAt         DateTime?
+  validatedById       String?
+  reversedAt          DateTime?
+  reversedById        String?
+  reversalReason      String?
   /// Lot 11: the owner's approval, needed before validation when the expense is rebilled to the owner and above the
   /// threshold the owner set (OwnerSettings.expenseApprovalThresholdCents; lib/quality/approval.ts). PENDING = waiting
   /// for the owner (the draft can't be validated); APPROVED = the owner agreed (validated at once); REFUSED = the
   /// owner refused (stays a draft: change it — which asks again — or delete it). Decided by the owner (plain id).
-  approvalStatus     ExpenseApproval @default(NOT_REQUIRED)
+  approvalStatus      ExpenseApproval @default(NOT_REQUIRED)
   approvalRequestedAt DateTime?
-  approvalDecidedAt  DateTime?
+  approvalDecidedAt   DateTime?
   approvalDecidedById String?
-  approvalNote       String?
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @updatedAt
+  approvalNote        String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
 
   @@index([organizationId, status, date])
   @@index([listingId, date])
@@ -2562,28 +2567,28 @@ model Conversation {
 /// « manual:copy », or the provider's name). attachments: [{ key, name, contentType, size }] in lib/storage,
 /// encrypted (lib/secrets/messaging.ts). authorId / sentById: plain ids of the team member (null: the system).
 model Message {
-  id               String           @id @default(cuid())
-  organizationId   String
-  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  conversationId   String
-  conversation     Conversation     @relation(fields: [conversationId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  direction        MessageDirection
-  channel          MessageChannel
-  bodyEnc          String
-  language         String?
-  translationEnc   String?
+  id                  String           @id @default(cuid())
+  organizationId      String
+  organization        Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversationId      String
+  conversation        Conversation     @relation(fields: [conversationId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  direction           MessageDirection
+  channel             MessageChannel
+  bodyEnc             String
+  language            String?
+  translationEnc      String?
   translationLanguage String?
-  attachments      Json             @default("[]")
-  externalId       String?
-  inboundEmailId   String?
-  deliveryStatus   MessageDelivery?
-  sentVia          String?
-  sentAt           DateTime?
-  sentById         String?
-  authorId         String?
+  attachments         Json             @default("[]")
+  externalId          String?
+  inboundEmailId      String?
+  deliveryStatus      MessageDelivery?
+  sentVia             String?
+  sentAt              DateTime?
+  sentById            String?
+  authorId            String?
   /// The automatic message it was made from, if any.
-  autoMessage      AutoMessage?
-  createdAt        DateTime         @default(now())
+  autoMessage         AutoMessage?
+  createdAt           DateTime         @default(now())
 
   @@unique([organizationId, channel, externalId])
   @@index([conversationId, createdAt])
@@ -2740,18 +2745,18 @@ model OwnerSettings {
 /// A room of a home for the inspections (Lot 11), with its reference photo (« comme il faut »): stored by lib/storage
 /// under inspections/<organizationId>/<listingId>/ref-…, served by /media to the organization's staff.
 model InspectionRoom {
-  id             String            @id @default(cuid())
-  organizationId String
-  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  listingId      String
-  listing        Listing           @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  name           String
-  position       Int
+  id                 String       @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId          String
+  listing            Listing      @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  name               String
+  position           Int
   /// What to look at (« lits faits, coussins alignés »).
-  instructions   String            @default("")
-  referenceKey   String?           @unique
+  instructions       String       @default("")
+  referenceKey       String?      @unique
   referenceUpdatedAt DateTime?
-  createdAt      DateTime          @default(now())
+  createdAt          DateTime     @default(now())
 
   checks InspectionCheck[]
 
@@ -3091,4 +3096,118 @@ model RevenuePriceChange {
   @@index([listingId, createdAt])
   @@index([batchId])
   @@map("revenue_price_changes")
+}
+
+// ─── Lot 13 : intelligence artificielle (lib/ai/, lib/server/ai/) ───────────────────────────────────────────────
+
+/// The organization's AI settings. No row = everything off. A feature runs only when the provider is configured
+/// (DEEPSEEK_API_KEY), the associés acknowledged the data-transfer notice (noticeAcceptedAt) and the feature is on.
+/// Quotas: per calendar month (UTC = Marrakech), requests and tokens; 0 = nothing allowed. model: null = the
+/// provider's default (DEEPSEEK_MODEL, else deepseek-chat).
+model AiSettings {
+  organizationId      String       @id
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  listingText         Boolean      @default(false)
+  messageTranslation  Boolean      @default(false)
+  reviewReply         Boolean      @default(false)
+  dailySummary        Boolean      @default(false)
+  dailySummaryEmail   Boolean      @default(false)
+  messageToTask       Boolean      @default(false)
+  monthlyRequestQuota Int          @default(300)
+  monthlyTokenQuota   Int          @default(600000)
+  model               String?
+  noticeAcceptedAt    DateTime?
+  noticeAcceptedById  String?
+  updatedAt           DateTime     @updatedAt
+
+  @@map("ai_settings")
+}
+
+enum AiKind {
+  LISTING_TEXT
+  MESSAGE_TRANSLATION
+  REVIEW_REPLY
+  DAILY_SUMMARY
+  MESSAGE_TO_TASK
+}
+
+/// PENDING: reserved before the call (counts in the request quota); OK; ERROR (provider failed, bad output);
+/// REFUSED (quota reached: nothing sent).
+enum AiUsageStatus {
+  PENDING
+  OK
+  ERROR
+  REFUSED
+}
+
+/// The journal of every AI request (Lot 13): kind, who (null: the worker), what it was about (target), provider,
+/// model, tokens, real cost (millionths of a US dollar, the provider's currency), how many values were replaced by
+/// placeholders before sending. Never the text sent or received.
+model AiUsage {
+  id               String        @id @default(cuid())
+  organizationId   String
+  organization     Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kind             AiKind
+  status           AiUsageStatus @default(PENDING)
+  actorId          String?
+  targetType       String?
+  targetId         String?
+  provider         String
+  model            String
+  promptTokens     Int           @default(0)
+  cachedTokens     Int           @default(0)
+  completionTokens Int           @default(0)
+  costMicroUsd     Int           @default(0)
+  redactions       Int           @default(0)
+  durationMs       Int?
+  errorCode        String?
+  createdAt        DateTime      @default(now())
+
+  @@index([organizationId, createdAt])
+  @@map("ai_usage")
+}
+
+enum AiDraftStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+/// A listing text written or translated by the AI, to review (Lot 13): accepted in French, it replaces the fiche's
+/// title and description; accepted in another language, it is the home's validated text in that language.
+model AiListingDraft {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  listingId      String
+  listing        Listing       @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  locale         String
+  title          String
+  description    String
+  status         AiDraftStatus @default(PENDING)
+  usageId        String?
+  createdById    String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId, listingId, createdAt])
+  @@map("ai_listing_drafts")
+}
+
+/// The associés' daily summary (Lot 13), written by the worker each morning from aggregated figures (no guest's
+/// identity). One per organization and day.
+model AiDailySummary {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  day            DateTime     @db.Date
+  text           String
+  facts          Json
+  usageId        String?
+  emailedAt      DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, day])
+  @@map("ai_daily_summaries")
 }

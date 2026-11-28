@@ -71,7 +71,8 @@ test("the associés: proposals and conversion, reviews with a reply from a templ
   await item.getByText("Répondre").click();
   await item.getByTestId("reply-template").selectOption("mixed");
   await expect(item.locator('textarea[name="reply"]')).toHaveValue(/Merci Tom pour votre retour/);
-  await expect(item.getByTestId("reply-ai-disabled")).toBeDisabled();
+  // The AI draft is off by default (tests/e2e/ia.spec.ts turns it on for a while, in parallel).
+  await expect(item.getByTestId(/^reply-ai(-disabled)?$/)).toBeVisible();
 
   await page.goto("/admin/voyageurs-signales");
   await expect(page.getByTestId("guest-flag-notice")).toContainText("Texte provisoire");

@@ -62,6 +62,9 @@ import { db } from "./db";
  * Lot 9c, the internal list of guests with a problem: an entry created (stay, category), deleted (by hand or on an
  * erasure request: counts only, never the e-mail or phone typed), the purge (counts), the retention setting — never
  * the note, the guest's name, e-mail or phone.
+ * Lot 13, AI (lib/server/ai/): the AI settings (switches, quotas, model, notice given or withdrawn), listing drafts
+ * created, accepted (edited or not, French = the fiche changed) and rejected, a ticket created from a message's
+ * suggestion. Every AI request itself is in ai_usage (kind, who, target, tokens, cost, redactions — never a text).
  */
 
 export type AuditAction =
@@ -252,7 +255,12 @@ export type AuditAction =
   | "revenue_event.created"
   | "revenue_event.updated"
   | "revenue_event.deleted"
-  | "revenue_event.provisional_added";
+  | "revenue_event.provisional_added"
+  | "ai.settings_updated"
+  | "ai.listing_draft_created"
+  | "ai.listing_draft_accepted"
+  | "ai.listing_draft_rejected"
+  | "ai.ticket_from_message";
 
 export interface AuditEntry {
   organizationId: string;
