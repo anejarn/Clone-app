@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "lib/generated/**",
+    // Production bundles of the worker and scripts (scripts/build-worker.mjs).
+    "dist/**",
   ]),
 ]);
 

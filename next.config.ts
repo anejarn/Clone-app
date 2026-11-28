@@ -9,6 +9,9 @@ import type { NextConfig } from "next";
 const DEV_ORIGINS = ["127.0.0.1", "[::1]", "10.*.*.*", "192.168.*.*", ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*.*`)];
 
 const nextConfig: NextConfig = {
+  // The production image (Dockerfile) builds with NEXT_OUTPUT=standalone: .next/standalone holds the server and only
+  // the node_modules it uses. Local `pnpm build && pnpm start` (and the e2e suite) keep the default output.
+  ...(process.env.NEXT_OUTPUT === "standalone" && { output: "standalone" as const }),
   cacheComponents: true,
   ...(process.env.NODE_ENV !== "production" && { allowedDevOrigins: DEV_ORIGINS }),
   partialPrefetching: true,

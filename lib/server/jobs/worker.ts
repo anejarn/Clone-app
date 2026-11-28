@@ -11,10 +11,12 @@ import { purgeDonePriceReminders, purgeInboundEmails } from "../channels/email/p
 import { jobLocker } from "./locks";
 import { runAutoMessages } from "../messaging/auto";
 import { purgeGuestFlags } from "../admin/guest-flags";
+import { recordHeartbeat } from "../health";
 
 /**
  * The background worker (scripts/worker.ts, `pnpm worker`: a process of its own, never inside a web request). Each
  * tick (every 30 s):
+ * - writes the worker's heartbeat (worker_heartbeats, read by GET /api/health);
  * - reads the iCal feeds that are due (each every 10 minutes ± 1 min; lib/server/channels/sync.ts), a few at a time;
  * - tells the associés about feeds not read successfully for more than an hour (once per feed);
  * - reads the booking e-mails of the pull sources (lib/channels/email/sources.ts: none until a receiving service is
@@ -184,7 +186,15 @@ export async function syncDueFeeds(now = new Date()): Promise<{ read: number; sk
   return { read, skipped };
 }
 
+const WORKER_STARTED_AT = new Date();
+
 export async function tick(): Promise<void> {
+  // The heartbeat first (GET /api/health: the worker is « down » after 3 minutes without one).
+  try {
+    await recordHeartbeat(WORKER_STARTED_AT);
+  } catch (e) {
+    console.error(`[worker] heartbeat: ${(e as Error).message}`);
+  }
   try {
     const r = await syncDueFeeds();
     if (r.read) console.log(`[worker] ${r.read} calendrier(s) lu(s)`);

@@ -1721,6 +1721,18 @@ model ScheduledJob {
   @@map("scheduled_jobs")
 }
 
+/// The background worker's heartbeat (one row per worker process, keyed by host name and pid): beatAt is written at
+/// the start of every tick (every 30 s). GET /api/health reports the age of the most recent one; rows not seen for a
+/// day are removed by the worker itself. No personal data.
+model WorkerHeartbeat {
+  worker    String   @id
+  startedAt DateTime
+  beatAt    DateTime
+
+  @@index([beatAt])
+  @@map("worker_heartbeats")
+}
+
 // ---------- Conciergerie (Lot 4b) ----------
 
 /// What a service is (and a partner's main trade): voiture, activité, transfert, chef, hammam, ménage, courses, autre.

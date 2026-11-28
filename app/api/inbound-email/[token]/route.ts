@@ -1,13 +1,11 @@
 import { MAX_EMAIL_BYTES, ingestInboundEmail } from "@/lib/server/channels/email/process";
-import { organizationOfInboundToken } from "@/lib/server/channels/email/address";
 import { AppError } from "@/lib/server/errors";
-import { errorResponse, handle, readBodyBytes } from "@/lib/server/http";
-import { inboundLimits } from "@/lib/server/channels/email/limits";
-import { clientKey } from "@/lib/server/rate-limit";
+import { handle, readBodyBytes } from "@/lib/server/http";
+import { webhookOrganization } from "@/lib/server/channels/email/webhook";
 
 /**
  * POST /api/inbound-email/<token>: the organization's receiving address for the platforms' booking e-mails (Lot 7b),
- * for whichever receiving service is chosen (none yet). No session: the 256-bit token (Synchronisation → E-mails) is
+ * for any receiving service that posts raw messages (Brevo's parsed JSON: ./brevo/[token]). No session: the 256-bit token (Synchronisation → E-mails) is
  * the key, looked up by its SHA-256; unknown or revoked → 404. Bodies:
  * - the raw message: Content-Type message/rfc822 (or text/plain, application/octet-stream);
  * - JSON { "raw": "<the message>", "encoding": "base64" | "utf8" (default utf8) };
@@ -60,16 +58,9 @@ async function messageOf(request: Request): Promise<Uint8Array> {
 }
 
 export const POST = handle(async (request: Request, ctx: RouteContext<"/api/inbound-email/[token]">) => {
-  const client = clientKey(request.headers);
-  if (client && inboundLimits.badTokens.blocked(client)) return errorResponse(429, "TOO_MANY_REQUESTS", "Trop de tentatives.");
-  const organizationId = await organizationOfInboundToken((await ctx.params).token);
-  if (!organizationId) {
-    if (client) inboundLimits.badTokens.fail(client);
-    return errorResponse(404, "NOT_FOUND", "Adresse inconnue.");
-  }
-  if (!inboundLimits.perOrganization.take(organizationId)) return errorResponse(429, "TOO_MANY_REQUESTS", "Trop de messages : réessayez dans quelques minutes.");
+  const organizationId = await webhookOrganization(request, (await ctx.params).token);
+  if (organizationId instanceof Response) return organizationId;
   const raw = await messageOf(request);
   const r = await ingestInboundEmail({ organizationId, raw, via: "WEBHOOK" });
   return Response.json({ id: r.id, status: r.status, duplicate: r.duplicate }, { status: 202, headers });
 });
-

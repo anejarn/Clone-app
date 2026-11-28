@@ -1,0 +1,20 @@
+# Caddy in front of Sigma (docker-compose.prod.yml): automatic HTTPS (Let's Encrypt), HTTP → HTTPS, HTTP/3.
+{
+	email {$ACME_EMAIL}
+}
+
+{$SIGMA_DOMAIN} {
+	encode zstd gzip
+	# Uploads: listing photos (5 MB) and inbound booking e-mails (Brevo JSON, 12 MB at most).
+	request_body {
+		max_size 15MB
+	}
+	reverse_proxy web:3000 {
+		# Streaming (Suspense) must not be buffered.
+		flush_interval -1
+	}
+	log {
+		output stdout
+		format console
+	}
+}

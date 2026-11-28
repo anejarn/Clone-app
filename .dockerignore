@@ -1,0 +1,16 @@
+.git
+.next
+node_modules
+dist
+uploads
+backups
+test-results
+playwright-report
+coverage
+docs
+design
+*.log
+.env
+.env.*
+!docker/env.production.example
+tsconfig.tsbuildinfo

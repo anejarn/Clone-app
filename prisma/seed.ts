@@ -64,6 +64,8 @@ import {
 import { encryptFlagNote, guestFlagKeys } from "../lib/secrets/guest-flags";
 
 const DEMO_DOMAINS = ["@demo.sigma.test", "@demo.nidou.fr"];
+/** Demo only: 10,80 MAD per euro (millionths of MAD), shown as indicative EUR amounts (statements, public listing page). */
+const DEMO_EUR_RATE_MICROS = 10_800_000;
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 async function main() {
@@ -123,8 +125,10 @@ async function main() {
 
   const org = await prisma.organization.upsert({
     where: { slug: SIGMA_ORG.slug },
-    create: SIGMA_ORG,
-    update: { name: SIGMA_ORG.name },
+    // Demo EUR rate (Finances → Paramètres): 10,80 MAD per euro, so that a fresh demo shows the EUR amounts. The
+    // associés set the real rate themselves; a real organization starts without one (MAD only).
+    create: { ...SIGMA_ORG, statementEurRateMicros: DEMO_EUR_RATE_MICROS },
+    update: { name: SIGMA_ORG.name, statementEurRateMicros: DEMO_EUR_RATE_MICROS },
     select: { id: true, defaultCommissionBps: true },
   });
   const organizationId = org.id;

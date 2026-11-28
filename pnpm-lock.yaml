@@ -108,6 +108,9 @@ importers:
       dotenv:
         specifier: ^18.0.7
         version: 18.0.7
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       eslint:
         specifier: ^9
         version: 9.39.5(jiti@2.7.0)

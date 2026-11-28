@@ -51,3 +51,6 @@ next-env.d.ts
 
 # uploaded files (lib/storage/local.ts)
 /uploads/
+
+# production bundles of the worker and scripts (scripts/build-worker.mjs)
+/dist/

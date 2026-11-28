@@ -1,0 +1,104 @@
+# Sigma — production (docs/DEPLOIEMENT.md). One image (Dockerfile), several services:
+#   docker compose -f docker-compose.prod.yml --env-file .env.production build
+#   docker compose -f docker-compose.prod.yml --env-file .env.production run --rm migrate     # each new version, first
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+# Managed PostgreSQL (OVHcloud Public Cloud Databases): leave the « db » profile off and point DATABASE_URL at it.
+# Single VPS with its own PostgreSQL: add `--profile local-db` to every command (DATABASE_URL host « db »).
+# Backups: `--profile backup run --rm backup` from the host's cron (scripts/backup.sh, docs/DEPLOIEMENT.md).
+
+x-app: &app
+  image: ${SIGMA_IMAGE:-sigma:latest}
+  build:
+    context: .
+    dockerfile: Dockerfile
+    # `next build` reads the (migrated) database: BUILD_DATABASE_URL, reachable from the host (managed database: same as
+    # DATABASE_URL; local-db profile: 127.0.0.1:5432). Passed as a build secret, never stored in the image.
+    network: host
+    secrets: [database_url]
+  env_file: ["${SIGMA_ENV_FILE:-.env.production}"]
+  restart: unless-stopped
+  volumes:
+    - uploads:/data/uploads
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  web:
+    <<: *app
+    command: ["node", "server.js"]
+    expose: ["3000"]
+
+  worker:
+    <<: *app
+    command: ["node", "dist/scripts/worker.mjs"]
+    # Alive while it writes its heartbeat (GET /api/health on the web side says how old it is).
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.kill(1, 0)"]
+      interval: 60s
+
+  # One-off: `run --rm migrate`. Its own small image (Dockerfile target « migrate »): builds without a database.
+  migrate:
+    image: ${SIGMA_MIGRATE_IMAGE:-sigma-migrate:latest}
+    build: { context: ., dockerfile: Dockerfile, target: migrate }
+    env_file: ["${SIGMA_ENV_FILE:-.env.production}"]
+    command: ["prisma-migrate"]
+    restart: "no"
+    profiles: [tools]
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on: [web]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SIGMA_DOMAIN: ${SIGMA_DOMAIN:?SIGMA_DOMAIN is required, e.g. app.sigma.ma}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required (Let's Encrypt notices)}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # Optional: PostgreSQL 16 on the same VPS (profile local-db). Not exposed outside the Docker network.
+  db:
+    image: postgres:16
+    profiles: [local-db]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sigma}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required with the local-db profile}
+      POSTGRES_DB: ${POSTGRES_DB:-sigma}
+    # Reachable from the host only (the app's build and the backups); never from outside.
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sigma}"]
+      interval: 10s
+      retries: 10
+
+  # Backups (scripts/backup.sh): pg_dump + uploads, encrypted, rotated, optionally copied to Object Storage.
+  backup:
+    build: { context: ., dockerfile: docker/backup.Dockerfile }
+    image: ${SIGMA_BACKUP_IMAGE:-sigma-backup:latest}
+    profiles: [backup]
+    restart: "no"
+    env_file: ["${SIGMA_ENV_FILE:-.env.production}"]
+    volumes:
+      - uploads:/data/uploads:ro
+      - ${BACKUP_HOST_DIR:-/var/backups/sigma}:/backups
+      - ${BACKUP_KEY_HOST_FILE:-/etc/sigma/backup.key}:/run/secrets/backup.key:ro
+    environment:
+      UPLOAD_DIR: /data/uploads
+      BACKUP_DIR: /backups
+      BACKUP_KEY_FILE: /run/secrets/backup.key
+
+secrets:
+  database_url:
+    environment: BUILD_DATABASE_URL
+
+volumes:
+  uploads:
+  pgdata:
+  caddy_data:
+  caddy_config:
