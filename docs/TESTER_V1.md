@@ -173,6 +173,17 @@ Sigma propose automatiquement des services au bon moment du séjour : avec le me
 6. **Documents** (coffre-fort) : mandats, autorisations, assurances, relevés, certificats ; ajoute une attestation d'assurance avec sa date de validité → le certificat de conformité passe « Assurance : conforme ».
 7. Relevé d'un propriétaire **non résident** (démo : Karim Alaoui, France) : section « Transfert des revenus — Office des changes, format à valider avec la banque ». Son logement en gestion à distance « au nom du propriétaire » : le relevé déduit ce qu'il a encaissé.
 
+### Tester la gestion des revenus
+
+1. Avec `amine@demo.sigma.test`, **Revenus** : chaque logement avec son prix de base, son prix plancher et plafond, son mode et ses suggestions à valider (démo : deux logements en « Suggestions à valider », un en « Automatique » à 10 % par jour ; les autres « À configurer »).
+2. Ouvre un logement « Suggestions à valider », **Recalculer les suggestions** : une ligne par nuit libre des 180 prochains jours dont le prix change, avec le prix actuel, le prix suggéré, l'écart et les **raisons** (événement, remplissage élevé ou faible, dernière minute, réservation lointaine, nuit isolée entre deux réservations avec séjour minimum réduit, plancher ou plafond). Aucun prix ne descend sous le plancher ni ne dépasse le plafond.
+3. Coche quelques nuits → **Accepter la sélection** : le prix de ces nuits change partout (fiche logement, réservation, **Prix → Calendrier des prix** « Gestion des revenus ») et **Synchronisation → Prix à reporter** affiche « Prix par nuit » pour chaque plateforme connectée. **Refuser la sélection** : la suggestion n'est plus proposée. **Tout accepter** : toutes d'un coup.
+4. **Historique des prix** : chaque modification (qui, quand, avant → après) ; **Annuler** remet les prix d'avant (refusé si la nuit a changé depuis).
+5. Passe un logement en **Automatique** (variation maximale par jour, par exemple 10 %) puis, sur la page Revenus, **Appliquer le mode automatique maintenant** : les prix bougent d'au plus 10 % vers la suggestion ; un second clic le même jour ne change rien (le serveur le fait chaque matin à 5 h 40).
+6. **Calendrier des événements** : la liste provisoire 2027 (vacances françaises, espagnoles et belges, Ramadan et Aïds **à vérifier**, festivals, emplacements Coupe du monde 2030) ; modifie un pourcentage ou passe-le en montant fixe, ajoute un événement, supprime-le. **Paramètres de l'agence** (en bas de Revenus) : seuils et ajustements, puis Recalculer.
+7. **Rapport mensuel** (bas de la page du logement) : remplissage, prix moyen, revenu par nuit disponible des 6 derniers mois, comparé au mois précédent et au même mois de l'an dernier, avec le nombre de suggestions acceptées.
+8. Avec `agent1@demo.sigma.test` : Revenus n'existe pas.
+
 ## 5. Valeurs provisoires à confirmer avant la vraie mise en service
 
 - Délai de conservation des pièces d'identité (365 jours provisoire) — avocat / CNDP.
@@ -189,7 +200,8 @@ Sigma propose automatiquement des services au bon moment du séjour : avec le me
 - Voyageurs signalés : notice loi 09-08 et durée de conservation (730 jours) à valider par l'avocat, déclaration CNDP de ce traitement.
 - Qualité et mandats : formule et seuils du score qualité (70, baisse de 10 points), préavis de résiliation (30 jours), commissions par défaut (20 % / 15 %), libellé du certificat de conformité (avocat), écritures de l'option « au nom du propriétaire » (comptable), section Office des changes des relevés (**format à valider avec la banque**), impression du compte bancaire (4 derniers caractères seulement).
 - Enregistrement en ligne : notice loi 09-08 / RGPD et formulation de la signature du règlement intérieur (valeur probante, loi 53-05) à valider par l'avocat ; pièce d'identité photographiée par le voyageur acceptée telle quelle ou vérifiée à l'arrivée (choix des associés).
+- Gestion des revenus : dates de la liste provisoire des événements (surtout Ramadan et Aïds, vacances scolaires) et leurs pourcentages ; seuils par défaut (remplissage 80 % / 40 %, dernière minute −15 % sous 7 jours, lointain +10 % à 120 jours, nuits isolées −15 % jusqu'à 2 nuits) ; prix plancher de chaque logement **à convenir avec le propriétaire** ; variation maximale par jour en automatique (10 %).
 
 ## Pas encore livré
 
-Le lot 8 est terminé (messagerie et tableau de bord). Du lot 9 : l'enregistrement en ligne, les ventes au bon moment, la demande d'avis et la liste des voyageurs signalés sont livrés ; l'assistant IA sur WhatsApp et le brouillon de réponse aux avis par IA attendent le choix du fournisseur d'IA. Restent les lots 10 à 13 (logement connecté, qualité, gestion des revenus, IA) et le choix des fournisseurs WhatsApp, e-mail, traduction et IA. Paiement en ligne des services : V2 (CMI).
+Le lot 8 est terminé (messagerie et tableau de bord). Du lot 9 : l'enregistrement en ligne, les ventes au bon moment, la demande d'avis et la liste des voyageurs signalés sont livrés ; l'assistant IA sur WhatsApp et le brouillon de réponse aux avis par IA attendent le choix du fournisseur d'IA. Les lots 11 (qualité) et 12 (gestion des revenus, sans données de marché externes : V2) sont livrés. Restent les lots 10 et 13 (logement connecté, IA) et le choix des fournisseurs WhatsApp, e-mail, traduction et IA. Paiement en ligne des services : V2 (CMI).

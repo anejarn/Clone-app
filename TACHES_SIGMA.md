@@ -167,11 +167,11 @@ Référence : Breezeway pour les inspections, les portails propriétaires de Gue
 
 Référence : PriceLabs et les outils de prix dynamique intégrés des grands logiciels.
 
-- [ ] Prix de base, prix plancher fixé avec le propriétaire, prix plafond.
-- [ ] Calendrier des événements de Marrakech et du Maroc (vacances françaises, espagnoles et belges, Ramadan et Aïd, festivals, matchs de la CAN et de la Coupe du monde 2030) avec ajustements.
-- [ ] Ajustements selon le taux de remplissage, le délai avant l'arrivée et les nuits isolées entre deux réservations.
-- [ ] Au départ : suggestions de prix à valider ; puis mode automatique par logement.
-- [ ] Rapport mensuel par logement : revenu par nuit disponible comparé aux mois précédents.
+- [x] Prix de base, prix plancher fixé avec le propriétaire, prix plafond. *Revenus → fiche du logement ; toute suggestion et tout prix automatique restent entre plancher et plafond.*
+- [x] Calendrier des événements de Marrakech et du Maroc (vacances françaises, espagnoles et belges, Ramadan et Aïd, festivals, matchs de la CAN et de la Coupe du monde 2030) avec ajustements. *Liste provisoire 2027 (dates à vérifier, Ramadan et Aïds approximatifs, emplacements CAN / Coupe du monde 2030), modifiable par les associés, ajustement en % ou en MAD par nuit.*
+- [x] Ajustements selon le taux de remplissage, le délai avant l'arrivée et les nuits isolées entre deux réservations. *Paramètres de l'agence ; nuits isolées : remise et séjour minimum réduit.*
+- [x] Au départ : suggestions de prix à valider ; puis mode automatique par logement. *Accepter / refuser une à une ou en masse, raisons affichées ; automatique chaque matin avec variation maximale par jour, historique et annulation ; les prix changés vont dans « Prix à reporter ».*
+- [x] Rapport mensuel par logement : revenu par nuit disponible comparé aux mois précédents. *Et au même mois de l'an dernier, avec prix moyen, remplissage et suggestions acceptées.*
 
 ## Lot 13 — Intelligence artificielle dans tout l'outil
 

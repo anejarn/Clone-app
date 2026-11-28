@@ -36,7 +36,10 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
   const from = parseDay(one(sp.du)) ?? today;
   const cal = bien ? await priceCalendarFor(organizationId, bien, from, days) : null;
   const select = "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 outline-none focus:border-ink focus:ring-1 focus:ring-ink";
-  const rules = cal ? [...new Map(cal.days.flatMap((d) => (d.rule ? [[d.rule.id, d.rule] as const] : []))).values()] : [];
+  // Lot 12: the revenue prices of the nights read as one « Gestion des revenus » rule, linked to the home's revenue page.
+  const rules = cal
+    ? [...new Map(cal.days.flatMap((d) => (d.rule ? [[d.rule.id.startsWith("revenue:") ? "revenue" : d.rule.id, d.rule.id.startsWith("revenue:") ? { ...d.rule, id: "revenue" } : d.rule] as const] : []))).values()]
+    : [];
 
   return (
     <AdminPage
@@ -104,7 +107,7 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
               {rules.map((r, i) => (
                 <span key={r.id}>
                   {i > 0 && ", "}
-                  <Link href={`/admin/prix/${r.id}`} className="font-medium text-ink underline underline-offset-2">
+                  <Link href={r.id === "revenue" ? `/admin/revenus/${cal.listing.id}` : `/admin/prix/${r.id}`} className="font-medium text-ink underline underline-offset-2">
                     {r.name}
                   </Link>
                 </span>

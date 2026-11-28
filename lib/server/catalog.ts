@@ -47,12 +47,25 @@ export async function bookableBetween(orgId: string, checkin: Date, checkout: Da
   const daysAhead = Math.round((checkin.getTime() - today.getTime()) / DAY);
   const stay = stayNights(checkin, checkout);
   const raising = (await pricingRules(orgId, { from: checkin, to: checkout, minNightsAbove: nights })).filter((r) => stay.some((n) => ruleCoversNight(r, n)));
-  if (raising.some((r) => r.listingIds === null)) return { AND: [{ id: { in: [] } }] };
-  const excluded = [...new Set(raising.flatMap((r) => r.listingIds ?? []))];
+  // Lot 12: homes whose every night of the stay has a revenue price lowering the minimum stay to it (isolated gaps).
+  const capped = await db.revenueNightPrice.groupBy({
+    by: ["listingId"],
+    where: { organizationId: orgId, night: { gte: checkin, lt: checkout }, minNights: { lte: nights } },
+    _count: { _all: true },
+  });
+  const shortOk = capped.filter((c) => c._count._all === stay.length).map((c) => c.listingId);
+  if (raising.some((r) => r.listingIds === null) && !shortOk.length) return { AND: [{ id: { in: [] } }] };
+  const everyRaised = raising.some((r) => r.listingIds === null);
+  const excluded = [...new Set(raising.flatMap((r) => r.listingIds ?? []))].filter((id) => !shortOk.includes(id));
+  const minStay: Prisma.ListingWhereInput = shortOk.length ? { OR: [{ minNights: { lte: nights } }, { id: { in: shortOk } }] } : { minNights: { lte: nights } };
   return {
     // Free on the nights, widened by each home's preparation days (lot 7: 0–7, one branch per value).
     OR: Array.from({ length: PREPARATION_DAYS_MAX + 1 }, (_, n) => ({ preparationDays: n, ...availableAround(checkin, checkout, n) })),
-    AND: [{ minNights: { lte: nights } }, { minNoticeDays: { lte: Math.max(daysAhead, 0) } }, ...(excluded.length ? [{ id: { notIn: excluded } }] : [])],
+    AND: [
+      minStay,
+      { minNoticeDays: { lte: Math.max(daysAhead, 0) } },
+      ...(everyRaised ? [{ id: { in: shortOk } }] : excluded.length ? [{ id: { notIn: excluded } }] : []),
+    ],
   };
 }
 

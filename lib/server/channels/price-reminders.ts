@@ -8,7 +8,11 @@ import {
   listingPriceChanged,
   listingSnapshot,
   mergeSnapshots,
+  nightLabel,
+  nightOfLabel,
+  nightValue,
   parseLines,
+  sortNightLines,
   ruleSnapshot,
   type ListingPriceShape,
   type ReminderLine,
@@ -48,13 +52,19 @@ async function upsert(
   tx: Prisma.TransactionClient,
   organizationId: string,
   feed: { id: string; listingId: string; source: BookingSource },
-  subject: { key: string; label: string; periodStart: Date | null; periodEnd: Date | null; recurring: boolean },
+  subject: { key: string; label: string; periodStart: Date | null; periodEnd: Date | null; recurring: boolean; nights?: boolean },
   lines: ReminderLine[],
 ): Promise<void> {
   const open = await tx.priceReminder.findFirst({ where: { feedId: feed.id, subjectKey: subject.key, doneAt: null }, select: { id: true, changes: true } });
   const period = { subjectLabel: subject.label.slice(0, 120), periodStart: subject.periodStart, periodEnd: subject.periodEnd, recurring: subject.recurring };
   if (open) {
-    const merged = mergeSnapshots(parseLines(open.changes), lines);
+    let merged = mergeSnapshots(parseLines(open.changes), lines);
+    if (subject.nights) {
+      // Only the nights still to report, and their period.
+      merged = sortNightLines(changedLines(merged));
+      const nights = merged.map((l) => nightOfLabel(l.label)).filter((n): n is string => !!n);
+      if (nights.length) Object.assign(period, { periodStart: new Date(`${nights[0]}T00:00:00Z`), periodEnd: new Date(`${nights[nights.length - 1]}T00:00:00Z`) });
+    }
     if (isNoop(merged)) await tx.priceReminder.delete({ where: { id: open.id } });
     else await tx.priceReminder.update({ where: { id: open.id }, data: { ...period, changes: merged as unknown as Prisma.InputJsonArray } });
     return;
@@ -92,6 +102,38 @@ export async function recordListingPriceChange(tx: Prisma.TransactionClient, org
   for (const f of feeds) {
     await upsert(tx, organizationId, f, { key: `listing:${listingId}`, label: `Prix du bien · ${title}`, periodStart: null, periodEnd: null, recurring: false }, linesOf(listingSnapshot(before), listingSnapshot(after)));
   }
+}
+
+export interface NightPriceChange {
+  /** yyyy-MM-dd. */
+  night: string;
+  beforeCents: number;
+  beforeMinNights: number | null;
+  afterCents: number;
+  afterMinNights: number | null;
+}
+
+/**
+ * Lot 12: revenue prices set, changed or undone on a home's nights (accepted suggestions, automatic mode, undo). One
+ * reminder per connected feed of the home (« Prix par nuit »), a line a night; nights back to what the platform has
+ * drop out of it.
+ */
+export async function recordNightPriceChanges(tx: Prisma.TransactionClient, organizationId: string, listingId: string, title: string, changes: readonly NightPriceChange[]): Promise<void> {
+  const lines = sortNightLines(
+    changes.map((c) => ({ label: nightLabel(c.night), before: nightValue(c.beforeCents, c.beforeMinNights), after: nightValue(c.afterCents, c.afterMinNights) })),
+  );
+  if (isNoop(lines)) return;
+  const feeds = await tx.channelFeed.findMany({ where: connected(organizationId, [listingId]), select: { id: true, listingId: true, source: true } });
+  const nights = changes.map((c) => c.night).sort();
+  const subject = {
+    key: `revenue:${listingId}`,
+    label: `Prix par nuit · ${title}`,
+    periodStart: new Date(`${nights[0]}T00:00:00Z`),
+    periodEnd: new Date(`${nights[nights.length - 1]}T00:00:00Z`),
+    recurring: false,
+    nights: true,
+  };
+  for (const f of feeds) await upsert(tx, organizationId, f, subject, changedLines(lines));
 }
 
 export interface PriceReminderView {

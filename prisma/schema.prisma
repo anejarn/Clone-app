@@ -140,6 +140,12 @@ model Organization {
   stockItems           StockItem[]
   maintenancePlans     MaintenancePlan[]
   qualityScores        QualityScore[]
+  revenueSettings      RevenueSettings?
+  revenueListings      RevenueListing[]
+  revenueEvents        RevenueEvent[]
+  revenueSuggestions   RevenueSuggestion[]
+  revenueNightPrices   RevenueNightPrice[]
+  revenuePriceChanges  RevenuePriceChange[]
 
   @@map("organizations")
 }
@@ -489,6 +495,10 @@ model Listing {
   stockItems           StockItem[]
   maintenancePlans     MaintenancePlan[]
   qualityScores        QualityScore[]
+  revenueListing       RevenueListing?
+  revenueSuggestions   RevenueSuggestion[]
+  revenueNightPrices   RevenueNightPrice[]
+  revenuePriceChanges  RevenuePriceChange[]
 
   /// Target of bookings' (listingId, organizationId) foreign key: a booking is always in its listing's organization.
   @@unique([id, organizationId])
@@ -2897,4 +2907,188 @@ model QualityScore {
   @@unique([listingId, computedOn])
   @@index([organizationId, computedOn])
   @@map("quality_scores")
+}
+
+// ---------- Gestion des revenus (Lot 12) ----------
+
+enum RevenueOccupancyScope {
+  HOME
+  ORGANIZATION
+}
+
+/// The organization's revenue-management parameters (lib/revenue/rules.ts RevenueParams; DEFAULT_REVENUE_PARAMS
+/// without a row). Percentages in basis points.
+model RevenueSettings {
+  organizationId       String                @id
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  horizonDays          Int                   @default(180)
+  occupancyScope       RevenueOccupancyScope @default(HOME)
+  occupancyWindowDays  Int                   @default(14)
+  occupancyHorizonDays Int                   @default(60)
+  highOccupancyBps     Int                   @default(8000)
+  highOccupancyAdjBps  Int                   @default(1000)
+  lowOccupancyBps      Int                   @default(4000)
+  lowOccupancyAdjBps   Int                   @default(-1000)
+  lastMinuteDays       Int                   @default(7)
+  lastMinuteAdjBps     Int                   @default(-1500)
+  farFutureDays        Int                   @default(120)
+  farFutureAdjBps      Int                   @default(1000)
+  gapMaxNights         Int                   @default(2)
+  gapAdjBps            Int                   @default(-1500)
+  gapMinStay           Boolean               @default(true)
+  updatedAt            DateTime              @updatedAt
+
+  @@map("revenue_settings")
+}
+
+/// SUGGEST: suggestions to validate by an associé; AUTO: the worker applies them every day (daily cap).
+enum RevenueMode {
+  SUGGEST
+  AUTO
+}
+
+/// A home under revenue management (no row: not managed): floor agreed with the owner, ceiling, mode, daily cap of
+/// the automatic mode. The base price stays the listing's priceCents (Biens). lastAutoRunOn: the day the automatic
+/// mode last ran for the home (the job runs once a day per home, whatever the number of runs).
+model RevenueListing {
+  listingId         String       @id
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listing           Listing      @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  floorCents        Int
+  ceilingCents      Int
+  mode              RevenueMode  @default(SUGGEST)
+  maxDailyChangeBps Int          @default(1000)
+  lastAutoRunOn     DateTime?    @db.Date
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@unique([listingId, organizationId])
+  @@index([organizationId])
+  @@map("revenue_listings")
+}
+
+enum RevenueEventCategory {
+  SCHOOL_HOLIDAY
+  RELIGIOUS
+  NATIONAL
+  FESTIVAL
+  SPORT
+  OTHER
+}
+
+/// A local event of the revenue calendar (Lot 12): every home of the organization, nights startDate … endDate
+/// (included). PERCENT: percentBps on the reference price; FIXED: amountCents added a night (negative: taken off).
+/// toVerify: approximate dates (Ramadan, Aïds…), shown as « à vérifier ».
+model RevenueEvent {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String
+  category       RevenueEventCategory @default(OTHER)
+  startDate      DateTime             @db.Date
+  endDate        DateTime             @db.Date
+  adjustmentType PriceAdjustmentType
+  percentBps     Int?
+  amountCents    Int?
+  toVerify       Boolean              @default(false)
+  notes          String               @default("")
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([organizationId, endDate])
+  @@map("revenue_events")
+}
+
+/// PENDING: to validate; ACCEPTED / REJECTED by an associé; APPLIED: by the automatic mode (appliedCents, capped).
+enum RevenueSuggestionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  APPLIED
+}
+
+/// A suggested price of a free night of a home (lib/revenue/rules.ts suggestNight): the live price then, the suggested
+/// one and the reasons ([{ code, label, bps?, cents? }]). One PENDING per home and night (revenue_suggestions_pending_key).
+model RevenueSuggestion {
+  id                 String                  @id @default(cuid())
+  organizationId     String
+  organization       Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId          String
+  listing            Listing                 @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  night              DateTime                @db.Date
+  currentCents       Int
+  suggestedCents     Int
+  currentMinNights   Int
+  suggestedMinNights Int?
+  reasons            Json                    @default("[]")
+  status             RevenueSuggestionStatus @default(PENDING)
+  computedOn         DateTime                @db.Date
+  /// The price set: suggestedCents when accepted, the capped price when applied by the automatic mode.
+  appliedCents       Int?
+  decidedAt          DateTime?
+  /// Plain id of the associé (null: the automatic mode).
+  decidedById        String?
+  createdAt          DateTime                @default(now())
+
+  @@index([organizationId, status])
+  @@index([listingId, status, night])
+  @@map("revenue_suggestions")
+}
+
+enum RevenueChangeOrigin {
+  ACCEPTED
+  AUTO
+  UNDO
+}
+
+/// The revenue price of a night of a home, read by the pricing engine above every season and event
+/// (lib/server/pricing.ts: a FIXED rule of that home for that night). minNights: the lowered minimum stay of an
+/// isolated gap (minNightsCap of the engine), null otherwise.
+model RevenueNightPrice {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId      String
+  listing        Listing             @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  night          DateTime            @db.Date
+  priceCents     Int
+  minNights      Int?
+  origin         RevenueChangeOrigin
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([listingId, night])
+  @@index([organizationId, night])
+  @@map("revenue_night_prices")
+}
+
+/// Every change of a revenue price (append-only but for undoneAt): the night's revenue price before (null: none) and
+/// after (null: removed), the live price before and after, how (accepted, automatic, undo), by whom (null: the
+/// worker). batchId groups the changes of one action (« Accepter la sélection », one automatic run of a home).
+model RevenuePriceChange {
+  id              String              @id @default(cuid())
+  organizationId  String
+  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listingId       String
+  listing         Listing             @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  night           DateTime            @db.Date
+  beforeCents     Int?
+  beforeMinNights Int?
+  afterCents      Int?
+  afterMinNights  Int?
+  liveBeforeCents Int
+  liveAfterCents  Int
+  origin          RevenueChangeOrigin
+  suggestionId    String?
+  batchId         String
+  actorId         String?
+  undoneAt        DateTime?
+  undoneById      String?
+  createdAt       DateTime            @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([listingId, createdAt])
+  @@index([batchId])
+  @@map("revenue_price_changes")
 }

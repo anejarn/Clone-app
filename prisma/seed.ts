@@ -26,6 +26,7 @@ import { encryptIdentity } from "../lib/secrets/identity";
 import { computeStayTax, taxGuests } from "../lib/tax/engine";
 import { postExpense, syncBookingFinance } from "../lib/finance/post";
 import { priceStay, type PricingRule } from "../lib/pricing";
+import { PROVISIONAL_EVENTS } from "../lib/revenue/events-seed";
 import { lineTotals } from "../lib/concierge/pricing";
 import { localInstant } from "../lib/operations/schedule";
 import { backfillTasks, syncBookingTasks } from "../lib/operations/sync";
@@ -85,6 +86,13 @@ async function main() {
     prisma.ownerPayout.deleteMany(),
     prisma.ownerStatement.deleteMany(),
     prisma.ownerDocument.deleteMany(),
+    // Lot 12 (revenue management).
+    prisma.revenuePriceChange.deleteMany(),
+    prisma.revenueNightPrice.deleteMany(),
+    prisma.revenueSuggestion.deleteMany(),
+    prisma.revenueListing.deleteMany(),
+    prisma.revenueEvent.deleteMany(),
+    prisma.revenueSettings.deleteMany(),
     // Lot 11 (quality and mandates).
     prisma.qualityScore.deleteMany(),
     prisma.inspectionCheck.deleteMany(),
@@ -270,15 +278,48 @@ async function main() {
   const quality = await seedQuality(organizationId, listings, today);
   const finance = await seedFinances(organizationId, listings, waiting.id, today);
   const messaging = await seedMessaging(organizationId, today);
+  const revenue = await seedRevenue(organizationId, listings);
 
   console.log(
     `Seeded organization "${SIGMA_ORG.slug}", ${places.length} places, ${staff.length + owners.length + guests.length} users ` +
       `(${staff.length} staff, ${owners.length} owners), ${listings.length} listings ` +
       `(${listings.filter((l) => l.managementType === "SUBLEASE").length} sub-let), ` +
       `${reviews.length} reviews, ${bookings.length + platform.length + ownerBlocks.length} bookings ` +
-      `(${bookings.length} direct, ${platform.length} from platforms, ${ownerBlocks.length} owner blocks), ${rules.length} price rules, ${tasks.created} field tasks, 2 breakdown reports, ${guideLinks.length} demo guide links, ${travelers} fictitious travellers and a demo taxe de séjour rate, ${DEMO_PARTNERS.length} demo partners, ${DEMO_SERVICES.length} services and ${requests} service requests, ${finance.splits} booking splits and ${finance.expenses} expenses, ${messaging.templates} message templates and ${messaging.auto} automatic messages planned, ${quality.mandates} mandates with rooms, stocks, maintenance plans and quality scores.`,
+      `(${bookings.length} direct, ${platform.length} from platforms, ${ownerBlocks.length} owner blocks), ${rules.length} price rules, ${tasks.created} field tasks, 2 breakdown reports, ${guideLinks.length} demo guide links, ${travelers} fictitious travellers and a demo taxe de séjour rate, ${DEMO_PARTNERS.length} demo partners, ${DEMO_SERVICES.length} services and ${requests} service requests, ${finance.splits} booking splits and ${finance.expenses} expenses, ${messaging.templates} message templates and ${messaging.auto} automatic messages planned, ${quality.mandates} mandates with rooms, stocks, maintenance plans and quality scores, ${revenue.homes} homes under revenue management and ${revenue.events} revenue events.`,
   );
   for (const g of guideLinks) console.log(`  Guide (${g.what}): ${(process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/guide/${g.token}`);
+}
+
+/**
+ * Lot 12, gestion des revenus (demo): the default parameters, the provisional calendar of events (lib/revenue/events-seed.ts,
+ * dates to check), and the first three homes under revenue management — two with suggestions to validate, the third
+ * in automatic mode (10 % a day) — floor at 70 % of the base price, ceiling at 250 %. Suggestions come from
+ * « Recalculer les suggestions » or the worker's daily job.
+ */
+async function seedRevenue(organizationId: string, listings: ReturnType<typeof buildFixtures>["listings"]): Promise<{ homes: number; events: number }> {
+  await prisma.revenueSettings.create({ data: { organizationId } });
+  await prisma.revenueEvent.createMany({
+    data: PROVISIONAL_EVENTS.map((e) => ({
+      organizationId,
+      name: e.name,
+      category: e.category,
+      startDate: new Date(`${e.startDate}T00:00:00Z`),
+      endDate: new Date(`${e.endDate}T00:00:00Z`),
+      adjustmentType: e.adjustment.type,
+      percentBps: e.adjustment.type === "PERCENT" ? e.adjustment.bps : null,
+      amountCents: e.adjustment.type === "FIXED" ? e.adjustment.cents : null,
+      toVerify: e.toVerify,
+      notes: e.notes,
+    })),
+  });
+  const homes = listings.filter((l) => l.category === "HOME").slice(0, 3);
+  for (const [i, l] of homes.entries()) {
+    const priceCents = (await prisma.listing.findUniqueOrThrow({ where: { id: l.id }, select: { priceCents: true } })).priceCents;
+    await prisma.revenueListing.create({
+      data: { organizationId, listingId: l.id, floorCents: Math.max(100, Math.round((priceCents * 0.7) / 100) * 100), ceilingCents: Math.round((priceCents * 2.5) / 100) * 100, mode: i === 2 ? "AUTO" : "SUGGEST", maxDailyChangeBps: 1_000 },
+    });
+  }
+  return { homes: homes.length, events: PROVISIONAL_EVENTS.length };
 }
 
 /**

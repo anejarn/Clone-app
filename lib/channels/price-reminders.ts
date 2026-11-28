@@ -114,3 +114,22 @@ export function parseLines(json: unknown): ReminderLine[] {
       : [],
   );
 }
+
+/** Lot 12: the revenue prices of a home's nights, one line a night (« Nuit du 12/02/2027 »). */
+export const nightLabel = (iso: string) => `Nuit du ${ymdToFr(iso)}`;
+
+/** What a platform shows for a night: its price, and its minimum stay when a revenue price lowered it. */
+export function nightValue(cents: number, minNights: number | null): string {
+  return `${formatMad(cents)}${minNights ? ` · séjour minimum ${minNights} nuit${minNights > 1 ? "s" : ""}` : ""}`;
+}
+
+/** yyyy-MM-dd of a nightLabel, null for any other label. */
+export function nightOfLabel(label: string): string | null {
+  const m = /^Nuit du (\d{2})\/(\d{2})\/(\d{4})$/.exec(label);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+
+/** Night lines in date order (other lines first, as they came). */
+export function sortNightLines(lines: readonly ReminderLine[]): ReminderLine[] {
+  return [...lines].sort((a, b) => (nightOfLabel(a.label) ?? "").localeCompare(nightOfLabel(b.label) ?? ""));
+}

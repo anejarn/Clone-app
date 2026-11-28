@@ -53,6 +53,35 @@ export interface RuleScope {
   listingId?: string;
   /** Only the rules that raise the minimum stay above this number of nights. */
   minNightsAbove?: number;
+  /** Lot 12: false leaves out the revenue prices of the nights (the reference price of the revenue suggestions). */
+  revenue?: boolean;
+}
+
+/** Above the highest priority of Prix (0–100): a revenue price wins over every season and event. */
+export const REVENUE_RULE_PRIORITY = 101;
+export const REVENUE_RULE_PREFIX = "revenue:";
+export const REVENUE_RULE_NAME = "Gestion des revenus";
+
+/**
+ * A night's revenue price (revenue_night_prices, Lot 12) as the engine reads it: a FIXED event of that one home for
+ * that one night, priority 101 (wins over everything), and its lowered minimum stay as minNightsCap.
+ */
+export function revenueRule(r: { id: string; listingId: string; night: Date; priceCents: number; minNights: number | null; updatedAt: Date }): PricingRule {
+  const night = isoNight(r.night);
+  return {
+    id: `${REVENUE_RULE_PREFIX}${r.id}`,
+    kind: "EVENT",
+    name: REVENUE_RULE_NAME,
+    startDate: night,
+    endDate: night,
+    recurring: false,
+    adjustment: { type: "FIXED", cents: r.priceCents },
+    minNights: null,
+    priority: REVENUE_RULE_PRIORITY,
+    listingIds: [r.listingId],
+    createdAt: r.updatedAt.toISOString(),
+    minNightsCap: r.minNights,
+  };
 }
 
 /**
@@ -71,5 +100,13 @@ export async function pricingRules(organizationId: string, scope: RuleScope, tx:
     select: pricingRuleSelect,
     orderBy: { id: "asc" },
   });
-  return rows.map(toPricingRule);
+  const rules = rows.map(toPricingRule);
+  // Revenue prices never raise a minimum stay: not part of a minNightsAbove read.
+  if (scope.revenue === false || scope.minNightsAbove !== undefined) return rules;
+  const nights = await tx.revenueNightPrice.findMany({
+    where: { organizationId, night: { gte: scope.from, lt: scope.to }, ...(scope.listingId && { listingId: scope.listingId }) },
+    select: { id: true, listingId: true, night: true, priceCents: true, minNights: true, updatedAt: true },
+    orderBy: [{ listingId: "asc" }, { night: "asc" }],
+  });
+  return [...rules, ...nights.map(revenueRule)];
 }

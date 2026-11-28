@@ -55,6 +55,10 @@ import { db } from "./db";
  * reference photos, inspections started (routine or spot-check), each room checked (verdict), finished (score); stock
  * items created, changed, counted (from → to), deleted; maintenance plans and the tasks the worker creates; quality
  * alerts (score, reason); every compliance certificate generated (who, home, verdict).
+ * Lot 12, gestion des revenus (lib/server/revenue/): the parameters, each home's floor / ceiling / mode / daily cap (before
+ * → after), a home taken out, suggestions computed by hand (counts), accepted and rejected (batch, counts, homes), every
+ * automatic run that changed prices (actor null: batch, nights), undo; events created, changed, deleted, the
+ * provisional list added. The prices themselves are in revenue_price_changes (every night, before / after).
  * Lot 9c, the internal list of guests with a problem: an entry created (stay, category), deleted (by hand or on an
  * erasure request: counts only, never the e-mail or phone typed), the purge (counts), the retention setting — never
  * the note, the guest's name, e-mail or phone.
@@ -236,13 +240,25 @@ export type AuditAction =
   | "maintenance_plan.task_created"
   | "maintenance_plan.advanced"
   | "quality_score.alert"
-  | "compliance_certificate.generated";
+  | "compliance_certificate.generated"
+  | "revenue.settings_updated"
+  | "revenue.listing_updated"
+  | "revenue.listing_removed"
+  | "revenue.suggestions_computed"
+  | "revenue.suggestions_accepted"
+  | "revenue.suggestions_rejected"
+  | "revenue.auto_applied"
+  | "revenue.change_undone"
+  | "revenue_event.created"
+  | "revenue_event.updated"
+  | "revenue_event.deleted"
+  | "revenue_event.provisional_added";
 
 export interface AuditEntry {
   organizationId: string;
   actorId: string | null;
   action: AuditAction;
-  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score";
+  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score" | "revenue_event";
   targetId: string;
   details?: Prisma.InputJsonObject;
 }

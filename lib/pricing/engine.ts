@@ -29,6 +29,8 @@ import { breakdownOfStay, type PriceBreakdown } from "./stay";
  *
  * Minimum stay of a stay: the largest of the listing's minNights and the minNights of every rule of the listing
  * that covers at least one of its nights, whatever their precedence (a rule never lowers the minimum).
+ * Lot 12: the one exception is a revenue price of an isolated gap (minNightsCap): the minimum of each night it covers
+ * is at most its cap. The stay's minimum is then the largest of its nights' minimums (the same as above without caps).
  */
 
 export type PriceRuleKind = "SEASON" | "EVENT";
@@ -53,6 +55,11 @@ export interface PricingRule {
   listingIds: readonly string[] | null;
   /** ISO timestamp; between otherwise equal rules the most recent wins. */
   createdAt: string;
+  /**
+   * Lot 12 (revenue prices of isolated gaps): the minimum stay of each night the rule covers is at most this, whatever
+   * raised it. Absent or null: no cap.
+   */
+  minNightsCap?: number | null;
 }
 
 /** What the engine needs of a listing. */
@@ -178,11 +185,22 @@ export function nightPrice(listing: PricedListing, rules: readonly PricingRule[]
 }
 
 function minNightsOver(listing: PricedListing, rules: readonly PricingRule[], nights: readonly string[]): number {
-  let min = listing.minNights;
-  for (const r of rules) {
-    if (r.minNights !== null && r.minNights > min && ruleAppliesToListing(r, listing.id) && nights.some((n) => ruleCoversNight(r, n))) min = r.minNights;
+  const own = rules.filter((r) => ruleAppliesToListing(r, listing.id));
+  const raising = own.filter((r) => r.minNights !== null && r.minNights > listing.minNights);
+  const capping = own.filter((r) => r.minNightsCap !== undefined && r.minNightsCap !== null);
+  if (!capping.length) {
+    let min = listing.minNights;
+    for (const r of raising) if (r.minNights! > min && nights.some((n) => ruleCoversNight(r, n))) min = r.minNights!;
+    return min;
   }
-  return min;
+  let stay = 1;
+  for (const n of nights) {
+    let night = listing.minNights;
+    for (const r of raising) if (r.minNights! > night && ruleCoversNight(r, n)) night = r.minNights!;
+    for (const r of capping) if (ruleCoversNight(r, n)) night = Math.min(night, r.minNightsCap!);
+    stay = Math.max(stay, night);
+  }
+  return Math.max(1, stay);
 }
 
 /**

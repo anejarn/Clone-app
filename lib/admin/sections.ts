@@ -35,6 +35,7 @@ export type AdminPath =
   | "/admin/qualite"
   | "/admin/declarations"
   | "/admin/prix"
+  | "/admin/revenus"
   | "/admin/conciergerie"
   | "/admin/conciergerie/gestion"
   | "/admin/conciergerie/demandes"
@@ -75,6 +76,9 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   // the fiches of their own check-in from the task's page (Mes tâches), never here.
   { href: "/admin/declarations", label: "Déclarations", roles: ["ADMIN"], ready: true, nav: true },
   { href: "/admin/prix", label: "Prix", roles: ["ADMIN"], ready: true, nav: true },
+  // Lot 12, gestion des revenus: floor / ceiling, events, suggestions to validate, automatic mode, monthly report.
+  // Associés only (prices commit Sigma and the owners).
+  { href: "/admin/revenus", label: "Revenus", roles: ["ADMIN"], ready: true, nav: true },
   // Conciergerie (Lot 4b): the catalogue of services. Agents read it with sale prices only (no partner price, margin
   // or partner contact); partners and services are managed by associés (CONCIERGE_MANAGE_PATH).
   { href: "/admin/conciergerie", label: "Conciergerie", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
@@ -126,6 +130,9 @@ export const TICKETS_PATH: AdminPath = "/admin/pannes";
 export const INSPECTIONS_PATH: AdminPath = "/admin/inspections";
 export const STOCKS_PATH: AdminPath = "/admin/stocks";
 export const QUALITY_PATH: AdminPath = "/admin/qualite";
+
+/** Lot 12: every revenue-management action checks the roles of this section (associés). */
+export const REVENUE_PATH: AdminPath = "/admin/revenus";
 export const DECLARATIONS_PATH: AdminPath = "/admin/declarations";
 export const SETTINGS_PATH: AdminPath = "/admin/parametres";
 /** Synchronisation with the platforms: « Synchroniser maintenant », conflicts (Lot 7). */

@@ -1,6 +1,6 @@
 "use client";
 
-import { Award, Banknote, CalendarDays, CalendarRange, CalendarSync, ClipboardCheck, ClipboardList, ConciergeBell, FileBadge, Home, Inbox, LayoutDashboard, ListChecks, LogOut, MessagesSquare, Package, Settings, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Star, Tags, Users, Wrench } from "lucide-react";
+import { Award, Banknote, ChartLine, CalendarDays, CalendarRange, CalendarSync, ClipboardCheck, ClipboardList, ConciergeBell, FileBadge, Home, Inbox, LayoutDashboard, ListChecks, LogOut, MessagesSquare, Package, Settings, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Star, Tags, Users, Wrench } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/layout/Logo";
@@ -24,6 +24,7 @@ const ICONS: Record<AdminPath, typeof Home> = {
   "/admin/qualite": Award,
   "/admin/declarations": FileBadge,
   "/admin/prix": Tags,
+  "/admin/revenus": ChartLine,
   "/admin/conciergerie": ConciergeBell,
   "/admin/conciergerie/gestion": ConciergeBell,
   "/admin/conciergerie/demandes": Inbox,
