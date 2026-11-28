@@ -62,12 +62,13 @@ describe("periods", () => {
     expect(periodText({ from: "2026-10-01", to: "2026-10-01" })).toBe("le 01/10/2026");
   });
 
-  it("« today » is Marrakech's date, whatever the machine's zone: 23:30 UTC on 31/10 is already 01/11 there", () => {
-    // Morocco is UTC+1 (permanently, outside Ramadan) in late October 2026.
-    const now = Date.UTC(2026, 9, 31, 23, 30);
+  it("« today » is Marrakech's date, whatever the machine's zone: 23:30 UTC on 31/08/2026 was already 01/09 there", () => {
+    // Morocco was UTC+1 outside Ramadan until 20/09/2026 (UTC+0 for good since).
+    const now = Date.UTC(2026, 7, 31, 23, 30);
     const local = todayInTimeZone("Africa/Casablanca", now).toISOString().slice(0, 10);
-    expect(local).toBe("2026-11-01");
-    expect(resolvePeriod({}, local)).toMatchObject({ from: "2026-11-01", to: "2026-11-30" });
+    expect(local).toBe("2026-09-01");
+    expect(resolvePeriod({}, local)).toMatchObject({ from: "2026-09-01", to: "2026-09-30" });
+    expect(todayInTimeZone("Africa/Casablanca", Date.UTC(2026, 9, 31, 23, 30)).toISOString().slice(0, 10)).toBe("2026-10-31");
   });
 });
 

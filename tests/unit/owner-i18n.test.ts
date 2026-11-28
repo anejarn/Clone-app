@@ -41,8 +41,10 @@ describe("right-to-left formatting", () => {
     expect(ownerAmount(5, "fr")).toBe("0,05 MAD");
     expect(ownerDate("2026-10-31", "ar")).toBe(`${LRI}31/10/2026${PDI}`);
     expect(ownerDate("2026-10-31", "en")).toBe("31/10/2026");
-    // An instant just before midnight UTC is already the next day in Marrakech (UTC+1).
-    expect(ownerInstantDate("2026-10-30T23:30:00Z", "fr")).toBe("31/10/2026");
+    // An instant just before midnight UTC was already the next day in Marrakech (UTC+1 until 20/09/2026)…
+    expect(ownerInstantDate("2026-08-30T23:30:00Z", "fr")).toBe("31/08/2026");
+    // …and is the same day since (UTC+0 for good).
+    expect(ownerInstantDate("2026-10-30T23:30:00Z", "fr")).toBe("30/10/2026");
   });
 
   it("month names in each language, Latin digits in Arabic", () => {

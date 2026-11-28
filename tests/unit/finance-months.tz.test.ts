@@ -16,14 +16,17 @@ describe("accounting months", () => {
   });
 
   it("an instant's month is Marrakech's (Africa/Casablanca), not UTC's nor the machine's", () => {
-    // Morocco is UTC+1 outside Ramadan: 23:30 UTC on 31/10 is already November there.
-    expect(localMonth(new Date("2026-10-31T23:30:00Z"))).toBe("2026-11");
-    expect(localMonth(new Date("2026-10-31T22:59:00Z"))).toBe("2026-10");
-    expect(localMonth(new Date("2026-12-31T23:00:00Z"))).toBe("2027-01");
-    expect(localMonth(new Date("2026-12-31T22:59:59Z"))).toBe("2026-12");
-    // During Ramadan 2027 (UTC+0, about 07/02–14/03/2027): midnight UTC is midnight in Marrakech.
-    expect(localMonth(new Date("2027-02-28T23:30:00Z"))).toBe("2027-02");
-    expect(localMonth(new Date("2027-03-01T00:00:00Z"))).toBe("2027-03");
+    // Morocco was UTC+1 outside Ramadan until 20/09/2026: 23:30 UTC on 31/08/2026 was already September there.
+    expect(localMonth(new Date("2026-08-31T23:30:00Z"))).toBe("2026-09");
+    expect(localMonth(new Date("2026-08-31T22:59:00Z"))).toBe("2026-08");
+    // UTC+0 for good since: 23:30 UTC on 31/10/2026 is still October.
+    expect(localMonth(new Date("2026-10-31T23:30:00Z"))).toBe("2026-10");
+    expect(localMonth(new Date("2025-12-31T23:00:00Z"))).toBe("2026-01");
+    expect(localMonth(new Date("2025-12-31T22:59:59Z"))).toBe("2025-12");
+    expect(localMonth(new Date("2026-12-31T23:59:59Z"))).toBe("2026-12");
+    // During Ramadan 2026 (UTC+0, 15/02–22/03/2026): midnight UTC was midnight in Marrakech.
+    expect(localMonth(new Date("2026-02-28T23:30:00Z"))).toBe("2026-02");
+    expect(localMonth(new Date("2026-03-01T00:00:00Z"))).toBe("2026-03");
   });
 
   it("nights are local dates: the allocation never shifts with the machine's zone", () => {

@@ -21,6 +21,7 @@ pnpm db:deploy && pnpm db:seed   # crée la base et les données de démonstrati
 
 ```bash
 pnpm dev        # le site : http://localhost:3000
+pnpm diagnostic # dans un 2e terminal : vérifie que tout est prêt et que la connexion marche
 pnpm worker     # dans un 2e terminal : synchronisation iCal et tâches de fond (facultatif pour tester)
 ```
 
@@ -41,6 +42,9 @@ Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relan
 
 ### Problèmes de connexion
 
+**Commence toujours par `pnpm diagnostic`** (avec `pnpm dev` lancé dans un autre terminal) : il vérifie Node, la branche, `.env`, la base de données, les comptes de démonstration et fait une vraie connexion de test, puis dit quoi faire pour chaque problème.
+
+- **« La base refuse le mot de passe »** (ou « Une erreur est survenue » à la connexion) : ta base Docker a été créée par une ancienne version. Recrée-la (cela efface seulement les données de démonstration) : `docker compose down -v`, `docker compose up -d`, `pnpm db:deploy`, `pnpm db:seed`.
 - **Ouvre exactement l'adresse de `BETTER_AUTH_URL`** (dans `.env`, par défaut `http://localhost:3000`). Une autre adresse de la même machine (`http://127.0.0.1:3000`) marche en développement, mais en cas de doute utilise celle-là. Si la page de connexion affiche « Chargement de la page… » et que le bouton reste grisé, la page n'a pas fini de se charger : recharge-la à la bonne adresse (le formulaire n'envoie jamais rien tant qu'elle n'est pas prête, et jamais le mot de passe dans l'adresse).
 - **Après chaque `git pull`** : `pnpm install && pnpm db:deploy && pnpm db:seed`.
 - **Amine et agent1** demandent un code de secours : `demo0-00001`, puis `demo0-00002`… Chaque code ne sert qu'une fois ; `pnpm db:seed` les remet tous à neuf.

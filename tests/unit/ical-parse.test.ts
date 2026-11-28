@@ -161,12 +161,12 @@ describe("platform samples (anonymized)", () => {
 
   it("Agoda: UTC date-times turned into nights in Marrakech (Ramadan UTC+0, then UTC+1), DURATION", () => {
     expect(nights("agoda.ics", "AGODA").map((e) => [e.ref, e.nights, e.kind])).toEqual([
-      ["agoda-000000001", "2027-03-05→2027-03-08", "reservation"],
-      // 23:30 UTC on 04/03/2027 is 23:30 in Marrakech during Ramadan (UTC+0): the 4th.
-      ["agoda-000000002", "2027-03-04→2027-03-06", "reservation"],
-      // 23:30 UTC on 19/03/2027 is 00:30 on the 20th in Marrakech (UTC+1 again).
-      ["agoda-000000003", "2027-03-20→2027-03-21", "reservation"],
-      ["agoda-block-1", "2027-04-01→2027-04-03", "block"],
+      ["agoda-000000001", "2026-03-13→2026-03-16", "reservation"],
+      // 23:30 UTC on 12/03/2026 is 23:30 in Marrakech during Ramadan (UTC+0): the 12th.
+      ["agoda-000000002", "2026-03-12→2026-03-14", "reservation"],
+      // 23:30 UTC on 27/03/2026 is 00:30 on the 28th in Marrakech (UTC+1 again).
+      ["agoda-000000003", "2026-03-28→2026-03-29", "reservation"],
+      ["agoda-block-1", "2026-04-09→2026-04-11", "block"],
     ]);
   });
 

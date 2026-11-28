@@ -22,12 +22,12 @@ describe("loi 80-14 authorisation status", () => {
     expect(licenseState(lic("2026-10-19"), today)).toEqual({ status: "EXPIRED", daysLeft: -1 });
   });
 
-  it("takes today in Marrakech, not the server's zone: 23:30 UTC on 19 October is already the 20th there", () => {
-    const lateEvening = Date.parse("2026-10-19T23:30:00Z");
-    // Marrakech (UTC+1): 20 October, so 19 December is exactly 60 days away.
-    expect(licenseStateNow(lic("2026-12-19"), lateEvening).status).toBe("EXPIRING");
-    expect(licenseStateNow(lic("2026-12-20"), lateEvening).status).toBe("VALID");
-    expect(licenseStateNow(lic("2026-10-19"), lateEvening).status).toBe("EXPIRED");
+  it("takes today in Marrakech, not the server's zone: 23:30 UTC on 19 June 2026 was already the 20th there", () => {
+    const lateEvening = Date.parse("2026-06-19T23:30:00Z");
+    // Marrakech (UTC+1 until 20/09/2026): 20 June, so 19 August is exactly 60 days away.
+    expect(licenseStateNow(lic("2026-08-19"), lateEvening).status).toBe("EXPIRING");
+    expect(licenseStateNow(lic("2026-08-20"), lateEvening).status).toBe("VALID");
+    expect(licenseStateNow(lic("2026-06-19"), lateEvening).status).toBe("EXPIRED");
     // Half an hour earlier it is still the 19th in Marrakech: the 19th itself is the expiry day, still valid.
     expect(licenseStateNow(lic("2026-10-19"), Date.parse("2026-10-19T22:30:00Z"))).toEqual({ status: "EXPIRING", daysLeft: 0 });
     expect(licenseStateNow(lic("2026-12-19"), Date.parse("2026-10-19T22:30:00Z"))).toEqual({ status: "VALID", daysLeft: 61 });

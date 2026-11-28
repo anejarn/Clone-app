@@ -5,7 +5,7 @@ import { isDue, MemoryLocker, nextDailyRun, nextFeedRun, runExclusive, FEED_INTE
 
 describe("timing", () => {
   it("feeds every 10 minutes ± 1 minute", () => {
-    const now = Date.UTC(2027, 0, 1, 12);
+    const now = Date.UTC(2026, 0, 9, 12);
     expect(nextFeedRun(now, 0).getTime() - now).toBe(FEED_INTERVAL_MS - FEED_JITTER_MS);
     expect(nextFeedRun(now, 0.5).getTime() - now).toBe(FEED_INTERVAL_MS);
     expect(nextFeedRun(now, 0.999999).getTime() - now).toBeLessThanOrEqual(FEED_INTERVAL_MS + FEED_JITTER_MS);
@@ -13,12 +13,12 @@ describe("timing", () => {
 
   it("daily jobs at their hour in Marrakech, the next day once passed, Ramadan included", () => {
     // 03:00 in Marrakech in January = 02:00 UTC.
-    expect(nextDailyRun(Date.UTC(2027, 0, 10, 1, 0), 180, 0).toISOString()).toBe("2027-01-10T02:00:00.000Z");
-    expect(nextDailyRun(Date.UTC(2027, 0, 10, 2, 0), 180, 0).toISOString()).toBe("2027-01-11T02:00:00.000Z");
+    expect(nextDailyRun(Date.UTC(2026, 0, 18, 1, 0), 180, 0).toISOString()).toBe("2026-01-18T02:00:00.000Z");
+    expect(nextDailyRun(Date.UTC(2026, 0, 18, 2, 0), 180, 0).toISOString()).toBe("2026-01-19T02:00:00.000Z");
     // During Ramadan (UTC+0): 03:00 UTC.
-    expect(nextDailyRun(Date.UTC(2027, 1, 20, 1, 0), 180, 0).toISOString()).toBe("2027-02-20T03:00:00.000Z");
+    expect(nextDailyRun(Date.UTC(2026, 1, 28, 1, 0), 180, 0).toISOString()).toBe("2026-02-28T03:00:00.000Z");
     // Jitter: up to 10 minutes later.
-    const j = nextDailyRun(Date.UTC(2027, 0, 10, 1, 0), 180, 0.99).getTime() - Date.UTC(2027, 0, 10, 2, 0);
+    const j = nextDailyRun(Date.UTC(2026, 0, 18, 1, 0), 180, 0.99).getTime() - Date.UTC(2026, 0, 18, 2, 0);
     expect(j).toBeGreaterThan(9 * 60_000);
     expect(j).toBeLessThan(10 * 60_000);
   });

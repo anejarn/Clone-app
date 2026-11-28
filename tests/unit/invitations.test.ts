@@ -162,8 +162,9 @@ describe("notifications", () => {
 
 describe("formatDateTime", () => {
   it("is JJ/MM/AAAA à HH:MM in Marrakech time", () => {
-    // Africa/Casablanca is UTC+1 except during Ramadan (UTC+0).
-    expect(formatDateTime(new Date("2026-10-18T13:05:00Z"))).toBe("18/10/2026 à 14:05");
-    expect(formatDateTime(new Date("2026-12-31T23:30:00Z"))).toBe("01/01/2027 à 00:30");
+    // Africa/Casablanca was UTC+1 (UTC+0 during Ramadan) until 20/09/2026, then UTC+0 for good.
+    expect(formatDateTime(new Date("2026-06-18T13:05:00Z"))).toBe("18/06/2026 à 14:05");
+    expect(formatDateTime(new Date("2025-12-31T23:30:00Z"))).toBe("01/01/2026 à 00:30");
+    expect(formatDateTime(new Date("2026-10-18T13:05:00Z"))).toBe("18/10/2026 à 13:05");
   });
 });

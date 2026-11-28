@@ -79,7 +79,7 @@ describe("the proposal in the message", () => {
 });
 
 describe("moments", () => {
-  const stay = { checkIn: day("2027-01-20"), checkOut: day("2027-01-25"), bookedAt: new Date("2027-01-02T10:00:00Z"), checkInMinutes: 900, checkOutMinutes: 660, timeZone: TZ };
+  const stay = { checkIn: day("2026-01-28"), checkOut: day("2026-02-02"), bookedAt: new Date("2026-01-10T10:00:00Z"), checkInMinutes: 900, checkOutMinutes: 660, timeZone: TZ };
 
   it("slugs round-trip; the day after the departure has none", () => {
     for (const t of UPSELL_TRIGGERS) expect(triggerOfSlug(OFFER_SLUG[t])).toBe(t);
@@ -88,15 +88,15 @@ describe("moments", () => {
   });
 
   it("a moment shows from its time until the arrival (before) or the departure (during)", () => {
-    expect(momentWindow("BEFORE_ARRIVAL_1D", stay)).toEqual({ opensAt: new Date("2027-01-19T09:00:00Z"), closesAt: new Date("2027-01-20T14:00:00Z") });
-    expect(momentWindow("ARRIVAL_DAY", stay)).toEqual({ opensAt: new Date("2027-01-20T08:00:00Z"), closesAt: new Date("2027-01-25T10:00:00Z") });
-    expect(momentWindow("MID_STAY", { ...stay, checkOut: day("2027-01-22") })).toBeNull();
+    expect(momentWindow("BEFORE_ARRIVAL_1D", stay)).toEqual({ opensAt: new Date("2026-01-27T09:00:00Z"), closesAt: new Date("2026-01-28T14:00:00Z") });
+    expect(momentWindow("ARRIVAL_DAY", stay)).toEqual({ opensAt: new Date("2026-01-28T08:00:00Z"), closesAt: new Date("2026-02-02T10:00:00Z") });
+    expect(momentWindow("MID_STAY", { ...stay, checkOut: day("2026-01-30") })).toBeNull();
     const all = UPSELL_TRIGGERS.map((trigger) => ({ trigger, sendAtMinutes: null }));
     // The eve of the arrival: J-1, J-3 and the booking's moments, latest first.
-    expect(currentMoments(all, stay, new Date("2027-01-19T12:00:00Z"))).toEqual(["BEFORE_ARRIVAL_1D", "BEFORE_ARRIVAL_3D", "BOOKING_CONFIRMED"]);
+    expect(currentMoments(all, stay, new Date("2026-01-27T12:00:00Z"))).toEqual(["BEFORE_ARRIVAL_1D", "BEFORE_ARRIVAL_3D", "BOOKING_CONFIRMED"]);
     // During the stay: the arrival's (and the middle once it has come).
-    expect(currentMoments(all, stay, new Date("2027-01-21T12:00:00Z"))).toEqual(["ARRIVAL_DAY"]);
-    expect(currentMoments(all, stay, new Date("2027-01-25T10:00:00Z"))).toEqual([]);
+    expect(currentMoments(all, stay, new Date("2026-01-29T12:00:00Z"))).toEqual(["ARRIVAL_DAY"]);
+    expect(currentMoments(all, stay, new Date("2026-02-02T10:00:00Z"))).toEqual([]);
   });
 
   it("a confirmed adjustment moves the stay's times", () => {

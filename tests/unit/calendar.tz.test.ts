@@ -92,9 +92,9 @@ describe("labels", () => {
     ]);
   });
 
-  it("today in Marrakech starts the default window: 23:30 UTC on 14 June 2027 is already the 15th", () => {
-    const today = todayInTimeZone("Africa/Casablanca", Date.UTC(2027, 5, 14, 23, 30));
-    expect(isoDay(calendarWindow(today).start)).toBe("2027-06-15");
-    expect(isoDay(addDays(today, 1))).toBe("2027-06-16");
+  it("today in Marrakech starts the default window: 23:30 UTC on 14 June 2026 (UTC+1, before Morocco went to UTC+0 for good on 20/09/2026) is already the 15th", () => {
+    const today = todayInTimeZone("Africa/Casablanca", Date.UTC(2026, 5, 14, 23, 30));
+    expect(isoDay(calendarWindow(today).start)).toBe("2026-06-15");
+    expect(isoDay(addDays(today, 1))).toBe("2026-06-16");
   });
 });

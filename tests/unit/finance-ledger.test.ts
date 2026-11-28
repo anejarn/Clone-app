@@ -147,7 +147,7 @@ describe("owner and Sigma effects", () => {
 describe("CSV exports", () => {
   const row = (over: Partial<LedgerExportRow> = {}): LedgerExportRow => ({
     seq: 7,
-    createdAt: new Date("2026-10-31T23:30:00Z"),
+    createdAt: new Date("2026-08-31T23:30:00Z"),
     period: "2026-11",
     originPeriod: "2026-10",
     kind: "BOOKING",
@@ -171,14 +171,14 @@ describe("CSV exports", () => {
     const csv = ledgerCsv([row()], "fr");
     expect(csv.startsWith("﻿N°;Date d'écriture;Mois comptable")).toBe(true);
     const line = csv.split("\r\n")[1];
-    // 23:30 UTC on 31/10 is 00:30 on 01/11 in Marrakech (UTC+1).
-    expect(line).toBe('7;01/11/2026 00:30;11/2026;10/2026;Réservation;Part propriétaire;"Séjour; « Riad » =SUM(A1)";Riad, Médina;\'=cmd;Réservation HMABC;-1234,50;-1234,50;Système');
+    // 23:30 UTC on 31/08/2026 was 00:30 on 01/09 in Marrakech (UTC+1 until 20/09/2026; UTC+0 for good since).
+    expect(line).toBe('7;01/09/2026 00:30;11/2026;10/2026;Réservation;Part propriétaire;"Séjour; « Riad » =SUM(A1)";Riad, Médina;\'=cmd;Réservation HMABC;-1234,50;-1234,50;Système');
     expect(csv.endsWith("\r\n")).toBe(true);
   });
   it("machine variant: no BOM, « , », ISO instants, centimes, codes", () => {
     const csv = ledgerCsv([row({ amountCents: 5, account: "EXPENSE_REBILLED", kind: "EXPENSE", bookingId: null, expenseId: "e1", actorId: "u1", actorName: "Amine" })], "machine");
     expect(csv.startsWith("seq,created_at,period")).toBe(true);
-    expect(csv.split("\r\n")[1]).toBe('7,2026-10-31T23:30:00.000Z,2026-11,2026-10,EXPENSE,EXPENSE_REBILLED,5,-5,l1,"Riad, Médina",o1,\'=cmd,,HMABC,e1,,,u1,Amine,Séjour; « Riad » =SUM(A1)');
+    expect(csv.split("\r\n")[1]).toBe('7,2026-08-31T23:30:00.000Z,2026-11,2026-10,EXPENSE,EXPENSE_REBILLED,5,-5,l1,"Riad, Médina",o1,\'=cmd,,HMABC,e1,,,u1,Amine,Séjour; « Riad » =SUM(A1)');
   });
   it("amounts with a comma and two decimals", () => {
     expect(frAmount(0)).toBe("0,00");
