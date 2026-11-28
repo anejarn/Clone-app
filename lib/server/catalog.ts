@@ -251,7 +251,8 @@ export async function searchHomes(orgId: string, segment: string, q: SearchQuery
       take: page === 1 ? PAGE_SIZE - offset : PAGE_SIZE,
     }),
   ]);
-  const opts = { checkin, checkout, rules: await cardRules(orgId, checkin, checkout) };
+  const guests = { adults: q.adults, children: q.children, infants: q.infants, pets: q.pets };
+  const opts = { checkin, checkout, guests, rules: await cardRules(orgId, checkin, checkout) };
   return {
     place,
     label,
@@ -273,7 +274,8 @@ export async function cardsByIds(orgId: string, ids: string[]): Promise<CardData
 
 /**
  * Public listing detail. An explicit select: the owner (propriétaire), the commission, the management type, the
- * street address and the 80-14 authorisation are internal and never leave the server through this read.
+ * street address, the home's exact coordinates, its access codes and the 80-14 authorisation are internal and never
+ * leave the server through this read. The location shown is the neighbourhood's (place.lat/lng), never the home's.
  */
 export async function getListing(orgId: string, id: string) {
   return db.listing.findFirst({
@@ -284,8 +286,6 @@ export async function getListing(orgId: string, id: string) {
       propertyType: true,
       title: true,
       description: true,
-      lat: true,
-      lng: true,
       maxGuests: true,
       bedrooms: true,
       beds: true,
@@ -297,7 +297,7 @@ export async function getListing(orgId: string, id: string) {
       isGuestFavorite: true,
       ratingAvg: true,
       reviewCount: true,
-      place: { select: placeSelect },
+      place: { select: { ...placeSelect, lat: true, lng: true } },
       photos: { select: { url: true, alt: true }, orderBy: { position: "asc" } },
       amenities: { select: { amenity: { select: { id: true, label: true, icon: true, group: true } } } },
       // The site's reviews only (Lot 9b: guide and platform reviews are internal, for the team's dashboard).
@@ -314,6 +314,11 @@ export async function getListing(orgId: string, id: string) {
 /** Whether this organization has a published listing with this id (any category). */
 export async function listingExists(orgId: string, id: string): Promise<boolean> {
   return (await db.listing.count({ where: { id, organizationId: orgId, ...PUBLISHED } })) === 1;
+}
+
+/** Whether this organization has a published home (not an experience) with this id: the /logements/[id] pages. */
+export async function publicHomeExists(orgId: string, id: string): Promise<boolean> {
+  return (await db.listing.count({ where: { id, organizationId: orgId, category: "HOME", ...PUBLISHED } })) === 1;
 }
 
 /** Confirmed stays overlapping [from, to), for calendars. Dates are yyyy-MM-dd, checkout exclusive. */

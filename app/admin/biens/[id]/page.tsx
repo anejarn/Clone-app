@@ -16,7 +16,7 @@ import { bpsToPercent } from "@/lib/money";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { getAdminListing } from "@/lib/server/admin/listings";
 import { requireAdminPage } from "@/lib/server/authz";
-import { searchHref } from "@/lib/server/cards";
+import { listingHref, searchHref } from "@/lib/server/cards";
 import { ID_RE } from "@/lib/server/schemas";
 
 export const metadata: Metadata = { title: "Fiche du bien" };
@@ -68,7 +68,7 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
           </div>
           <div className="flex flex-wrap gap-3">
             {l.status === "PUBLISHED" && (
-              <Link href={searchHref(l.place.slug, { pinned: l.id })} className="inline-flex h-11 items-center gap-2 rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
+              <Link href={l.category === "HOME" ? listingHref(l.id) : searchHref(l.place.slug, { pinned: l.id })} className="inline-flex h-11 items-center gap-2 rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
                 <ExternalLink className="size-4" aria-hidden="true" />
                 Voir sur le site
               </Link>

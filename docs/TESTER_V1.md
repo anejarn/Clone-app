@@ -69,7 +69,7 @@ Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relan
   - séjour en cours, codes visibles : http://localhost:3000/guide/demo-guide-current-stay-0000000000000000000
   - séjour à venir, en anglais : http://localhost:3000/guide/demo-guide-upcoming-stay-000000000000000000
   - séjour terminé hier, en espagnol (avis) : http://localhost:3000/guide/demo-guide-past-stay-0000000000000000000000
-- **Site voyageur** : http://localhost:3000 (recherche, fiche logement, réservation directe).
+- **Site voyageur** : http://localhost:3000 (recherche, fiche logement, réservation directe). Clique une carte de logement : la fiche `/logements/<id>` montre photos, quartier, capacité, chambres, lits, salles de bain, description, équipements, règlement, un plan approximatif du quartier (jamais l'adresse exacte), les avis publiés sur le site, et le calendrier avec le prix de chaque nuit (saisons, événements, séjour minimum ; dates prises ou bloquées grisées). Choisis l'arrivée puis le départ : le détail du prix s'affiche (nuits, ménage, taxe de séjour estimée si un taux est en vigueur, en dirhams, avec l'équivalent en euros si le taux est saisi dans Finances → Paramètres). « Demander à réserver » ouvre la demande (connexion demandée si besoin), recalculée par le serveur ; « Envoyer la demande » crée la réservation directe, visible dans « Mes séjours ». Aucun paiement en ligne. Un brouillon, une expérience ou une adresse inconnue donne une page introuvable (404).
 
 ### Tester la conciergerie (catalogue et demandes)
 

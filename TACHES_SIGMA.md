@@ -213,7 +213,7 @@ Même règles : un lot à la fois, tout vert avant le suivant.
 - [ ] Relevé mensuel par partenaire.
 
 ### V2-3 — Site de réservation directe complet
-- [ ] Construire la page détaillée du logement, qui manque dans le clone : photos, équipements, carte, règles, avis, calendrier et prix.
+- [x] Construire la page détaillée du logement, qui manque dans le clone : photos, équipements, carte, règles, avis, calendrier et prix. *Fait en avance pendant la V1 (novembre 2026) : `/logements/[id]`, plan approximatif du quartier, détail du prix avec taxe de séjour, demande de réservation directe sans paiement en ligne.*
 - [ ] Tunnel de réservation avec paiement (V2-1) et guide d'accueil envoyé automatiquement.
 - [ ] Référencement naturel (pages par quartier), multilingue, et codes promo pour les clients fidèles.
 - [ ] Disponibilités toujours issues du calendrier central Sigma (lot 7), pour éviter les doubles réservations.
