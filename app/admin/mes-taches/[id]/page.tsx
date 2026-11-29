@@ -1,5 +1,4 @@
 import { IdCard, Wrench } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -14,8 +13,9 @@ import { canRevealForTask } from "@/lib/guide/access";
 import { canCaptureForTask } from "@/lib/declarations/access";
 import { getTask, tasksToday } from "@/lib/server/operations/tasks";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Tâche" };
+export const generateMetadata = staffTitle("Tâche");
 
 /** A task to do: what, where, when, and its check-list with photos. Agents reach only their own tasks (404 otherwise). */
 export default function Page({ params }: PageProps<"/admin/mes-taches/[id]">) {

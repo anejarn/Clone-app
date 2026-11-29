@@ -1,5 +1,4 @@
 import { Download, Eye, FileText } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -12,8 +11,9 @@ import { centimesToDirhams } from "@/lib/money";
 import { requireAdminPage } from "@/lib/server/authz";
 import { monthOverview } from "@/lib/server/finance/ledger";
 import { monthStatements } from "@/lib/server/finance/statements";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Relevés propriétaires" };
+export const generateMetadata = staffTitle("Relevés propriétaires");
 
 /**
  * Owners' monthly statements (Lot 6b, ADMIN): per owner, the overview's net due, the stored statement (every version),

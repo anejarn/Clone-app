@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -14,8 +13,9 @@ import { inboundAddress } from "@/lib/server/channels/email/address";
 import { INBOUND_EMAIL_RETENTION_DAYS } from "@/lib/server/channels/email/purge";
 import { listInboundEmails, queueListingOptions, type InboundEmailView, type QueueFilter } from "@/lib/server/channels/email/queue";
 import { publicOrigin } from "@/lib/server/guide/share";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "E-mails de réservation" };
+export const generateMetadata = staffTitle("E-mails de réservation");
 
 /**
  * Synchronisation → E-mails à traiter (ADMIN, Lot 7b): the organization's receiving address (for the receiving service,

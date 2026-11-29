@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -9,8 +8,9 @@ import { getAdminListing, listingFormOptions } from "@/lib/server/admin/listings
 import { requireAdminPage } from "@/lib/server/authz";
 import { ID_RE } from "@/lib/server/schemas";
 import { updateListingAction } from "../../actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Modifier un bien" };
+export const generateMetadata = staffTitle("Modifier un bien");
 
 export default function Page({ params }: PageProps<"/admin/biens/[id]/modifier">) {
   return (

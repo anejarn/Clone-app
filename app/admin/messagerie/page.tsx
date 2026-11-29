@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -11,8 +10,9 @@ import { db } from "@/lib/server/db";
 import { toSendCount } from "@/lib/server/messaging/auto";
 import { listConversations, unreadCount } from "@/lib/server/messaging/inbox";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Messagerie" };
+export const generateMetadata = staffTitle("Messagerie");
 
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");

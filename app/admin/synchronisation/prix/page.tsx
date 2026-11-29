@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -9,8 +8,9 @@ import { formatDateTime } from "@/lib/format";
 import { requireAdminPage } from "@/lib/server/authz";
 import { syncAlerts } from "@/lib/server/channels/conflicts";
 import { listPriceReminders, type PriceReminderView } from "@/lib/server/channels/price-reminders";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Prix à reporter" };
+export const generateMetadata = staffTitle("Prix à reporter");
 
 /**
  * Synchronisation → Prix à reporter (ADMIN, Lot 7b): iCal carries no prices, so every price change in Sigma (a season

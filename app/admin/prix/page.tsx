@@ -1,5 +1,4 @@
 import { CalendarDays, CheckCircle2, Plus } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -9,8 +8,9 @@ import { pluralize } from "@/lib/format";
 import { listPriceRules, ruleListingOptions, type AdminPriceRule, type RulePeriod } from "@/lib/server/admin/prices";
 import { staffToday } from "@/lib/server/admin/bookings";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Prix" };
+export const generateMetadata = staffTitle("Prix");
 
 /** URL values of the filters (French, readable in the address bar) and what they mean. */
 const KIND = { saison: "SEASON", evenement: "EVENT" } as const;

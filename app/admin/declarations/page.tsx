@@ -1,5 +1,4 @@
 import { AlertTriangle, Download, FileText, Receipt } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -15,8 +14,9 @@ import { requireAdminPage } from "@/lib/server/authz";
 import { checkinStatuses, checkinsToReview } from "@/lib/server/checkin/team";
 import { capturesToday, searchDeclarations, undeclaredArrivals } from "@/lib/server/declarations/travelers";
 import { AppError } from "@/lib/server/errors";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Déclarations" };
+export const generateMetadata = staffTitle("Déclarations");
 
 const jjmmaaaa = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const input = "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink";

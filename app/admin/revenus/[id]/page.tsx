@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -15,8 +14,9 @@ import { db } from "@/lib/server/db";
 import { changeHistory, homeReport, pendingSuggestions } from "@/lib/server/revenue/views";
 import { ID_RE } from "@/lib/server/schemas";
 import { decideSuggestionsAction, refreshSuggestionsAction, removeRevenueHomeAction, saveRevenueHomeAction, undoBatchAction } from "../actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Revenus du logement" };
+export const generateMetadata = staffTitle("Revenus du logement");
 
 const fr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];

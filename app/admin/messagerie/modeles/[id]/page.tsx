@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -10,8 +9,9 @@ import { formatTimeOfDay } from "@/lib/operations/schedule";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getTemplate } from "@/lib/server/messaging/templates";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Modèle de message" };
+export const generateMetadata = staffTitle("Modèle de message");
 
 /** One template (associés): texts in French, Spanish and English, time and channel of an automatic message. */
 export default function Page({ params }: PageProps<"/admin/messagerie/modeles/[id]">) {

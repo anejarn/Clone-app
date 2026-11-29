@@ -1,5 +1,4 @@
 import { Plus } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -9,8 +8,9 @@ import { formatPrice, pluralize } from "@/lib/format";
 import { PROPERTY_TYPE_LABEL, type PropertyTypeKey } from "@/lib/labels";
 import { listAdminListings, type ListingFilters } from "@/lib/server/admin/listings";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Biens" };
+export const generateMetadata = staffTitle("Biens");
 
 /** URL values of the filters (French, readable in the address bar) and what they mean. */
 const STATUS = { brouillon: "DRAFT", publie: "PUBLISHED" } as const;

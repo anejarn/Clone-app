@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -11,8 +10,9 @@ import { saveAiSettingsAction } from "./actions";
 import { requireAdminPage } from "@/lib/server/authz";
 import { AI_FEATURE_LABEL, AI_FEATURES, getAiSettings } from "@/lib/server/ai/settings";
 import { aiUsageOverview } from "@/lib/server/ai/usage";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Intelligence artificielle" };
+export const generateMetadata = staffTitle("Intelligence artificielle");
 
 const KIND_LABEL: Record<string, string> = {
   LISTING_TEXT: "Textes d'annonces",

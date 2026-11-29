@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { ADMIN_SECTIONS } from "@/lib/admin/sections";
 import { LRI, PDI } from "@/lib/i18n/bidi";
 import { isStaffLocale, plural, STAFF_LOCALES, staffDate, staffDateTime, staffLocale, staffMad, staffMessages, staffNumber } from "@/lib/i18n/staff";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { STAFF_ERRORS, staffErrorText } from "@/lib/i18n/staff/errors";
 import { dayHeadingText, fill } from "@/lib/i18n/staff/text";
+import { AppError } from "@/lib/server/errors";
 
 /** The team back-office's languages: French (source), Arabic (right to left) and English, with the same keys. */
 
@@ -84,5 +88,39 @@ describe("staff formatting", () => {
     expect(dayHeadingText("2026-11-30", "2026-11-30", tasks("fr"), "fr")).toBe("Aujourd'hui · Lundi 30/11/2026");
     expect(dayHeadingText("2026-12-01", "2026-11-30", tasks("en"), "en")).toBe("Tomorrow · Tuesday 01/12/2026");
     expect(dayHeadingText("2026-12-02", "2026-11-30", tasks("ar"), "ar")).toBe(`الأربعاء ${LRI}02/12/2026${PDI}`);
+  });
+});
+
+describe("lib/server's errors for the team", () => {
+  const files = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : /\.tsx?$/.test(f.name) ? [join(dir, f.name)] : []));
+  const thrown = new Set(
+    files("lib/server").flatMap((f) => [...readFileSync(f, "utf8").matchAll(/new AppError\(\s*\d+,\s*"[A-Z0-9_]+",\s*"((?:[^"\\]|\\.)*)"\s*\)/g)].map((m) => JSON.parse(`"${m[1]}"`) as string)),
+  );
+
+  it("every fixed message thrown in lib/server is translated, and only those", () => {
+    expect(thrown.size).toBeGreaterThan(200);
+    expect([...thrown].filter((m) => !(m in STAFF_ERRORS.fr))).toEqual([]);
+    expect(Object.keys(STAFF_ERRORS.fr).filter((m) => !thrown.has(m))).toEqual([]);
+    for (const [m, v] of Object.entries(STAFF_ERRORS.fr)) expect(v).toBe(m);
+    for (const l of STAFF_LOCALES) {
+      expect(Object.keys(STAFF_ERRORS[l]).sort(), l).toEqual(Object.keys(STAFF_ERRORS.fr).sort());
+      expect(Object.values(STAFF_ERRORS[l]).filter((v) => v.trim() === ""), l).toEqual([]);
+    }
+    expect(Object.values(STAFF_ERRORS.ar).every((v) => /[؀-ۿ]/.test(v))).toBe(true);
+  });
+
+  it("a message is translated for the member's language; unknown or outside a request, it stays French", () => {
+    expect(staffErrorText("Tâche introuvable.", "ar")).toBe("المهمة غير موجودة.");
+    expect(staffErrorText("Tâche introuvable.", "en")).toBe("Task not found.");
+    expect(staffErrorText("Message construit 12.", "en")).toBe("Message construit 12.");
+    expect(new AppError(404, "NOT_FOUND", "Tâche introuvable.").message).toBe("Tâche introuvable.");
+  });
+
+  it("every browser-tab title is translated", () => {
+    const titles = new Set(files("app/admin").flatMap((f) => [...readFileSync(f, "utf8").matchAll(/staffTitle\("([^"]+)"\)/g)].map((m) => m[1])));
+    expect(titles.size).toBeGreaterThan(60);
+    expect([...titles].filter((t) => !(t in staffMessages("fr").titles))).toEqual([]);
+    for (const [k, v] of Object.entries(staffMessages("fr").titles)) expect(v).toBe(k);
   });
 });

@@ -1,5 +1,4 @@
 import { ShieldAlert } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -8,8 +7,9 @@ import { formatDate, formatDateTime, pluralize } from "@/lib/format";
 import { GUEST_FLAG_CATEGORY_LABEL, GUEST_FLAG_NOTICE } from "@/lib/guest-flags/form";
 import { guestFlagRetention, listGuestFlags } from "@/lib/server/admin/guest-flags";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Voyageurs signalés" };
+export const generateMetadata = staffTitle("Voyageurs signalés");
 
 const card = "rounded-lg border border-line bg-white p-4 md:p-6";
 

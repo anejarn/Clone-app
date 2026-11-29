@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -17,8 +16,9 @@ import { latestScores } from "@/lib/server/quality/score";
 import { qualitySettings } from "@/lib/server/quality/settings";
 import { listStock } from "@/lib/server/quality/stocks";
 import { computeScoresAction, drawSpotCheckAction, saveQualitySettingsAction } from "./actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Qualité" };
+export const generateMetadata = staffTitle("Qualité");
 
 const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`));
 

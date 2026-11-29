@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { InviteForm } from "@/components/admin/users/InviteForm";
 import { INVITATION_DAYS } from "@/lib/admin/users";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Inviter un utilisateur" };
+export const generateMetadata = staffTitle("Inviter un utilisateur");
 
 export default function Page() {
   return (

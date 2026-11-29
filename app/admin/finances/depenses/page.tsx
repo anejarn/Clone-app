@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -12,8 +11,9 @@ import { requireAdminPage } from "@/lib/server/authz";
 import { db } from "@/lib/server/db";
 import { listExpenses, ticketPrefill, ticketProposals } from "@/lib/server/finance/expenses";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Dépenses" };
+export const generateMetadata = staffTitle("Dépenses");
 
 /** Expenses of the homes (ADMIN): new expense with its receipt, the list, breakdowns to rebill. */
 export default function Page({ searchParams }: PageProps<"/admin/finances/depenses">) {

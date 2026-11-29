@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -8,8 +7,9 @@ import { TRIGGER_LABEL, TRIGGERS } from "@/lib/messaging/labels";
 import { DEFAULT_SEND_MINUTES } from "@/lib/messaging/schedule";
 import { formatTimeOfDay } from "@/lib/operations/schedule";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Nouveau modèle" };
+export const generateMetadata = staffTitle("Nouveau modèle");
 
 /** A new reply template, or the template of a moment that has none (?moment=BEFORE_ARRIVAL_1D). */
 export default function Page({ searchParams }: PageProps<"/admin/messagerie/modeles/nouveau">) {

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -7,8 +6,9 @@ import { newListingFormValues } from "@/lib/admin/listing-form";
 import { listingFormOptions } from "@/lib/server/admin/listings";
 import { requireAdminPage } from "@/lib/server/authz";
 import { createListingAction } from "../actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Nouveau bien" };
+export const generateMetadata = staffTitle("Nouveau bien");
 
 export default function Page() {
   return (

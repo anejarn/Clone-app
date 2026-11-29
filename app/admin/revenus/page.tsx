@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -10,8 +9,9 @@ import { requireAdminPage } from "@/lib/server/authz";
 import { revenueParams } from "@/lib/server/revenue/plan";
 import { revenueHomes } from "@/lib/server/revenue/views";
 import { refreshSuggestionsAction, runAutoNowAction, saveRevenueParamsAction } from "./actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Revenus" };
+export const generateMetadata = staffTitle("Revenus");
 
 /**
  * Gestion des revenus (Lot 12, associés): every home with its base, floor and ceiling prices, its mode and its

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -10,8 +9,9 @@ import { CHANNEL_LABEL, DELIVERY_LABEL, TRIGGER_LABEL } from "@/lib/messaging/la
 import { requireAdminPage } from "@/lib/server/authz";
 import { toSendList } from "@/lib/server/messaging/auto";
 import { unreadCount } from "@/lib/server/messaging/inbox";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Messages à envoyer" };
+export const generateMetadata = staffTitle("Messages à envoyer");
 
 const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`));
 

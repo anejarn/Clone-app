@@ -1,5 +1,4 @@
 import { CalendarDays, CheckCircle2, IdCard, ShieldAlert } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -32,8 +31,9 @@ import { getBookingFinance } from "@/lib/server/finance/bookings";
 import { travelerSummary } from "@/lib/server/declarations/travelers";
 import { guideLinkView } from "@/lib/server/guide/share";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Réservation" };
+export const generateMetadata = staffTitle("Réservation");
 
 export default function Page({ params, searchParams }: PageProps<"/admin/reservations/[id]">) {
   return (

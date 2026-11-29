@@ -1,5 +1,4 @@
 import { ImageIcon, Plus, Sparkles, Users } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -9,8 +8,9 @@ import { localizedLanguages } from "@/lib/i18n/localized";
 import { bpsToPercent } from "@/lib/money";
 import { requireAdminPage } from "@/lib/server/authz";
 import { listServices } from "@/lib/server/concierge/admin";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Conciergerie" };
+export const generateMetadata = staffTitle("Conciergerie");
 
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");

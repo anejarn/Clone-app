@@ -1,17 +1,17 @@
 import { Plus } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { AssignForm } from "@/components/admin/tasks/TaskForms";
 import { dayHeading, TaskCard } from "@/components/admin/tasks/TaskSummary";
 import { addDays, isoDay, parseDay } from "@/lib/admin/calendar";
-import { pluralize } from "@/lib/format";
-import { TASK_STATUS_LABEL, TASK_STATUS_PARAM, TASK_TYPE_LABEL, TASK_TYPE_PARAM } from "@/lib/operations/labels";
+import { plural, staffMessages } from "@/lib/i18n/staff";
+import { TASK_STATUS_PARAM, TASK_TYPE_PARAM } from "@/lib/operations/labels";
 import { requireAdminPage } from "@/lib/server/authz";
 import { listTasks, taskAssignees, tasksToday, taskListings, type TaskView } from "@/lib/server/operations/tasks";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Opérations" };
+export const generateMetadata = staffTitle("Opérations");
 
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
@@ -27,7 +27,11 @@ export default function Page({ searchParams }: PageProps<"/admin/operations">) {
 }
 
 async function Content({ searchParams }: { searchParams: Promise<Search> }) {
-  const { organizationId } = await requireAdminPage("/admin/operations");
+  const access = await requireAdminPage("/admin/operations");
+  const { organizationId } = access;
+  const locale = access.user.locale ?? "fr";
+  const m = staffMessages(locale);
+  const o = m.operations;
   const sp = await searchParams;
   const today = tasksToday();
   const [listings, members] = await Promise.all([taskListings(organizationId), taskAssignees(organizationId)]);
@@ -56,35 +60,33 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
   const nav = (days: number) => `/admin/operations?${new URLSearchParams({ ...raw, du: isoDay(addDays(from, days)) })}`;
 
   return (
-    <AdminPage
-      title="Opérations"
-      intro="Les tâches terrain des biens : ménage après chaque départ, linge et accueil à chaque arrivée (créés avec la réservation), et les tâches ajoutées à la main. Heures de Marrakech."
-    >
+    <AdminPage title={m.nav["/admin/operations"]} intro={o.intro} locale={locale}>
       <div className="mb-4 flex flex-wrap justify-end gap-2">
         <Link href="/admin/operations/nouvelle" className="inline-flex h-11 items-center gap-2 rounded-sm bg-brand px-5 font-semibold text-white hover:bg-brand-strong">
           <Plus className="size-4" aria-hidden="true" />
-          Nouvelle tâche
+          {o.newTask}
         </Link>
       </div>
 
-      <form method="get" role="search" aria-label="Filtrer les tâches" className="grid gap-3 rounded-lg border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_1fr_1fr_1fr_auto] lg:items-end">
+      <form method="get" role="search" aria-label={o.filterLabel} className="grid gap-3 rounded-lg border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_1fr_1fr_1fr_auto] lg:items-end">
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">À partir du</span>
+          <span className="mb-1 block text-micro font-medium">{o.from}</span>
           <input type="date" name="du" defaultValue={raw.du} className={field} />
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Période</span>
+          <span className="mb-1 block text-micro font-medium">{o.period}</span>
           <select name="jours" defaultValue={raw.jours} className={field}>
-            <option value="1">1 jour</option>
-            <option value="3">3 jours</option>
-            <option value="7">7 jours</option>
-            <option value="14">14 jours</option>
+            {[1, 3, 7, 14].map((n) => (
+              <option key={n} value={String(n)}>
+                {plural(m.common.days, n, locale)}
+              </option>
+            ))}
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Bien</span>
+          <span className="mb-1 block text-micro font-medium">{o.property}</span>
           <select name="bien" defaultValue={raw.bien} className={field}>
-            <option value="">Tous</option>
+            <option value="">{o.allM}</option>
             {listings.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.title} — {l.address}
@@ -93,10 +95,10 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Agent</span>
+          <span className="mb-1 block text-micro font-medium">{o.agent}</span>
           <select name="agent" defaultValue={raw.agent} className={field}>
-            <option value="">Tous</option>
-            <option value="aucun">Non affectées</option>
+            <option value="">{o.allM}</option>
+            <option value="aucun">{o.unassignedOption}</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -105,61 +107,61 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Statut</span>
+          <span className="mb-1 block text-micro font-medium">{o.status}</span>
           <select name="statut" defaultValue={raw.statut} className={field}>
-            <option value="">Toutes sauf annulées</option>
+            <option value="">{o.allButCancelled}</option>
             {Object.entries(TASK_STATUS_PARAM).map(([k, s]) => (
               <option key={k} value={k}>
-                {TASK_STATUS_LABEL[s]}
+                {m.tasks.status[s]}
               </option>
             ))}
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Type</span>
+          <span className="mb-1 block text-micro font-medium">{o.type}</span>
           <select name="type" defaultValue={raw.type} className={field}>
-            <option value="">Tous</option>
+            <option value="">{o.allM}</option>
             {Object.entries(TASK_TYPE_PARAM).map(([k, t]) => (
               <option key={k} value={k}>
-                {TASK_TYPE_LABEL[t]}
+                {m.tasks.type[t]}
               </option>
             ))}
           </select>
         </label>
         <button type="submit" className="h-11 rounded-sm bg-ink px-5 font-semibold text-white hover:bg-black">
-          Filtrer
+          {o.filter}
         </button>
       </form>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-ink-muted" data-testid="task-count">
-          {pluralize(items.length, "tâche", "tâches")}
-          {unassigned > 0 && <span className="font-semibold text-error"> · {pluralize(unassigned, "non affectée", "non affectées")}</span>}
-          {truncated && " (liste limitée : affinez les filtres)"}
+          {plural(m.common.tasks, items.length, locale)}
+          {unassigned > 0 && <span className="font-semibold text-error"> · {plural(o.unassignedCount, unassigned, locale)}</span>}
+          {truncated && o.truncated}
         </p>
-        <nav aria-label="Période" className="flex gap-3">
+        <nav aria-label={o.period} className="flex gap-3">
           <Link href={nav(-span)} className="font-semibold underline underline-offset-2">
-            Période précédente
+            {o.previous}
           </Link>
           <Link href={nav(span)} className="font-semibold underline underline-offset-2">
-            Période suivante
+            {o.next}
           </Link>
         </nav>
       </div>
 
       {items.length === 0 ? (
-        <p className="mt-3 rounded-lg border border-line bg-white p-5 text-ink-muted">Aucune tâche ne correspond à ces critères.</p>
+        <p className="mt-3 rounded-lg border border-line bg-white p-5 text-ink-muted">{o.none}</p>
       ) : (
         <div className="mt-3 space-y-5">
           {[...byDay].map(([d, tasks]) => (
             <section key={d} aria-labelledby={`day-${d}`} data-testid="task-day" data-day={d}>
               <h2 id={`day-${d}`} className="mb-2 text-title-s font-semibold">
-                {dayHeading(d, isoDay(today))} <span className="font-normal text-ink-muted">· {pluralize(tasks.length, "tâche", "tâches")}</span>
+                {dayHeading(d, isoDay(today), locale)} <span className="font-normal text-ink-muted">· {plural(m.common.tasks, tasks.length, locale)}</span>
               </h2>
               <ul className="divide-y divide-line rounded-lg border border-line bg-white">
                 {tasks.map((t) => (
-                  <TaskCard key={t.id} task={t} href={`/admin/operations/${t.id}`}>
-                    {(t.status === "TODO" || t.status === "IN_PROGRESS") && <AssignForm compact taskId={t.id} assigneeId={t.assignee?.id ?? null} members={members} />}
+                  <TaskCard key={t.id} task={t} href={`/admin/operations/${t.id}`} locale={locale}>
+                    {(t.status === "TODO" || t.status === "IN_PROGRESS") && <AssignForm compact taskId={t.id} assigneeId={t.assignee?.id ?? null} members={members} t={o.form} />}
                   </TaskCard>
                 ))}
               </ul>

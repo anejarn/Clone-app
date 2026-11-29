@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -9,8 +8,9 @@ import { cn } from "@/lib/cn";
 import { entryListings, entryPricingRules } from "@/lib/server/admin/bookings";
 import { requireAdminPage } from "@/lib/server/authz";
 import { createEntryAction } from "../actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Nouvelle saisie" };
+export const generateMetadata = staffTitle("Nouvelle saisie");
 
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");

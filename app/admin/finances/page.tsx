@@ -1,5 +1,4 @@
 import { Download } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -13,8 +12,9 @@ import { addMonths, isMonth, localMonth, monthLabel } from "@/lib/finance/months
 import { requireAdminPage } from "@/lib/server/authz";
 import { incompleteSplits } from "@/lib/server/finance/bookings";
 import { monthOverview } from "@/lib/server/finance/ledger";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Finances" };
+export const generateMetadata = staffTitle("Finances");
 
 /** The month's figures by home and by owner, from the journal (ADMIN), with the closing of the month. */
 export default function Page({ searchParams }: PageProps<"/admin/finances">) {

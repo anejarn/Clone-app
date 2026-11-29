@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -6,8 +5,9 @@ import { MyDay } from "@/components/admin/journee/MyDay";
 import { staffMessages } from "@/lib/i18n/staff";
 import { requireAdminPage } from "@/lib/server/authz";
 import { myDaySnapshot } from "@/lib/server/operations/my-day";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Ma journée" };
+export const generateMetadata = staffTitle("Ma journée");
 
 /**
  * « Ma journée »: today's and tomorrow's tasks of the person signed in, on a phone, with or without network. This

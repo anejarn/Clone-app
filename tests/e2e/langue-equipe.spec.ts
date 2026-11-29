@@ -6,7 +6,8 @@ import { expect, test } from "./fixtures";
 
 /**
  * The team back-office in French, Arabic (right to left) and English: a member switches the language from the frame,
- * it is kept on their account (still there on the next page), and switches back. Desktop: an associé on the dashboard
+ * it is kept on their account (still there on the next page, tab titles included), visits other translated sections
+ * (Opérations, Pannes, Inspections: right to left, audited), and switches back. Desktop: an associé on the dashboard
  * (Othman, used by no other suite); phone: an agent on Ma journée (Khadija, likewise). Each test ends in French.
  */
 
@@ -53,15 +54,35 @@ test("an associé reads the dashboard in Arabic, right to left, then in English,
   // Kept on the account: the next page is in Arabic too.
   await page.goto("/admin/mes-taches");
   await expect(page.getByRole("heading", { level: 1, name: "مهامي" })).toBeVisible();
+  await expect(page).toHaveTitle("مهامي · فضاء فريق سيغما");
+
+  // Other translated sections, right to left, with their tab titles, audited too.
+  const sections = [
+    { path: "/admin/operations", heading: "العمليات", control: page.getByRole("button", { name: "تصفية" }) },
+    { path: "/admin/pannes", heading: "الأعطال", control: page.getByRole("link", { name: "الإبلاغ عن عطل" }) },
+    { path: "/admin/inspections", heading: "المعاينات", control: page.getByRole("button", { name: "بدء المعاينة" }) },
+  ];
+  for (const s of sections) {
+    await page.goto(s.path);
+    await expect(page.getByRole("heading", { level: 1, name: s.heading })).toBeVisible();
+    await expect(main(page)).toHaveAttribute("dir", "rtl");
+    await expect(main(page)).toHaveAttribute("lang", "ar");
+    await expect(s.control.filter({ visible: true }).first()).toBeVisible();
+    await expect(page).toHaveTitle(`${s.heading} · فضاء فريق سيغما`);
+    await audit(page, `${s.path} in Arabic`);
+  }
+  await page.goto("/admin/mes-taches");
 
   await switchTo(page, /English/);
   await expect(page.getByRole("heading", { level: 1, name: "My tasks" })).toBeVisible();
   await expect(main(page)).toHaveAttribute("dir", "ltr");
+  await expect(page).toHaveTitle("My tasks · Sigma team space");
   await page.goto("/admin");
   await expect(page.getByTestId("kpi-revenue")).toContainText(/MAD [\d,]+/);
 
   await switchTo(page, /Français/);
   await expect(page.getByRole("heading", { level: 1, name: "Tableau de bord" })).toBeVisible();
+  await expect(page).toHaveTitle("Tableau de bord · Espace équipe Sigma");
   // A page not translated yet stays French, left to right.
   await page.goto("/admin/biens");
   await expect(main(page)).toHaveAttribute("lang", "fr");
@@ -76,6 +97,13 @@ test("an agent uses Ma journée in Arabic on a phone, then goes back to French",
   await expect(page.getByTestId("network-status")).toHaveText("متصل");
   await expect(page.getByTestId("day").first().getByRole("heading")).toContainText(/اليوم ·/);
   await audit(page, "Ma journée in Arabic");
+  // Reporting a breakdown from the phone, in Arabic too.
+  await page.goto("/admin/pannes/nouvelle");
+  await expect(page.getByRole("heading", { level: 1, name: "الإبلاغ عن عطل" })).toBeVisible();
+  await expect(main(page)).toHaveAttribute("dir", "rtl");
+  await expect(page.getByRole("button", { name: "الإبلاغ عن العطل" })).toBeVisible();
+  await audit(page, "new breakdown in Arabic");
+  await page.goto("/admin/ma-journee");
   await switchTo(page, /Français/);
   await expect(page.getByRole("heading", { level: 1, name: "Ma journée" })).toBeVisible();
   await expect(page.getByTestId("network-status")).toHaveText("En ligne");

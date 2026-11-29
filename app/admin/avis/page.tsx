@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -12,8 +11,9 @@ import { REVIEW_SOURCE_LABEL, REVIEW_SOURCE_PARAM } from "@/lib/reviews/labels";
 import { listReviews, reviewPageContext } from "@/lib/server/admin/reviews";
 import { aiAvailability, UNAVAILABLE_MESSAGE } from "@/lib/server/ai/settings";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Avis" };
+export const generateMetadata = staffTitle("Avis");
 
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");

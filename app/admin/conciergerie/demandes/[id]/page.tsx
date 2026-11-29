@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -15,8 +14,9 @@ import { recentAudit } from "@/lib/server/audit";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getRequest } from "@/lib/server/concierge/requests";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Demande de service" };
+export const generateMetadata = staffTitle("Demande de service");
 
 const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`));
 

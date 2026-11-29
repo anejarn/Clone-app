@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { ServiceForm } from "@/components/admin/concierge/ConciergeForms";
 import { requireAdminPage } from "@/lib/server/authz";
 import { partnerChoices } from "@/lib/server/concierge/admin";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Nouveau service" };
+export const generateMetadata = staffTitle("Nouveau service");
 
 /** A new service of the catalogue (associés): it needs an active partner. */
 export default function Page() {

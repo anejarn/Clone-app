@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -11,8 +10,9 @@ import { stayCheckin } from "@/lib/server/checkin/team";
 import { travelersForCapture } from "@/lib/server/declarations/travelers";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Fiches voyageurs" };
+export const generateMetadata = staffTitle("Fiches voyageurs");
 
 const jjmmaaaa = (iso: string) => iso.split("-").reverse().join("/");
 

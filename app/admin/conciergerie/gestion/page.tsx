@@ -1,5 +1,4 @@
 import { Mail, MessageCircle, Phone } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -8,8 +7,9 @@ import { PARTNER_CHANNEL_LABEL, SERVICE_CATEGORY_LABEL } from "@/lib/concierge/c
 import { pluralize } from "@/lib/format";
 import { requireAdminPage } from "@/lib/server/authz";
 import { listPartners } from "@/lib/server/concierge/admin";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Partenaires" };
+export const generateMetadata = staffTitle("Partenaires");
 
 /** The conciergerie's partners (car rental, guides, chefs, hammams…), associés only: list and new partner. */
 export default function Page({ searchParams }: PageProps<"/admin/conciergerie/gestion">) {

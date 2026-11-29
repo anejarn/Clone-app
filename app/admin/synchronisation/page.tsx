@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -8,8 +7,9 @@ import { SOURCE_LABEL } from "@/lib/admin/booking-sources";
 import { feedStatus } from "@/lib/admin/channels";
 import { requireAdminPage } from "@/lib/server/authz";
 import { feedStatuses, syncAlerts, syncJournal } from "@/lib/server/channels/conflicts";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Synchronisation" };
+export const generateMetadata = staffTitle("Synchronisation");
 
 /** Synchronisation (ADMIN, Lot 7): every feed's state, the open conflicts, the journal of the last reads. */
 export default function Page() {

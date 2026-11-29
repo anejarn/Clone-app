@@ -1,5 +1,4 @@
 import { Download } from "lucide-react";
-import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { AdjustmentForm } from "@/components/admin/finances/FinanceForms";
@@ -10,8 +9,9 @@ import { db } from "@/lib/server/db";
 import { entryViews } from "@/lib/server/finance/bookings";
 import { closedMonthList, journalWhere, recentMonths } from "@/lib/server/finance/ledger";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Journal financier" };
+export const generateMetadata = staffTitle("Journal financier");
 
 const PAGE = 300;
 

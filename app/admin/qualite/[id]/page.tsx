@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -21,8 +20,9 @@ import { homeQuality } from "@/lib/server/quality/score";
 import { qualitySettings } from "@/lib/server/quality/settings";
 import { listStock, STOCK_CATEGORIES } from "@/lib/server/quality/stocks";
 import { addPlanAction, addRoomAction, addStockItemAction, cancelTerminationAction, deletePlanAction, deleteRoomAction, deleteStockItemAction, saveMandateAction, updatePlanAction, updateRoomAction } from "../actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Fiche qualité" };
+export const generateMetadata = staffTitle("Fiche qualité");
 
 const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`));
 const STATUS = { OK: "Conforme", WARNING: "À surveiller", MISSING: "Non conforme" } as const;

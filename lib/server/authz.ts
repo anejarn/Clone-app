@@ -6,6 +6,7 @@ import type { Role } from "@/lib/generated/prisma/enums";
 import { staffLocale, type StaffLocale } from "@/lib/i18n/staff";
 import { auth } from "./auth";
 import { bindRequestToOrganization } from "./db-scope";
+import { bindRequestStaffLocale } from "./request-locale";
 import { AppError } from "./errors";
 
 /**
@@ -63,6 +64,8 @@ export async function checkAccess(roles: readonly Role[], opts: AccessOptions = 
   }
   bindRequestToOrganization(organizationId);
   const locale = staffLocale((session.user as { interfaceLocale?: unknown }).interfaceLocale);
+  // Business errors thrown later in this request (AppError) are written in the member's language.
+  if ((STAFF_ROLES as readonly Role[]).includes(role)) bindRequestStaffLocale(locale);
   return { ok: true, user: { id, name, email, role, twoFactorEnabled: !!twoFactorEnabled, locale }, organizationId };
 }
 

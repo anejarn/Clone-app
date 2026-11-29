@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -17,8 +16,9 @@ import { toSendCount } from "@/lib/server/messaging/auto";
 import { composerTemplates, getConversation, unreadCount } from "@/lib/server/messaging/inbox";
 import { ID_RE } from "@/lib/server/schemas";
 import { LANGUAGE_LABEL, isTranslationLanguage } from "@/lib/translation";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Conversation" };
+export const generateMetadata = staffTitle("Conversation");
 
 const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`));
 const langName = (l: string | null) => (l && isTranslationLanguage(l) ? LANGUAGE_LABEL[l] : l);

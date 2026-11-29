@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -9,8 +8,9 @@ import { requireAdminPage } from "@/lib/server/authz";
 import { upsellConversion, upsellSettingsView } from "@/lib/server/upsell/admin";
 import { UPSELL_MOMENT_LABEL } from "@/lib/upsell/moments";
 import type { UpsellStats } from "@/lib/upsell/stats";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Ventes au bon moment" };
+export const generateMetadata = staffTitle("Ventes au bon moment");
 
 const num = "px-3 py-2 text-right tabular-nums";
 

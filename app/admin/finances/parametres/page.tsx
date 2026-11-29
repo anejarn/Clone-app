@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { FinanceSettingsForm, ListingTermsForm } from "@/components/admin/finances/FinanceForms";
@@ -11,8 +10,9 @@ import { bpsToPercent, centimesToDirhams } from "@/lib/money";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getFinanceSettings, listingTerms } from "@/lib/server/finance/ledger";
 import { organizationBranding } from "@/lib/server/finance/statements";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Paramètres financiers" };
+export const generateMetadata = staffTitle("Paramètres financiers");
 
 /** The organization's split rules and each home's financial terms (ADMIN). */
 export default function Page() {

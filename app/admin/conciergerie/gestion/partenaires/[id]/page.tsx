@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -9,8 +8,9 @@ import { recentAudit } from "@/lib/server/audit";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getPartner } from "@/lib/server/concierge/admin";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Partenaire" };
+export const generateMetadata = staffTitle("Partenaire");
 
 /** One partner (associés): contacts, preferred channel, notes, active; deleted only when it has no service nor request. */
 export default function Page({ params }: PageProps<"/admin/conciergerie/gestion/partenaires/[id]">) {

@@ -1,5 +1,4 @@
 import { CheckCircle2, ListChecks } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -7,12 +6,14 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { CancelTaskForm, NotesForm, ReopenTaskForm, RescheduleTaskForm, AssignForm } from "@/components/admin/tasks/TaskForms";
 import { TaskFacts } from "@/components/admin/tasks/TaskSummary";
 import { AuditList } from "@/components/admin/users/AuditList";
+import { fill, plural, staffMessages } from "@/lib/i18n/staff";
 import { recentAudit } from "@/lib/server/audit";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getTask, taskAssignees } from "@/lib/server/operations/tasks";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Tâche" };
+export const generateMetadata = staffTitle("Tâche");
 
 export default function Page({ params, searchParams }: PageProps<"/admin/operations/[id]">) {
   return (
@@ -29,43 +30,47 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
   const task = ID_RE.test(id) ? await getTask(access, id) : null;
   if (!task) notFound();
   const [members, history] = await Promise.all([taskAssignees(access.organizationId), recentAudit(access.organizationId, { targetId: task.id })]);
+  const locale = access.user.locale ?? "fr";
+  const m = staffMessages(locale);
+  const o = m.operations;
   const open = task.status === "TODO" || task.status === "IN_PROGRESS";
-  const photos = task.items.flatMap((i) => i.photos.map((p, n) => ({ ...p, alt: `${i.label}, photo ${n + 1}` })));
+  const photos = task.items.flatMap((i) => i.photos.map((p, n) => ({ ...p, alt: fill(m.work.photoAlt, { item: i.label, n: n + 1 }) })));
 
   return (
     <AdminPage
       title={`${task.title} · ${task.listingTitle}`}
       intro={
         <Link href="/admin/operations" className="underline underline-offset-2">
-          Opérations
+          {m.nav["/admin/operations"]}
         </Link>
       }
+      locale={locale}
     >
       <div className="space-y-5">
         {sp.cree === "1" && (
           <p role="status" className="flex items-center gap-2 rounded-lg border border-line bg-brand-tint p-4 font-medium text-brand-deep">
             <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
-            Tâche créée.
+            {o.created}
           </p>
         )}
         <section className="rounded-lg border border-line bg-white p-4 md:p-6">
-          <TaskFacts task={task} bookingHref={task.booking ? `/admin/reservations/${task.booking.id}` : undefined} />
+          <TaskFacts task={task} bookingHref={task.booking ? `/admin/reservations/${task.booking.id}` : undefined} locale={locale} />
           <Link href={`/admin/mes-taches/${task.id}`} className="mt-5 inline-flex items-center gap-2 font-semibold underline underline-offset-2">
             <ListChecks className="size-4" aria-hidden="true" />
-            Ouvrir la check-list (vue agent)
+            {o.openChecklist}
           </Link>
         </section>
 
         {open && (
           <div className="grid gap-5 lg:grid-cols-2">
-            <AssignForm taskId={task.id} assigneeId={task.assignee?.id ?? null} members={members} />
-            <RescheduleTaskForm taskId={task.id} day={task.scheduledDate} start={task.startTime} end={task.endTime} />
+            <AssignForm taskId={task.id} assigneeId={task.assignee?.id ?? null} members={members} t={o.form} />
+            <RescheduleTaskForm taskId={task.id} day={task.scheduledDate} start={task.startTime} end={task.endTime} t={o.form} />
           </div>
         )}
 
         <section aria-labelledby="checklist-title" className="rounded-lg border border-line bg-white">
           <h2 id="checklist-title" className="border-b border-line px-4 py-3 text-title-s font-semibold md:px-6">
-            Check-list <span className="font-normal text-ink-muted">({task.checkedCount}/{task.itemCount})</span>
+            {o.checklist} <span className="font-normal text-ink-muted">({task.checkedCount}/{task.itemCount})</span>
           </h2>
           <ul className="divide-y divide-line" data-testid="checklist">
             {task.items.map((i) => (
@@ -76,7 +81,7 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
                 </span>
                 {i.requiresPhoto && (
                   <span className={`text-caption font-medium ${i.photos.length ? "text-success" : "text-error"}`}>
-                    {i.photos.length ? `${i.photos.length} photo${i.photos.length > 1 ? "s" : ""}` : "Photo obligatoire manquante"}
+                    {i.photos.length ? plural(o.photos, i.photos.length, locale) : o.photoMissing}
                   </span>
                 )}
               </li>
@@ -98,15 +103,18 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
         </section>
 
         <div className="grid gap-5 lg:grid-cols-2">
-          <NotesForm taskId={task.id} notes={task.notes} />
-          {open ? <CancelTaskForm taskId={task.id} /> : <ReopenTaskForm taskId={task.id} />}
+          <NotesForm taskId={task.id} notes={task.notes} t={o.form} />
+          {open ? <CancelTaskForm taskId={task.id} t={o.form} /> : <ReopenTaskForm taskId={task.id} t={o.form} />}
         </div>
 
         <section aria-labelledby="history-title">
           <h2 id="history-title" className="mb-3 text-title-s font-semibold">
-            Historique
+            {o.history}
           </h2>
-          <AuditList entries={history} />
+          {/* The audit trail is written in French (components/admin/users/AuditList.tsx). */}
+          <div lang="fr" dir="ltr">
+            <AuditList entries={history} />
+          </div>
         </section>
       </div>
     </AdminPage>

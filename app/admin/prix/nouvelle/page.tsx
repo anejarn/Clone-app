@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -7,8 +6,9 @@ import { EMPTY_RULE_VALUES } from "@/lib/admin/price-rule-form";
 import { ruleListingOptions } from "@/lib/server/admin/prices";
 import { requireAdminPage } from "@/lib/server/authz";
 import { createRuleAction } from "../actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Nouvelle règle de prix" };
+export const generateMetadata = staffTitle("Nouvelle règle de prix");
 
 export default function Page({ searchParams }: PageProps<"/admin/prix/nouvelle">) {
   return (

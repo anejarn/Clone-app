@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -7,8 +6,9 @@ import { addDays, isoDay, parseDay } from "@/lib/admin/calendar";
 import { plural, staffMessages } from "@/lib/i18n/staff";
 import { requireAdminPage } from "@/lib/server/authz";
 import { myTasks, tasksToday, type TaskView } from "@/lib/server/operations/tasks";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Mes tâches" };
+export const generateMetadata = staffTitle("Mes tâches");
 
 /**
  * The tasks assigned to the person signed in, for today and tomorrow (or from ?jour=, two days), on a phone first.

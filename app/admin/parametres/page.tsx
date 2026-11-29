@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -6,8 +5,9 @@ import { ListingRateForm, OrgRateForm, RateDeleteButton, RetentionForm } from "@
 import { requireAdminPage } from "@/lib/server/authz";
 import { taxSettings } from "@/lib/server/declarations/tax";
 import { formatTaxAmount } from "@/lib/tax/form";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Paramètres" };
+export const generateMetadata = staffTitle("Paramètres");
 
 const jjmmaaaa = (iso: string) => iso.split("-").reverse().join("/");
 const card = "rounded-lg border border-line bg-white p-4 md:p-6";

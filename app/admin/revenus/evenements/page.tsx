@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -12,8 +11,9 @@ import { staffToday } from "@/lib/server/admin/bookings";
 import { requireAdminPage } from "@/lib/server/authz";
 import { listRevenueEvents } from "@/lib/server/revenue/settings";
 import { addProvisionalEventsAction, createRevenueEventAction, deleteRevenueEventAction, updateRevenueEventAction } from "../actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Événements" };
+export const generateMetadata = staffTitle("Événements");
 
 const fr = (d: Date) => isoNight(d).split("-").reverse().join("/");
 

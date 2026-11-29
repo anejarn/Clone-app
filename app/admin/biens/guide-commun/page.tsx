@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { ConciergeForm, RecommendationsManager } from "@/components/admin/guide/GuideForms";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getGuideSettings } from "@/lib/server/guide/admin";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Guide d'accueil : réglages communs" };
+export const generateMetadata = staffTitle("Guide d'accueil : réglages communs");
 
 /** Settings shared by every guide of the organization (ADMIN): the conciergerie's contact, default recommendations. */
 export default function Page() {

@@ -1,5 +1,4 @@
 import { CalendarDays, Plus } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -12,8 +11,9 @@ import { formatDate, formatPrice, pluralize } from "@/lib/format";
 import type { BookingSource } from "@/lib/generated/prisma/enums";
 import { entryListings, listStaffBookings, staffToday, type StaffBookingFilters } from "@/lib/server/admin/bookings";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Réservations" };
+export const generateMetadata = staffTitle("Réservations");
 
 /** URL values of the filters (French, readable in the address bar) and what they mean. */
 const SOURCE = {

@@ -22,17 +22,37 @@ vocabulaire métier : « associé », « agent terrain », « autorisation 80-14
   « MAD 1,250.50 », comme le portail propriétaire.
 - Les données saisies (noms des logements, consignes, remarques, messages) ne sont jamais traduites.
 
+## Titres d'onglet et erreurs métier
+
+- **Titres d'onglet** de toutes les pages : `export const generateMetadata = staffTitle("Biens")` (`lib/server/staff-metadata.ts`)
+  lit la langue de la session et donne un titre complet (« Biens · Espace équipe Sigma », « العقارات · فضاء فريق سيغما »,
+  « Properties · Sigma team space ») ; les titres sont dans `titles` des catalogues, la clé est le titre français. Le
+  test unitaire vérifie que chaque `staffTitle("…")` de `app/admin` a sa clé.
+- **Erreurs métier** (`AppError` de `lib/server`) : `checkAccess` lie la requête à la langue du membre de l'équipe
+  (`lib/server/request-locale.ts`, comme l'organisation) et `AppError` écrit alors son message dans cette langue
+  (`lib/i18n/staff/errors/{fr,ar,en}.ts`, la clé est le message français). Voyageurs, propriétaires, worker et tests :
+  toujours en français. Le test unitaire vérifie que chaque message fixe levé dans `lib/server` est traduit. Les
+  messages construits avec des valeurs (`${…}`, une trentaine) restent en français.
+- Les messages de succès et d'erreur propres aux actions (`app/admin/**/actions.ts`) sont dans la section de la page.
+
 ## Déjà traduit
 
-Cadre et navigation (toutes les rubriques), rôle, déconnexion, sécurité ; tableau de bord (cartes, alertes, résumé IA,
-indicateurs, filtres et leurs erreurs de dates) ; agent : **Ma journée** (statuts réseau, file d'attente, check-list,
-photos, remarques, messages), **Mes tâches** et la page d'une tâche (check-list, photos, messages des actions).
+Cadre et navigation (toutes les rubriques), rôle, déconnexion ; tableau de bord (cartes, alertes, résumé IA,
+indicateurs, filtres et leurs erreurs de dates, badges des pannes) ; agent : **Ma journée** (statuts réseau, file
+d'attente, check-list, photos, remarques, messages), **Mes tâches** et la page d'une tâche ; **Opérations** (liste,
+filtres, page d'une tâche, nouvelle tâche, formulaires et messages des actions) ; **Pannes** (liste, filtres, page d'une
+panne et son suivi, signalement, formulaires, badges, messages) ; **Inspections** (liste, inspection d'un logement) ;
+**Stocks** ; **Sécurité du compte** (double authentification ; le portail propriétaire garde ces écrans en français).
+Le test e2e `langue-equipe` parcourt en arabe le tableau de bord, Mes tâches, Opérations, Pannes, Inspections (bureau)
+et Ma journée, Signaler une panne (téléphone), avec axe.
 
 ## Reste à traduire
 
-Les autres pages gardent le français (et `lang="fr"`, de gauche à droite, même dans un cadre arabe) : biens,
-réservations, calendrier, synchronisation, opérations, pannes, inspections, stocks, qualité, déclarations, prix,
-revenus, conciergerie, messagerie, avis, voyageurs signalés, finances, utilisateurs, paramètres, sécurité du compte, ainsi
-que les messages d'erreur métier venus de `lib/server` (`AppError`) et les titres d'onglet (`metadata`). Pour une page :
+Ces pages gardent le français (et `lang="fr"`, de gauche à droite, même dans un cadre arabe) : biens, réservations,
+calendrier, synchronisation, qualité, déclarations (dont les fiches voyageurs de « Mes tâches »), prix, revenus,
+conciergerie, messagerie, avis, voyageurs signalés, finances, utilisateurs, paramètres. Restent aussi en français :
+l'historique (`components/admin/users/AuditList.tsx`, marqué `lang="fr"`), les messages de validation champ par champ
+de `lib/admin/*-form.ts`, les messages d'erreur de connexion (`lib/auth-messages.ts`), les messages `AppError`
+construits avec des valeurs, et les titres de tâche par défaut enregistrés sur les tâches. Pour une page :
 `const t = staffMessages(access.user.locale)`, ajouter ses clés dans `fr.ts` puis `ar.ts` et `en.ts`, passer `locale` à
-`AdminPage`.
+`AdminPage`, et aux composants client leurs textes en propriétés.

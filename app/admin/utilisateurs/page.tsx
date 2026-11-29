@@ -1,5 +1,4 @@
 import { UserPlus } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -12,8 +11,9 @@ import type { Role } from "@/lib/generated/prisma/enums";
 import { listInvitations, pageOrgUsers } from "@/lib/server/admin/users";
 import { recentAudit } from "@/lib/server/audit";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Utilisateurs" };
+export const generateMetadata = staffTitle("Utilisateurs");
 
 /** URL values of the role filter (French, readable in the address bar). */
 const ROLE_PARAM: Record<string, Role> = {

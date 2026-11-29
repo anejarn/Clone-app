@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -14,8 +13,9 @@ import { aiAvailability } from "@/lib/server/ai/settings";
 import { requireAdminPage } from "@/lib/server/authz";
 import { db } from "@/lib/server/db";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Textes du bien (IA)" };
+export const generateMetadata = staffTitle("Textes du bien (IA)");
 
 const card = "rounded-lg border border-line bg-white p-4 md:p-6";
 const area = "min-h-32 w-full rounded-sm border border-ink-faint bg-white px-3 py-2 outline-none focus:border-ink focus:ring-1 focus:ring-ink";

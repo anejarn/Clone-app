@@ -1,5 +1,4 @@
 import { Download } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -8,8 +7,9 @@ import { requireAdminPage } from "@/lib/server/authz";
 import { monthlyTaxReport } from "@/lib/server/declarations/tax";
 import { capturesToday } from "@/lib/server/declarations/travelers";
 import { formatTaxAmount } from "@/lib/tax/form";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Taxe de séjour" };
+export const generateMetadata = staffTitle("Taxe de séjour");
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const monthLabel = (m: string) => new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${m}-01T00:00:00Z`));

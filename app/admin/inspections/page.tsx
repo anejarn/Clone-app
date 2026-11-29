@@ -1,16 +1,15 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { ActionForm, fieldClass, labelClass } from "@/components/quality/ActionForm";
-import { formatDateTime } from "@/lib/format";
-import { INSPECTION_KIND_LABEL } from "@/lib/quality/labels";
+import { fill, staffDateTime, staffMessages } from "@/lib/i18n/staff";
 import { requireAdminPage } from "@/lib/server/authz";
 import { listInspections } from "@/lib/server/quality/inspections";
 import { taskListings } from "@/lib/server/operations/tasks";
 import { startInspectionAction } from "./actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Inspections" };
+export const generateMetadata = staffTitle("Inspections");
 
 /**
  * Inspections (Lot 11): start one for a home (each room's reference photo, then yours), and the list — associés see
@@ -27,17 +26,20 @@ export default function Page() {
 async function Content() {
   const access = await requireAdminPage("/admin/inspections");
   const [items, homes] = await Promise.all([listInspections(access), taskListings(access.organizationId)]);
+  const locale = access.user.locale ?? "fr";
+  const t = staffMessages(locale);
+  const s = t.inspections;
   return (
-    <AdminPage title="Inspections" intro="Pour chaque pièce : la photo de référence « comme il faut », puis la vôtre, conforme ou non.">
+    <AdminPage title={t.nav["/admin/inspections"]} intro={s.intro} locale={locale}>
       <section className="max-w-xl rounded-lg border border-line bg-white p-4 md:p-6">
-        <ActionForm action={startInspectionAction} submit="Commencer l'inspection" label="Nouvelle inspection">
+        <ActionForm action={startInspectionAction} submit={s.start} label={s.newLabel}>
           <div>
             <label htmlFor="i-home" className={labelClass}>
-              Logement
+              {s.home}
             </label>
             <select id="i-home" name="listingId" required className={fieldClass} defaultValue="">
               <option value="" disabled>
-                Choisir…
+                {s.choose}
               </option>
               {homes.map((h) => (
                 <option key={h.id} value={h.id}>
@@ -49,14 +51,14 @@ async function Content() {
         </ActionForm>
       </section>
       <ul className="mt-6 divide-y divide-line-soft rounded-lg border border-line bg-white" data-testid="inspections">
-        {items.length === 0 && <li className="p-3 text-ink-muted">Aucune inspection.</li>}
+        {items.length === 0 && <li className="p-3 text-ink-muted">{s.empty}</li>}
         {items.map((i) => (
           <li key={i.id} className="p-3">
             <Link href={`/admin/inspections/${i.id}`} className="font-semibold underline underline-offset-2">
-              {INSPECTION_KIND_LABEL[i.kind]} · {i.listingTitle}
+              {t.qualityLabels.inspectionKind[i.kind]} · {i.listingTitle}
             </Link>
             <span className="block text-caption text-ink-muted">
-              {formatDateTime(new Date(i.startedAt))} · {i.inspectorName ?? "–"} · {i.status === "DONE" ? `terminée, ${i.score} % conforme` : "en cours"}
+              {staffDateTime(new Date(i.startedAt), locale)} · {i.inspectorName ?? "–"} · {i.status === "DONE" ? fill(s.done, { score: String(i.score) }) : s.inProgress}
             </span>
           </li>
         ))}

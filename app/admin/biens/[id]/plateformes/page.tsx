@@ -1,5 +1,4 @@
 import { AlertTriangle } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -16,8 +15,9 @@ import { listConflicts, syncJournal } from "@/lib/server/channels/conflicts";
 import { listingChannels } from "@/lib/server/channels/feeds";
 import { publicOrigin } from "@/lib/server/guide/share";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Plateformes du bien" };
+export const generateMetadata = staffTitle("Plateformes du bien");
 
 /** Biens → a home → Plateformes (ADMIN): export links, platforms' iCal links, sync state, double-booking rules (Lot 7). */
 export default function Page({ params }: PageProps<"/admin/biens/[id]/plateformes">) {

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -10,8 +9,9 @@ import { getPriceRule, ruleListingOptions } from "@/lib/server/admin/prices";
 import { requireAdminPage } from "@/lib/server/authz";
 import { ID_RE } from "@/lib/server/schemas";
 import { deleteRuleAction, updateRuleAction } from "../actions";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Règle de prix" };
+export const generateMetadata = staffTitle("Règle de prix");
 
 export default function Page({ params }: PageProps<"/admin/prix/[id]">) {
   return (

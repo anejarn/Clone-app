@@ -1,5 +1,4 @@
 import { Clock, MapPin, Settings } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -13,8 +12,9 @@ import { formatTimeOfDay } from "@/lib/operations/schedule";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getGuideEditor } from "@/lib/server/guide/admin";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Guide d'accueil du bien" };
+export const generateMetadata = staffTitle("Guide d'accueil du bien");
 
 /** Biens → a home → Guide d'accueil (ADMIN): what its guests see in their guide (/guide/<token>). */
 export default function Page({ params }: PageProps<"/admin/biens/[id]/guide">) {

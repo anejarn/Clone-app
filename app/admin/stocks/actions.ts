@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { STOCKS_PATH } from "@/lib/admin/sections";
+import { staffMessages } from "@/lib/i18n/staff";
 import { intField, type FormState } from "@/lib/quality/form-state";
 import { requireAdminAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
@@ -15,13 +16,14 @@ export async function countStockAction(itemId: string, prev: FormState, form: Fo
     throw e;
   });
   if ("error" in access) return access;
-  if (typeof itemId !== "string" || !ID_RE.test(itemId)) return { error: "Article introuvable." };
+  const t = staffMessages(access.user.locale).stocks;
+  if (typeof itemId !== "string" || !ID_RE.test(itemId)) return { error: t.notFound };
   const q = intField(form.get("quantity"), 0, 100_000);
-  if (q === null) return { error: "Quantité : un nombre entier." };
+  if (q === null) return { error: t.badQuantity };
   try {
     const r = await countStock(access, itemId, q);
     refresh();
-    return { message: r.low ? `Compté : à réapprovisionner${r.restockTaskId ? " (tâche créée dans Opérations)" : ""}.` : "Compté.", saved: (prev.saved ?? 0) + 1 };
+    return { message: r.low ? (r.restockTaskId ? t.countedLowTask : t.countedLow) : t.counted, saved: (prev.saved ?? 0) + 1 };
   } catch (e) {
     if (e instanceof AppError) return { error: e.message };
     throw e;

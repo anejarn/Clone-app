@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -15,8 +14,9 @@ import { requireAdminPage } from "@/lib/server/authz";
 import { ID_RE } from "@/lib/server/schemas";
 import { db } from "@/lib/server/db";
 import { listOwnerDocuments, OWNER_DOCUMENT_KIND_LABEL, OWNER_DOCUMENT_KINDS } from "@/lib/server/owner/documents";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Fiche utilisateur" };
+export const generateMetadata = staffTitle("Fiche utilisateur");
 
 export default function Page({ params }: PageProps<"/admin/utilisateurs/[id]">) {
   return (

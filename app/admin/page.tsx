@@ -1,6 +1,5 @@
 import { AlertTriangle, BrushCleaning, CalendarRange, CalendarSync, ClipboardList, ConciergeBell, FileClock, Home, IdCard, MailWarning, Send, ShieldAlert, Siren, Sparkles, Tag, TrendingUp, UserX, Wrench } from "lucide-react";
 import Link from "next/link";
-import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { Indicators } from "@/components/admin/dashboard/Indicators";
@@ -27,8 +26,9 @@ import { ActionForm } from "@/components/quality/ActionForm";
 import { regenerateSummaryAction } from "@/app/admin/parametres/ia/actions";
 import { aiAvailability } from "@/lib/server/ai/settings";
 import { todaySummary } from "@/lib/server/ai/summary";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Tableau de bord" };
+export const generateMetadata = staffTitle("Tableau de bord");
 
 export default function Page({ searchParams }: PageProps<"/admin">) {
   return (
@@ -276,7 +276,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
                     {fill(t.dashboard.reportedOn, { listing: tk.listing.title, date: dt(new Date(tk.createdAt)) })}
                   </p>
                 </div>
-                <TicketBadges ticket={tk} />
+                <TicketBadges ticket={tk} locale={locale} />
               </li>
             ))}
           </ul>

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -9,8 +8,9 @@ import { RESOLUTION_LABEL } from "@/lib/admin/channels";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { requireAdminPage } from "@/lib/server/authz";
 import { listConflicts, syncAlerts } from "@/lib/server/channels/conflicts";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Conflits de réservation" };
+export const generateMetadata = staffTitle("Conflits de réservation");
 
 /** Synchronisation → Conflits (ADMIN, Lot 7): double bookings found by the imports, and how to resolve them. */
 export default function Page() {

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -11,8 +10,9 @@ import { requireAdminPage } from "@/lib/server/authz";
 import { toSendCount } from "@/lib/server/messaging/auto";
 import { unreadCount } from "@/lib/server/messaging/inbox";
 import { listingAutoSettings, listTemplates } from "@/lib/server/messaging/templates";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Modèles de messages" };
+export const generateMetadata = staffTitle("Modèles de messages");
 
 /**
  * Templates (Lot 8, associés): the automatic messages of a stay — one per moment, in French, Spanish and English (a

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -18,8 +17,9 @@ import { db } from "@/lib/server/db";
 import { entryViews } from "@/lib/server/finance/bookings";
 import { getExpense } from "@/lib/server/finance/expenses";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Dépense" };
+export const generateMetadata = staffTitle("Dépense");
 
 export default function Page({ params }: PageProps<"/admin/finances/depenses/[id]">) {
   return (

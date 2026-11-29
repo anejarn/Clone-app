@@ -1,5 +1,4 @@
 import { CalendarDays, CheckCircle2, ExternalLink, MapPin, Pencil } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
@@ -18,8 +17,9 @@ import { getAdminListing } from "@/lib/server/admin/listings";
 import { requireAdminPage } from "@/lib/server/authz";
 import { listingHref, searchHref } from "@/lib/server/cards";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Fiche du bien" };
+export const generateMetadata = staffTitle("Fiche du bien");
 
 export default function Page({ params, searchParams }: PageProps<"/admin/biens/[id]">) {
   return (

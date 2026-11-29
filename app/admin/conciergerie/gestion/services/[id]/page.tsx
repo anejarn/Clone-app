@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -10,8 +9,9 @@ import { recentAudit } from "@/lib/server/audit";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getService, partnerChoices } from "@/lib/server/concierge/admin";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Service" };
+export const generateMetadata = staffTitle("Service");
 
 /** One service of the catalogue (associés): texts, prices and margin, options, photo, journal. */
 export default function Page({ params, searchParams }: PageProps<"/admin/conciergerie/gestion/services/[id]">) {

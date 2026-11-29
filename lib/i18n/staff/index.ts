@@ -1,4 +1,4 @@
-import { formatDate, formatDateTime, formatMad } from "@/lib/format";
+import { formatDate, formatDateTime, formatMad, formatPrice } from "@/lib/format";
 import { ltr } from "../bidi";
 import { OWNER_LOCALE_INFO, OWNER_LOCALES, type OwnerLocale } from "../owner";
 import { ar } from "./ar";
@@ -57,6 +57,13 @@ export function staffMad(cents: number, locale: StaffLocale): string {
   const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const rest = abs % 100;
   return `${cents < 0 ? "-" : ""}MAD ${whole}${rest ? `.${String(rest).padStart(2, "0")}` : ""}`;
+}
+
+/** An amount in whole dirhams (rounded): « 1 251 MAD » as formatPrice, « MAD 1,251 » in English, isolated in Arabic. */
+export function staffPrice(cents: number, locale: StaffLocale): string {
+  if (locale === "fr") return formatPrice(cents);
+  if (locale === "ar") return ltr(formatPrice(cents), locale);
+  return staffMad(Math.round(cents / 100) * 100, locale);
 }
 
 /** « novembre 2026 », « November 2026 », « نونبر 2026 » (Latin digits). */

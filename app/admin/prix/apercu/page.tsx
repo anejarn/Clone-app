@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
@@ -8,8 +7,9 @@ import { formatDate, formatPrice, pluralize } from "@/lib/format";
 import { staffToday } from "@/lib/server/admin/bookings";
 import { DEFAULT_PRICE_CALENDAR_DAYS, PRICE_CALENDAR_SPANS, priceCalendarFor, ruleListingOptions, type PriceCalendarDay } from "@/lib/server/admin/prices";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffTitle } from "@/lib/server/staff-metadata";
 
-export const metadata: Metadata = { title: "Calendrier des prix" };
+export const generateMetadata = staffTitle("Calendrier des prix");
 
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
