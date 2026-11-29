@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { DEMO_PASSWORD, DEMO_TOTP_SECRET } from "../../prisma/fixtures";
 import { totpCode } from "../support/totp";
@@ -19,11 +20,18 @@ async function signIn(page: Page, email: string, next: string) {
   await expect(page).toHaveURL(new RegExp(`${next.replace(/[/?]/g, "\\$&")}$`));
 }
 
+async function audit(page: Page, label: string) {
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), label).toEqual([]);
+}
+
 test("an associé turns the AI on, reviews its drafts, and turns it off", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "back-office pages, desktop (one run: the settings are the organization's)");
   await signIn(page, "amine@demo.sigma.test", "/admin/parametres/ia");
   await expect(page.getByTestId("ai-mock-banner")).toBeVisible();
   await expect(page.getByTestId("ai-transfer-notice")).toContainText("Chine");
+  await audit(page, "/admin/parametres/ia");
   const settings = page.getByTestId("ai-settings-form");
   await settings.getByLabel(/J'ai lu la notice/).check();
   await settings.getByLabel("Rédaction et traduction des annonces").check();
@@ -40,6 +48,7 @@ test("an associé turns the AI on, reviews its drafts, and turns it off", async 
   await expect(page.getByText(/1 brouillon à relire/)).toBeVisible();
   const draft = page.getByTestId("ai-listing-draft").filter({ hasText: "Anglais" }).first();
   await expect(draft.getByLabel("Titre")).toHaveValue(/\[Simulation en\]/);
+  await audit(page, "textes (IA) du logement, brouillon à relire");
   // Rejected: the demo home's texts don't change for the other suites.
   await draft.getByRole("button", { name: "Rejeter" }).click();
   // Decided, it leaves « À relire ».
@@ -52,11 +61,13 @@ test("an associé turns the AI on, reviews its drafts, and turns it off", async 
   await item.getByText(/^(Répondre|Modifier la réponse)$/).click();
   await item.getByTestId("reply-ai").click();
   await expect(item.locator('textarea[name="reply"]')).toHaveValue(/\[Simulation\]/);
+  await audit(page, "/admin/avis avec un brouillon de réponse");
 
   // The journal: who, what, tokens, cost; then everything off again.
   await page.goto("/admin/parametres/ia");
   await expect(page.getByTestId("ai-journal")).toContainText("Réponses aux avis");
   await expect(page.getByTestId("ai-journal")).toContainText("Textes d'annonces");
+  await audit(page, "journal de l'IA");
   await settings.getByLabel("Rédaction et traduction des annonces").uncheck();
   await settings.getByLabel("Brouillons de réponse aux avis").uncheck();
   await settings.getByRole("button", { name: "Enregistrer les réglages" }).click();

@@ -132,3 +132,9 @@
 .search-seg[data-active] + .search-seg::before {
   opacity: 0;
 }
+
+/* Back-office in a right-to-left language (lib/i18n/staff): the navigation carries dir="rtl", the frame follows it,
+   so the sidebar moves to the right without making the layout (prerendered shell) depend on the session. */
+.admin-shell:has(> aside[dir="rtl"]) {
+  direction: rtl;
+}

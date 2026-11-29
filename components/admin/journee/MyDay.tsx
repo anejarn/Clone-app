@@ -2,17 +2,18 @@
 
 import { Camera, CheckCircle2, ChevronDown, Clock, CloudUpload, MapPin, Play, RefreshCw, Wifi, WifiOff, Wrench } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { dayHeading } from "@/components/admin/tasks/TaskSummary";
 import { TaskStatusBadge, TaskTypeBadge, TurnoverBadge } from "@/components/admin/tasks/TaskBadges";
 import { compressPhoto } from "@/components/admin/tasks/compress";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import type { CompletionBlockers } from "@/lib/operations/checklist";
+import type { StaffLocale, StaffMessages } from "@/lib/i18n/staff";
+import { dayHeadingText, fill, isolate, plural } from "@/lib/i18n/staff/text";
 import type { TaskStatus, TaskType } from "@/lib/generated/prisma/enums";
-import { blockersMessage } from "@/lib/operations/checklist";
 import { FIELD_NOTES_MAX, newOpId, type FieldOp } from "@/lib/operations/field-ops";
 import { MY_DAY_SCOPE, OFFLINE_CACHE_PREFIX } from "@/lib/offline/clear";
 import { allowOfflineDb } from "@/lib/offline/idb";
-import { applyPending, flushQueue, localBlockers, pendingCount, RETRY_MESSAGE, type Conflict, type DaySnapshot, type DayTask, type QueuedOp } from "@/lib/offline/queue";
+import { applyPending, flushQueue, localBlockers, pendingCount, type Conflict, type DaySnapshot, type DayTask, type QueuedOp } from "@/lib/offline/queue";
 import { dismissConflicts, enqueue, fetchDay, forgetOtherUsers, idbQueueStore, listConflicts, listOps, loadSnapshot, saveSnapshot, sendOp } from "@/lib/offline/store";
 import { MAX_PHOTO_BYTES } from "@/lib/storage/images";
 
@@ -21,6 +22,21 @@ const PAGES_CACHE = `${OFFLINE_CACHE_PREFIX}pages-v1`;
 /** Unbranded operation (no opId/time/user yet). */
 type NewOp = FieldOp extends infer O ? (O extends FieldOp ? Omit<O, "opId" | "at"> : never) : never;
 
+/** The page's texts in the member's language, given by the server page (app/admin/ma-journee/page.tsx). */
+export interface MyDayTexts {
+  myDay: StaffMessages["myDay"];
+  work: StaffMessages["work"];
+  tasks: StaffMessages["tasks"];
+  common: StaffMessages["common"];
+}
+
+function blockersText(b: CompletionBlockers, t: MyDayTexts["myDay"]): string {
+  const parts: string[] = [];
+  if (b.unchecked.length) parts.push(fill(t.unchecked, { items: b.unchecked.join(", ") }));
+  if (b.missingPhotos.length) parts.push(fill(b.missingPhotos.length > 1 ? t.missingPhotos : t.missingPhoto, { items: b.missingPhotos.join(", ") }));
+  return parts.join(" ");
+}
+
 /**
  * « Ma journée »: the agent's tasks of today and tomorrow, usable without network. The day comes from
  * GET /api/admin/journee and is kept in IndexedDB; every change (start, tick, photo, remark, finish) is queued there
@@ -28,11 +44,14 @@ type NewOp = FieldOp extends infer O ? (O extends FieldOp ? Omit<O, "opId" | "at
  * each change once and wins on conflicts (task taken back or cancelled meanwhile): refused changes are listed with
  * the reason. A service worker (public/sw-journee.js) keeps this page and the app's files for offline opening.
  */
-export function MyDay({ user }: { user: { id: string; name: string } }) {
-  const [snapshot, setSnapshot] = useState<DaySnapshot | null>(null);
+export function MyDay({ user, initial, texts, locale = "fr" }: { user: { id: string; name: string }; initial?: DaySnapshot; texts: MyDayTexts; locale?: StaffLocale }) {
+  const t = texts.myDay;
+  // The server's day, shown at once (rendered in the HTML); the device's copy replaces it when newer.
+  const [seed] = useState(() => (initial && initial.user.id === user.id ? initial : null));
+  const [snapshot, setSnapshot] = useState<DaySnapshot | null>(seed);
   const [ops, setOps] = useState<QueuedOp[]>([]);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(seed !== null);
   const [online, setOnline] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -44,13 +63,13 @@ export function MyDay({ user }: { user: { id: string; name: string } }) {
 
   const reloadLocal = useCallback(async () => {
     const [s, o, c] = await Promise.all([loadSnapshot(), listOps(), listConflicts()]);
-    setSnapshot(s && s.user.id === user.id ? s : null);
+    setSnapshot(s && s.user.id === user.id ? s : seed);
     // Plus the changes being written right now, so that a reload in between doesn't hide them for a moment.
     const stored = o.filter((x) => x.userId === user.id);
     const writing = [...inflight.current.values()].filter((x) => !stored.some((y) => y.opId === x.opId));
     setOps([...stored, ...writing]);
     setConflicts(c);
-  }, [user.id]);
+  }, [user.id, seed]);
 
   /** Sends the queue, then fetches the day again. Re-runs once if changes were queued meanwhile. */
   const sync = useCallback(async () => {
@@ -64,8 +83,8 @@ export function MyDay({ user }: { user: { id: string; name: string } }) {
       do {
         again.current = false;
         const titles = new Map((await loadSnapshot())?.tasks.map((t) => [t.id, `${t.title} · ${t.listingTitle}`]) ?? []);
-        const report = await flushQueue(idbQueueStore, user.id, sendOp, (id) => titles.get(id) ?? "Tâche");
-        setNotice(report.stopped ? report.stopped.message : null);
+        const report = await flushQueue(idbQueueStore, user.id, sendOp, (id) => titles.get(id) ?? t.taskFallback);
+        setNotice(report.stopped ? t.retry[report.stopped.reason] : null);
         if (report.stopped?.reason === "offline") break;
         const day = await fetchDay();
         if (day.ok) {
@@ -75,8 +94,8 @@ export function MyDay({ user }: { user: { id: string; name: string } }) {
             return;
           }
           await saveSnapshot(day.day);
-        } else if (day.status === 401 || day.status === 403) setNotice(RETRY_MESSAGE.auth);
-        else if (day.status === 0) setNotice(RETRY_MESSAGE.offline);
+        } else if (day.status === 401 || day.status === 403) setNotice(t.retry.auth);
+        else if (day.status === 0) setNotice(t.retry.offline);
         await reloadLocal();
       } while (again.current);
     } catch {
@@ -86,7 +105,7 @@ export function MyDay({ user }: { user: { id: string; name: string } }) {
       setSyncing(false);
       await reloadLocal().catch(() => {});
     }
-  }, [reloadLocal, user.id]);
+  }, [reloadLocal, user.id, t]);
 
   // Load what the phone has, then refresh from the server when online.
   useEffect(() => {
@@ -95,6 +114,9 @@ export function MyDay({ user }: { user: { id: string; name: string } }) {
     (async () => {
       try {
         await forgetOtherUsers(user.id);
+        // The page's day is kept on the device when it is newer than the device's (or the device has none).
+        const local = await loadSnapshot();
+        if (seed && (!local || local.user.id !== user.id || local.generatedAt < seed.generatedAt)) await saveSnapshot(seed);
         await reloadLocal();
       } catch {
         setStorageError(true);
@@ -116,7 +138,7 @@ export function MyDay({ user }: { user: { id: string; name: string } }) {
       window.removeEventListener("online", up);
       window.removeEventListener("offline", down);
     };
-  }, [reloadLocal, sync, user.id]);
+  }, [reloadLocal, sync, user.id, seed]);
 
   // The service worker: keeps this page and the app's files for offline use (production builds only).
   useEffect(() => {
@@ -189,22 +211,22 @@ export function MyDay({ user }: { user: { id: string; name: string } }) {
           )}
         >
           {online ? <Wifi className="size-3.5" aria-hidden="true" /> : <WifiOff className="size-3.5" aria-hidden="true" />}
-          {online ? "En ligne" : "Hors connexion"}
+          {online ? t.online : t.offline}
         </span>
         <span data-testid="pending-count" data-count={pending} className={cn("inline-flex items-center gap-1.5 text-caption", pending ? "font-semibold" : "text-ink-muted")}>
           <CloudUpload className="size-3.5" aria-hidden="true" />
-          {pending === 0 ? "Tout est envoyé" : `${pending} changement${pending > 1 ? "s" : ""} en attente d'envoi`}
+          {pending === 0 ? t.allSent : plural(t.pending, pending, locale)}
         </span>
         {offlineReady && (
           <span data-testid="offline-ready" className="text-caption text-ink-muted">
-            · Disponible hors connexion
+            {t.offlineReady}
           </span>
         )}
-        <Button type="button" variant="outline" size="sm" className="ml-auto h-9" disabled={!online || syncing} onClick={() => void sync()}>
+        <Button type="button" variant="outline" size="sm" className="ms-auto h-9" disabled={!online || syncing} onClick={() => void sync()}>
           <RefreshCw className={cn("size-4", syncing && "animate-spin")} aria-hidden="true" />
-          {syncing ? "Synchronisation…" : "Synchroniser"}
+          {syncing ? t.syncing : t.sync}
         </Button>
-        {snapshot && <p className="w-full text-micro text-ink-muted">Données du {new Date(snapshot.generatedAt).toLocaleString("fr-FR", { timeZone: "Africa/Casablanca", dateStyle: "short", timeStyle: "short" })}</p>}
+        {snapshot && <p className="w-full text-micro text-ink-muted">{fill(t.dataOf, { date: isolate(new Date(snapshot.generatedAt).toLocaleString("fr-FR", { timeZone: "Africa/Casablanca", dateStyle: "short", timeStyle: "short" }), locale) })}</p>}
       </div>
 
       {notice && pending > 0 && (
@@ -214,13 +236,13 @@ export function MyDay({ user }: { user: { id: string; name: string } }) {
       )}
       {storageError && (
         <p role="alert" className="rounded-sm border border-error bg-[#fdecea] p-3 text-error">
-          Ce navigateur ne permet pas d&apos;enregistrer la journée sur l&apos;appareil (navigation privée ?) : elle ne fonctionnera qu&apos;avec du réseau.
+          {t.noStorage}
         </p>
       )}
       {conflicts.length > 0 && (
         <div role="alert" className="rounded-lg border border-error bg-[#fdecea] p-4 text-error" data-testid="sync-conflicts">
-          <p className="font-semibold">Certains changements n&apos;ont pas été enregistrés :</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5">
+          <p className="font-semibold">{t.notSaved}</p>
+          <ul className="mt-2 list-disc space-y-1 ps-5">
             {conflicts.map((c) => (
               <li key={c.opId}>
                 <strong>{c.taskTitle}</strong> : {c.message}
@@ -237,16 +259,16 @@ export function MyDay({ user }: { user: { id: string; name: string } }) {
               await reloadLocal();
             }}
           >
-            J&apos;ai compris
+            {t.understood}
           </Button>
         </div>
       )}
 
       {!loaded ? (
-        <p className="text-ink-muted">Chargement…</p>
+        <p className="text-ink-muted">{t.loading}</p>
       ) : !snapshot ? (
         <p className="rounded-lg border border-line bg-white p-4 text-ink-muted">
-          {online ? "Chargement de votre journée…" : "Pas encore de journée enregistrée sur cet appareil : ouvrez cette page une fois avec du réseau."}
+          {online ? t.loadingDay : t.noDayYet}
         </p>
       ) : (
         snapshot.days.map((d) => {
@@ -254,14 +276,14 @@ export function MyDay({ user }: { user: { id: string; name: string } }) {
           return (
             <section key={d} aria-labelledby={`jour-${d}`} data-testid="day" data-day={d}>
               <h2 id={`jour-${d}`} className="mb-2 text-title-s font-semibold">
-                {dayHeading(d, snapshot.today)} <span className="font-normal text-ink-muted">· {list.length} tâche{list.length > 1 ? "s" : ""}</span>
+                {dayHeadingText(d, snapshot.today, texts.tasks, locale)} <span className="font-normal text-ink-muted">· {plural(texts.common.tasks, list.length, locale)}</span>
               </h2>
               {list.length === 0 ? (
-                <p className="rounded-lg border border-line bg-white p-4 text-ink-muted">Aucune tâche ce jour-là.</p>
+                <p className="rounded-lg border border-line bg-white p-4 text-ink-muted">{texts.common.noTasksThatDay}</p>
               ) : (
                 <ul className="space-y-3">
-                  {list.map((t) => (
-                    <DayTaskCard key={t.id} task={t} online={online} queue={queue} />
+                  {list.map((task) => (
+                    <DayTaskCard key={task.id} task={task} online={online} queue={queue} texts={texts} locale={locale} />
                   ))}
                 </ul>
               )}
@@ -285,7 +307,8 @@ function activeWorker(reg: ServiceWorkerRegistration): Promise<ServiceWorker> {
   });
 }
 
-function DayTaskCard({ task, online, queue }: { task: DayTask; online: boolean; queue: (op: NewOp) => Promise<void> }) {
+function DayTaskCard({ task, online, queue, texts, locale }: { task: DayTask; online: boolean; queue: (op: NewOp) => Promise<void>; texts: MyDayTexts; locale: StaffLocale }) {
+  const { myDay: t, work: w, tasks: tt, common: c } = texts;
   const [open, setOpen] = useState(task.status === "IN_PROGRESS");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -301,16 +324,16 @@ function DayTaskCard({ task, online, queue }: { task: DayTask; online: boolean; 
     input.value = "";
     setError(null);
     if (!file) return;
-    if (!ACCEPT.includes(file.type)) return setError("Format non accepté : JPEG, PNG ou WebP.");
+    if (!ACCEPT.includes(file.type)) return setError(w.badFormat);
     const small = await compressPhoto(file);
-    if (small.size > MAX_PHOTO_BYTES) return setError(`Photo trop lourde : ${MAX_PHOTO_BYTES / 1024 / 1024} Mo au maximum.`);
+    if (small.size > MAX_PHOTO_BYTES) return setError(fill(w.tooHeavy, { mb: MAX_PHOTO_BYTES / 1024 / 1024 }));
     await queue({ kind: "photo", taskId: task.id, itemId, photo: small } as NewOp);
-    setMessage(online ? "Photo ajoutée." : "Photo enregistrée sur le téléphone : elle sera envoyée au retour du réseau.");
+    setMessage(online ? w.photoSaved : t.photoQueued);
   }
 
   return (
     <li className="rounded-lg border border-line bg-white" data-testid="day-task" data-task={task.id} data-status={task.status}>
-      <button type="button" className="flex w-full items-start justify-between gap-3 p-3 text-left md:px-4" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+      <button type="button" className="flex w-full items-start justify-between gap-3 p-3 text-start md:px-4" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
         <span className="min-w-0">
           <span className="flex items-center gap-1.5 text-caption font-semibold text-ink-muted">
             <Clock className="size-3.5" aria-hidden="true" />
@@ -320,13 +343,13 @@ function DayTaskCard({ task, online, queue }: { task: DayTask; online: boolean; 
             {task.title} · {task.listingTitle}
           </span>
           <span className="mt-2 flex flex-wrap items-center gap-1.5">
-            <TaskTypeBadge type={task.type as TaskType} />
-            <TaskStatusBadge status={task.status as TaskStatus} />
-            {task.turnover && <TurnoverBadge />}
+            <TaskTypeBadge type={task.type as TaskType} t={tt} />
+            <TaskStatusBadge status={task.status as TaskStatus} t={tt} />
+            {task.turnover && <TurnoverBadge t={tt} />}
             <span className="text-caption text-ink-muted">
-              {checked}/{task.items.length} coché{checked > 1 ? "s" : ""}
+              {fill(plural(tt.checked, checked, locale), { total: task.items.length })}
             </span>
-            {(task.pendingOps ?? 0) > 0 && <span className="text-caption font-semibold text-brand-deep">· non envoyé</span>}
+            {(task.pendingOps ?? 0) > 0 && <span className="text-caption font-semibold text-brand-deep">{t.notSent}</span>}
           </span>
         </span>
         <ChevronDown className={cn("mt-1 size-5 shrink-0 transition-transform", open && "rotate-180")} aria-hidden="true" />
@@ -340,8 +363,8 @@ function DayTaskCard({ task, online, queue }: { task: DayTask; online: boolean; 
           </p>
           {task.booking && (
             <p className="text-caption">
-              {task.booking.guestName ?? "Voyageur"}
-              {task.booking.guests > 0 && ` · ${task.booking.guests} voyageur${task.booking.guests > 1 ? "s" : ""}`}
+              {task.booking.guestName ?? c.guest}
+              {task.booking.guests > 0 && ` · ${plural(c.guests, task.booking.guests, locale)}`}
               {task.booking.guestPhone && (
                 <>
                   {" · "}
@@ -350,12 +373,12 @@ function DayTaskCard({ task, online, queue }: { task: DayTask; online: boolean; 
                   </a>
                 </>
               )}
-              {task.booking.cancelled && <span className="ml-2 font-semibold text-error">Séjour annulé</span>}
+              {task.booking.cancelled && <span className="ms-2 font-semibold text-error">{c.stayCancelled}</span>}
             </p>
           )}
           {task.notes && (
             <div className="rounded-sm bg-surface-2 p-2">
-              <p className="text-micro font-medium text-ink-muted">Consignes</p>
+              <p className="text-micro font-medium text-ink-muted">{c.instructions}</p>
               <p className="whitespace-pre-line">{task.notes}</p>
             </div>
           )}
@@ -381,15 +404,15 @@ function DayTaskCard({ task, online, queue }: { task: DayTask; online: boolean; 
               onClick={async () => {
                 setError(null);
                 await queue({ kind: "start", taskId: task.id });
-                setMessage("Tâche commencée.");
+                setMessage(w.started);
               }}
             >
               <Play className="size-4" aria-hidden="true" />
-              Commencer la tâche
+              {w.start}
             </Button>
           )}
 
-          <ul className="divide-y divide-line rounded-sm border border-line" aria-label="Check-list">
+          <ul className="divide-y divide-line rounded-sm border border-line" aria-label={w.checklist}>
             {task.items.map((item) => {
               const photos = item.photos.length + (item.pendingPhotos ?? 0);
               return (
@@ -408,21 +431,21 @@ function DayTaskCard({ task, online, queue }: { task: DayTask; online: boolean; 
                     <span className={cn("pt-0.5", item.checked && "text-ink-muted line-through")}>{item.label}</span>
                   </label>
                   {item.requiresPhoto && (
-                    <div className="mt-1 pl-9">
+                    <div className="mt-1 ps-9">
                       <p className={cn("text-caption font-medium", photos ? "text-success" : "text-error")}>
-                        {photos ? `Photo ajoutée (${photos})` : "Photo obligatoire"}
-                        {(item.pendingPhotos ?? 0) > 0 && <span className="font-normal text-ink-muted"> · {item.pendingPhotos} en attente d&apos;envoi</span>}
+                        {photos ? fill(w.photoAdded, { n: photos }) : w.photoRequired}
+                        {(item.pendingPhotos ?? 0) > 0 && <span className="font-normal text-ink-muted"> {fill(t.pendingPhotos, { n: item.pendingPhotos ?? 0 })}</span>}
                       </p>
                       {active && (
                         <label className="mt-2 inline-flex h-11 cursor-pointer items-center gap-2 rounded-sm border border-ink bg-white px-4 font-semibold hover:bg-surface-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
                           <Camera className="size-4" aria-hidden="true" />
-                          Prendre une photo
+                          {w.takePhoto}
                           <input
                             type="file"
                             accept={ACCEPT.join(",")}
                             capture="environment"
                             className="sr-only"
-                            aria-label={`Photo : ${item.label}`}
+                            aria-label={fill(w.photoLabel, { item: item.label })}
                             onChange={(e) => void addPhoto(item.id, e.currentTarget)}
                           />
                         </label>
@@ -441,11 +464,11 @@ function DayTaskCard({ task, online, queue }: { task: DayTask; online: boolean; 
                 e.preventDefault();
                 setError(null);
                 await queue({ kind: "note", taskId: task.id, notes: notes.trim() });
-                setMessage("Remarque enregistrée.");
+                setMessage(t.notesSaved);
               }}
             >
               <label className="block">
-                <span className="mb-1 block text-micro font-medium">Remarques (pour l&apos;équipe)</span>
+                <span className="mb-1 block text-micro font-medium">{t.notesLabel}</span>
                 <textarea
                   value={notes}
                   maxLength={FIELD_NOTES_MAX}
@@ -455,28 +478,28 @@ function DayTaskCard({ task, online, queue }: { task: DayTask; online: boolean; 
                 />
               </label>
               <Button type="submit" variant="outline" size="sm" disabled={notes.trim() === (task.fieldNotes ?? "")}>
-                Enregistrer la remarque
+                {t.saveNotes}
               </Button>
             </form>
           )}
 
           {active && (
             <div className="space-y-2">
-              <p className="text-caption text-ink-muted">{missing === 0 ? "Tout est prêt." : `Encore ${missing} élément${missing > 1 ? "s" : ""} à cocher ou à photographier.`}</p>
+              <p className="text-caption text-ink-muted">{missing === 0 ? w.allReady : plural(w.missing, missing, locale)}</p>
               <Button
                 type="button"
                 variant="dark"
                 className="w-full sm:w-auto"
                 onClick={async () => {
                   setMessage(null);
-                  if (missing > 0) return setError(blockersMessage(blockers));
+                  if (missing > 0) return setError(blockersText(blockers, t));
                   setError(null);
                   await queue({ kind: "complete", taskId: task.id });
-                  setMessage(online ? "Tâche terminée. Merci !" : "Tâche terminée sur le téléphone : elle sera envoyée au retour du réseau.");
+                  setMessage(online ? w.finished : t.finishedOffline);
                 }}
               >
                 <CheckCircle2 className="size-4" aria-hidden="true" />
-                Terminer la tâche
+                {w.finish}
               </Button>
             </div>
           )}
@@ -484,7 +507,7 @@ function DayTaskCard({ task, online, queue }: { task: DayTask; online: boolean; 
           {online && (
             <a href={`/admin/pannes/nouvelle?tache=${task.id}`} className="inline-flex items-center gap-2 font-semibold underline underline-offset-2">
               <Wrench className="size-4" aria-hidden="true" />
-              Signaler une panne
+              {c.reportBreakdown}
             </a>
           )}
         </div>

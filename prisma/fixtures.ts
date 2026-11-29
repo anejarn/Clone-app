@@ -141,6 +141,9 @@ export const DEMO_LOGINS: { userId: string; totp: boolean }[] = [
   { userId: "owner_benjelloun", totp: false }, // OWNER
   { userId: "owner_elfassi", totp: false }, // OWNER (a second owner: the portal's isolation can be tried by hand)
   { userId: "guest_1", totp: false }, // GUEST
+  // Used only by tests/e2e/langue-equipe.spec.ts, which switches their back-office language (an account setting).
+  { userId: "staff_othman", totp: true }, // ADMIN
+  { userId: "staff_agent_2", totp: true }, // AGENT
 ];
 
 export interface FixtureListing {

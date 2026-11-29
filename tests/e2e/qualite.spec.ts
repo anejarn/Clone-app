@@ -67,6 +67,7 @@ test("the owner sees his mandates, the expense waiting for his approval and his 
 test("an agent has Inspections and Stocks, not Qualité", async ({ page }) => {
   await signIn(page, "agent1@demo.sigma.test", "/admin/stocks", true);
   await expect(page.getByTestId("stocks")).toContainText("à réapprovisionner");
+  await audit(page, "/admin/stocks");
   await page.goto("/admin/inspections");
   await expect(page.getByRole("button", { name: "Commencer l'inspection" })).toBeVisible();
   await audit(page, "/admin/inspections");

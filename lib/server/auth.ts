@@ -33,6 +33,8 @@ export const auth = betterAuth({
       organizationId: { type: "string", input: false, required: false, defaultValue: null },
       // Set by an ADMIN (Utilisateurs); read by checkAccess as a second lock after the sessions are revoked.
       deactivatedAt: { type: "date", input: false, required: false, defaultValue: null },
+      // The back-office's language (lib/i18n/staff), changed by the member from the team space only.
+      interfaceLocale: { type: "string", input: false, required: false, defaultValue: "fr" },
     },
   },
   databaseHooks: {

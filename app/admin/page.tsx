@@ -12,7 +12,8 @@ import { upsellConversion } from "@/lib/server/upsell/admin";
 import { resolvePeriod } from "@/lib/dashboard/period";
 import { ID_RE } from "@/lib/ids";
 import { todayInTimeZone } from "@/lib/dates";
-import { formatDate, formatDateTime, formatMad, pluralize } from "@/lib/format";
+import { fill, plural, staffDate, staffDateTime, staffMad, staffMessages, staffMonth, staffNumber } from "@/lib/i18n/staff";
+import { formatDateTime } from "@/lib/format";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { dashboardCounts, dashboardIndicators, expiringLicenses, lateCleanings, LICENSE_ALERT_DAYS } from "@/lib/server/admin/dashboard";
 import { requireAdminPage } from "@/lib/server/authz";
@@ -47,6 +48,13 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
   const admin = user.role === "ADMIN";
   // Indicators (Lot 8b): the Finances section's roles (associés). Agents keep their day-to-day cards.
   const indicators = canSeeDashboardIndicators(user.role);
+  const locale = user.locale ?? "fr";
+  const t = staffMessages(locale);
+  const tc = t.dashboard.cards;
+  const tl = t.dashboard.links;
+  const d = (day: Date) => staffDate(day, locale);
+  const dt = (instant: Date) => staffDateTime(instant, locale);
+  const mad = (cents: number) => staffMad(cents, locale);
   const bien = typeof sp.bien === "string" && ID_RE.test(sp.bien) ? sp.bien : null;
   const [counts, alerts, urgent, undeclared, sync, concierge, kpis, late, toSend, upsell, flagged, summary] = await Promise.all([
     dashboardCounts(organizationId, today),
@@ -71,161 +79,161 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
   ]);
 
   const cards = [
-    { label: "Biens", value: counts.listings, icon: Home, testId: "count-listings", note: "logements gérés" },
-    { label: "Réservations à venir", value: counts.upcomingBookings, icon: CalendarRange, testId: "count-upcoming", note: "arrivées à partir d'aujourd'hui, toutes sources" },
+    { label: tc.listings, value: counts.listings, icon: Home, testId: "count-listings", note: tc.listingsNote },
+    { label: tc.upcoming, value: counts.upcomingBookings, icon: CalendarRange, testId: "count-upcoming", note: tc.upcomingNote },
     {
-      label: "Autorisations 80-14",
+      label: tc.licenses,
       value: counts.licensesExpiring,
       icon: AlertTriangle,
       testId: "count-licenses",
-      note: `expirées ou expirant sous ${LICENSE_ALERT_DAYS} jours`,
+      note: fill(tc.licensesNote, { days: LICENSE_ALERT_DAYS }),
       alert: counts.licensesExpiring > 0,
     },
-    { label: "Autorisations en attente", value: counts.licensesPending, icon: FileClock, testId: "count-pending", note: "biens sans numéro d'autorisation" },
+    { label: tc.pending, value: counts.licensesPending, icon: FileClock, testId: "count-pending", note: tc.pendingNote },
     {
-      label: "Tâches du jour",
+      label: tc.tasksToday,
       value: counts.tasksToday,
       icon: ClipboardList,
       testId: "count-tasks-today",
-      note: "ménages, linge, accueils et autres",
+      note: tc.tasksTodayNote,
       href: user.role === "ADMIN" ? "/admin/operations?jours=1" : "/admin/mes-taches",
     },
     {
-      label: "Tâches non affectées",
+      label: tc.unassigned,
       value: counts.tasksUnassigned,
       icon: UserX,
       testId: "count-tasks-unassigned",
-      note: "à partir d'aujourd'hui, sans agent",
+      note: tc.unassignedNote,
       alert: counts.tasksUnassigned > 0,
       href: user.role === "ADMIN" ? "/admin/operations?agent=aucun&jours=14" : undefined,
     },
     {
-      label: "Pannes à traiter",
+      label: tc.ticketsOpen,
       value: counts.ticketsOpen,
       icon: Wrench,
       testId: "count-tickets-open",
-      note: "signalées, en cours ou en attente",
+      note: tc.ticketsOpenNote,
       href: "/admin/pannes",
-      linkLabel: "Voir les pannes",
+      linkLabel: tl.tickets,
     },
     {
-      label: "Pannes urgentes",
+      label: tc.ticketsUrgent,
       value: counts.ticketsUrgent,
       icon: Siren,
       testId: "count-tickets-urgent",
-      note: "à traiter en priorité",
+      note: tc.ticketsUrgentNote,
       alert: counts.ticketsUrgent > 0,
       href: "/admin/pannes?priorite=urgente",
-      linkLabel: "Voir les pannes",
+      linkLabel: tl.tickets,
     },
     ...(late !== null
       ? [
           {
-            label: "Ménages en retard",
+            label: tc.late,
             value: late.count,
             icon: BrushCleaning,
             testId: "count-late-cleanings",
-            note: "créneau passé, ménage pas encore fait",
+            note: tc.lateNote,
             alert: late.count > 0,
             href: late.items.length ? `/admin/operations?type=menage&statut=a_faire&jours=14&du=${isoDay(late.items[0].scheduledDate)}` : "/admin/operations?type=menage&jours=7",
-            linkLabel: "Voir les opérations",
+            linkLabel: tl.operations,
           },
         ]
       : []),
     ...(toSend !== null
       ? [
           {
-            label: "Messages à envoyer",
+            label: tc.toSend,
             value: toSend,
             icon: Send,
             testId: "count-messages-to-send",
-            note: "messages préparés qui attendent un envoi à la main (ou en échec)",
+            note: tc.toSendNote,
             alert: toSend > 0,
             href: "/admin/messagerie/a-envoyer",
-            linkLabel: "Voir « À envoyer »",
+            linkLabel: tl.toSend,
           },
         ]
       : []),
     ...(sync
       ? [
           {
-            label: "Synchronisation des calendriers",
+            label: tc.sync,
             value: sync.openConflicts + sync.failing + sync.stale,
             icon: CalendarSync,
             testId: "count-sync-alerts",
-            note: `${sync.openConflicts} conflit(s) · ${sync.failing} en erreur · ${sync.stale} non lu(s) depuis plus d'une heure`,
+            note: fill(tc.syncNote, { conflicts: sync.openConflicts, failing: sync.failing, stale: sync.stale }),
             alert: sync.openConflicts + sync.failing + sync.stale > 0,
             href: sync.openConflicts ? "/admin/synchronisation/conflits" : "/admin/synchronisation",
-            linkLabel: "Voir la synchronisation",
+            linkLabel: tl.sync,
           },
           {
-            label: "E-mails de réservation à traiter",
+            label: tc.emails,
             value: sync.emailsPending,
             icon: MailWarning,
             testId: "count-booking-emails",
-            note: "non reconnus ou ambigus : les dates ne sont peut-être pas bloquées",
+            note: tc.emailsNote,
             alert: sync.emailsPending > 0,
             href: "/admin/synchronisation/emails",
-            linkLabel: "Voir les e-mails",
+            linkLabel: tl.emails,
           },
           {
-            label: "Prix à reporter",
+            label: tc.prices,
             value: sync.priceReminders,
             icon: Tag,
             testId: "count-price-reminders",
-            note: "changements de prix à reporter sur les plateformes",
+            note: tc.pricesNote,
             alert: sync.priceReminders > 0,
             href: "/admin/synchronisation/prix",
-            linkLabel: "Voir les prix",
+            linkLabel: tl.prices,
           },
         ]
       : []),
     ...(concierge
       ? [
           {
-            label: "Demandes de services",
+            label: tc.requests,
             value: concierge.newRequests,
             icon: ConciergeBell,
             testId: "count-service-requests",
-            note: "nouvelles demandes des voyageurs, à transmettre aux partenaires",
+            note: tc.requestsNote,
             alert: concierge.newRequests > 0,
             href: "/admin/conciergerie/demandes?statut=nouvelles",
-            linkLabel: "Voir les demandes",
+            linkLabel: tl.requests,
           },
           ...(upsell
             ? [
                 {
-                  label: "Ventes au bon moment (30 jours)",
-                  value: formatBps(upsell.total.conversionBps),
+                  label: tc.upsell,
+                  value: staffNumber(formatBps(upsell.total.conversionBps), locale),
                   icon: Sparkles,
                   testId: "upsell-conversion",
-                  note: `${pluralize(upsell.total.sent, "proposition envoyée", "propositions envoyées")}, ${upsell.total.converted} suivie(s) d'une demande · ${formatMad(upsell.total.marginCents)} de marge confirmée`,
+                  note: fill(tc.upsellNote, { sent: plural(tc.upsellSent, upsell.total.sent, locale), converted: upsell.total.converted, margin: mad(upsell.total.marginCents) }),
                   href: "/admin/conciergerie/propositions",
-                  linkLabel: "Voir les propositions",
+                  linkLabel: tl.proposals,
                 },
               ]
             : []),
           {
-            label: "Marge conciergerie du mois",
-            value: formatMad(concierge.monthMarginCents),
+            label: tc.margin,
+            value: mad(concierge.monthMarginCents),
             icon: TrendingUp,
             testId: "concierge-margin-month",
-            note: `${pluralize(concierge.monthRequests, "service confirmé ou réalisé", "services confirmés ou réalisés")} en ${new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${concierge.month}T00:00:00Z`))}`,
+            note: fill(tc.marginNote, { services: plural(tc.marginServices, concierge.monthRequests, locale), month: staffMonth(new Date(`${concierge.month}T00:00:00Z`), locale) }),
             href: "/admin/conciergerie/demandes?statut=toutes",
-            linkLabel: "Voir les demandes",
+            linkLabel: tl.requests,
           },
         ]
       : []),
   ];
 
   return (
-    <AdminPage title="Tableau de bord" intro={`Bonjour ${user.name}. Situation au ${formatDate(today)}.`}>
+    <AdminPage title={t.nav["/admin"]} intro={fill(t.dashboard.hello, { name: user.name, date: d(today) })} locale={locale}>
       {summary && (
         <section className="mb-6 rounded-lg border border-line bg-white p-4 md:p-6" aria-labelledby="ai-summary-title" data-testid="ai-daily-summary">
           <h2 id="ai-summary-title" className="mb-2 flex items-center gap-2 text-title-s font-semibold">
             <Sparkles className="size-5" aria-hidden="true" />
-            Résumé du jour
-            <span className="text-caption font-normal text-ink-muted">(écrit par l&apos;IA à partir des chiffres de l&apos;application, à vérifier)</span>
+            {t.dashboard.summary.title}
+            <span className="text-caption font-normal text-ink-muted">{t.dashboard.summary.hint}</span>
           </h2>
           {summary.row ? (
             <>
@@ -233,42 +241,42 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
                 {summary.row.text}
               </p>
               <p className="mt-2 text-caption text-ink-muted">
-                Écrit le {formatDateTime(summary.row.createdAt)}
-                {summary.row.emailedAt && " · envoyé par e-mail aux associés"}
+                {fill(t.dashboard.summary.written, { date: dt(summary.row.createdAt) })}
+                {summary.row.emailedAt && t.dashboard.summary.emailed}
               </p>
             </>
           ) : (
-            <p className="text-ink-muted">Pas encore écrit aujourd&apos;hui (le worker l&apos;écrit chaque matin vers 06:50).</p>
+            <p className="text-ink-muted">{t.dashboard.summary.notYet}</p>
           )}
           <div className="mt-3">
-            <ActionForm action={regenerateSummaryAction} submit={summary.row ? "Réécrire le résumé" : "Écrire le résumé maintenant"} variant="outline" testId="ai-summary-regenerate" />
+            <ActionForm action={regenerateSummaryAction} submit={summary.row ? t.dashboard.summary.rewrite : t.dashboard.summary.writeNow} variant="outline" testId="ai-summary-regenerate" />
           </div>
         </section>
       )}
-      {kpis && <Indicators data={kpis} />}
+      {kpis && <Indicators data={kpis} locale={locale} />}
       {kpis && (
         <h2 className="mb-3 text-title font-semibold" id="alerts-title">
-          Alertes et suivi du jour <span className="text-body font-normal text-ink-muted">(tous les biens)</span>
+          {t.dashboard.alertsTitle} <span className="text-body font-normal text-ink-muted">{t.dashboard.allHomes}</span>
         </h2>
       )}
       {urgent.length > 0 && (
         <section className="mb-6 rounded-lg border-2 border-error bg-white" aria-labelledby="urgent-title" data-testid="urgent-tickets">
           <h2 id="urgent-title" className="flex items-center gap-2 border-b border-line px-5 py-4 text-title-s font-semibold text-error">
             <Siren className="size-5" aria-hidden="true" />
-            Pannes urgentes
+            {t.dashboard.urgentTitle}
           </h2>
           <ul className="divide-y divide-line">
-            {urgent.map((t) => (
-              <li key={t.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            {urgent.map((tk) => (
+              <li key={tk.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <Link href={`/admin/pannes/${t.id}`} className="font-semibold hover:underline">
-                    {t.title}
+                  <Link href={`/admin/pannes/${tk.id}`} className="font-semibold hover:underline">
+                    {tk.title}
                   </Link>
                   <p className="truncate text-caption text-ink-muted">
-                    {t.listing.title} · signalée le {formatDateTime(new Date(t.createdAt))}
+                    {fill(t.dashboard.reportedOn, { listing: tk.listing.title, date: dt(new Date(tk.createdAt)) })}
                   </p>
                 </div>
-                <TicketBadges ticket={t} />
+                <TicketBadges ticket={tk} />
               </li>
             ))}
           </ul>
@@ -278,16 +286,16 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
         <section className="mb-6 rounded-lg border-2 border-error bg-white" aria-labelledby="flagged-title" data-testid="flagged-arrivals">
           <h2 id="flagged-title" className="flex items-center gap-2 border-b border-line px-5 py-4 text-title-s font-semibold text-error">
             <ShieldAlert className="size-5" aria-hidden="true" />
-            Arrivées de voyageurs signalés ({flagged.length})
+            {fill(t.dashboard.flaggedTitle, { n: flagged.length })}
           </h2>
           <ul className="divide-y divide-line">
             {flagged.map((f) => (
               <li key={f.bookingId} className="px-5 py-3">
                 <Link href={`/admin/reservations/${f.bookingId}`} className="font-semibold hover:underline">
-                  {f.guestName ?? "Voyageur sans nom"}
+                  {f.guestName ?? t.common.guestNoName}
                 </Link>
                 <p className="truncate text-caption text-ink-muted">
-                  {f.listingTitle} · arrivée le {formatDate(f.checkIn)} · même e-mail ou téléphone qu&apos;une inscription de la liste interne
+                  {fill(t.dashboard.flaggedLine, { listing: f.listingTitle, date: d(f.checkIn) })}
                 </p>
               </li>
             ))}
@@ -298,17 +306,17 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
         <section className="mb-6 rounded-lg border-2 border-error bg-white" aria-labelledby="undeclared-title" data-testid="undeclared-alert">
           <h2 id="undeclared-title" className="flex items-center gap-2 border-b border-line px-5 py-4 text-title-s font-semibold text-error">
             <IdCard className="size-5" aria-hidden="true" />
-            Arrivées des dernières 24 h non déclarées ({undeclared.count})
+            {fill(t.dashboard.undeclaredTitle, { n: undeclared.count })}
           </h2>
           <ul className="divide-y divide-line">
             {undeclared.items.map((u) => (
               <li key={u.bookingId} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <Link href={`/admin/declarations/${u.bookingId}`} className="font-semibold hover:underline">
-                    {u.guestName ?? "Voyageur sans nom"}
+                    {u.guestName ?? t.common.guestNoName}
                   </Link>
                   <p className="truncate text-caption text-ink-muted">
-                    {u.listingTitle} · arrivée le {formatDate(new Date(`${u.checkIn}T00:00:00Z`))} · {u.travelers ? "fiches non déclarées" : "aucune fiche voyageur"}
+                    {fill(t.dashboard.undeclaredLine, { listing: u.listingTitle, date: d(new Date(`${u.checkIn}T00:00:00Z`)), state: u.travelers ? t.dashboard.undeclaredForms : t.dashboard.undeclaredNone })}
                   </p>
                 </div>
               </li>
@@ -316,7 +324,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
           </ul>
           <p className="border-t border-line px-5 py-3">
             <Link href="/admin/declarations" className="text-caption font-semibold underline underline-offset-2">
-              Voir les déclarations
+              {tl.declarations}
             </Link>
           </p>
         </section>
@@ -334,7 +342,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
             <p className="mt-1 text-caption text-ink-muted">{c.note}</p>
             {c.href && (
               <Link href={c.href} className="mt-2 inline-block text-caption font-semibold underline underline-offset-2">
-                {"linkLabel" in c ? c.linkLabel : "Voir les tâches"}
+                {"linkLabel" in c ? c.linkLabel : tl.tasks}
               </Link>
             )}
           </li>
@@ -345,21 +353,21 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
         <section className="mt-8 rounded-lg border-2 border-error bg-white" aria-labelledby="late-title" data-testid="late-cleanings">
           <h2 id="late-title" className="flex items-center gap-2 border-b border-line px-5 py-4 text-title-s font-semibold text-error">
             <BrushCleaning className="size-5" aria-hidden="true" />
-            Ménages en retard ({late.count})
+            {fill(t.dashboard.lateTitle, { n: late.count })}
           </h2>
           <ul className="divide-y divide-line">
-            {late.items.map((t) => (
-              <li key={t.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="late-cleaning">
+            {late.items.map((lt) => (
+              <li key={lt.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="late-cleaning">
                 <div className="min-w-0">
-                  <Link href={`/admin/operations/${t.id}`} className="font-semibold hover:underline">
-                    {t.listingTitle}
+                  <Link href={`/admin/operations/${lt.id}`} className="font-semibold hover:underline">
+                    {lt.listingTitle}
                   </Link>
                   <p className="truncate text-caption text-ink-muted">
-                    Prévu le {formatDate(t.scheduledDate)}, à finir avant {formatDateTime(t.endsAt).slice(-5)} · {t.status === "IN_PROGRESS" ? "en cours" : "à faire"} · {t.assigneeName ?? "sans agent"}
+                    {fill(t.dashboard.lateLine, { date: d(lt.scheduledDate), time: formatDateTime(lt.endsAt).slice(-5), status: lt.status === "IN_PROGRESS" ? t.dashboard.lateInProgress : t.dashboard.lateTodo, agent: lt.assigneeName ?? t.dashboard.noAgent })}
                   </p>
                 </div>
-                <p className={`shrink-0 text-body ${t.imminent ? "font-semibold text-error" : ""}`}>
-                  {t.nextArrival ? `Prochaine arrivée le ${formatDate(t.nextArrival)}` : "Aucune arrivée prévue sous 30 jours"}
+                <p className={`shrink-0 text-body ${lt.imminent ? "font-semibold text-error" : ""}`}>
+                  {lt.nextArrival ? fill(t.dashboard.nextArrival, { date: d(lt.nextArrival) }) : t.dashboard.noArrival}
                 </p>
               </li>
             ))}
@@ -369,10 +377,10 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
 
       <section className="mt-8 rounded-lg border border-line bg-white" aria-labelledby="licenses-title">
         <h2 id="licenses-title" className="border-b border-line px-5 py-4 text-title-s font-semibold">
-          Autorisations loi 80-14 à renouveler
+          {t.dashboard.licensesTitle}
         </h2>
         {alerts.length === 0 ? (
-          <p className="px-5 py-4 text-ink-muted">Aucune autorisation n&apos;expire dans les {LICENSE_ALERT_DAYS} prochains jours.</p>
+          <p className="px-5 py-4 text-ink-muted">{fill(t.dashboard.noLicenses, { days: LICENSE_ALERT_DAYS })}</p>
         ) : (
           <ul className="divide-y divide-line" data-testid="license-alerts">
             {alerts.map((a) => {
@@ -382,12 +390,12 @@ async function Dashboard({ searchParams }: { searchParams: Promise<Record<string
                 <li key={a.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="truncate font-medium">{a.title}</p>
-                    <p className="text-caption text-ink-muted">{a.licenseNumber ?? "Numéro inconnu"}</p>
+                    <p className="text-caption text-ink-muted">{a.licenseNumber ?? t.dashboard.unknownNumber}</p>
                   </div>
                   <p className={`shrink-0 text-body ${expired ? "font-semibold text-error" : ""}`}>
                     {expired
-                      ? `Expirée le ${formatDate(a.licenseExpiresAt)}`
-                      : `Expire le ${formatDate(a.licenseExpiresAt)} (${days === 0 ? "aujourd'hui" : `dans ${pluralize(days, "jour", "jours")}`})`}
+                      ? fill(t.dashboard.expired, { date: d(a.licenseExpiresAt) })
+                      : fill(t.dashboard.expires, { date: d(a.licenseExpiresAt), when: days === 0 ? t.common.today : fill(t.dashboard.inDays, { days: plural(t.common.days, days, locale) }) })}
                   </p>
                 </li>
               );

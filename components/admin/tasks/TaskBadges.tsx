@@ -1,6 +1,9 @@
 import { Repeat } from "lucide-react";
 import type { TaskStatus, TaskType } from "@/lib/generated/prisma/enums";
-import { TASK_STATUS_LABEL, TASK_TYPE_LABEL } from "@/lib/operations/labels";
+import type { StaffMessages } from "@/lib/i18n/staff";
+import { fr } from "@/lib/i18n/staff/fr";
+
+type TaskTexts = StaffMessages["tasks"];
 
 const STATUS_STYLE: Record<TaskStatus, string> = {
   TODO: "border-line bg-white text-ink",
@@ -11,28 +14,29 @@ const STATUS_STYLE: Record<TaskStatus, string> = {
 
 const pill = "inline-flex items-center gap-1 rounded-pill border px-2.5 py-0.5 text-caption font-medium";
 
-export function TaskTypeBadge({ type }: { type: TaskType }) {
+/** Labels in the member's language (`t`, lib/i18n/staff), French by default. */
+export function TaskTypeBadge({ type, t = fr.tasks }: { type: TaskType; t?: TaskTexts }) {
   return (
     <span className={`${pill} border-ink bg-white`} data-type={type}>
-      {TASK_TYPE_LABEL[type]}
+      {t.type[type]}
     </span>
   );
 }
 
-export function TaskStatusBadge({ status }: { status: TaskStatus }) {
+export function TaskStatusBadge({ status, t = fr.tasks }: { status: TaskStatus; t?: TaskTexts }) {
   return (
     <span className={`${pill} ${STATUS_STYLE[status]}`} data-testid="task-status" data-status={status}>
-      {TASK_STATUS_LABEL[status]}
+      {t.status[status]}
     </span>
   );
 }
 
 /** A cleaning between two stays the same day: the home must be ready by check-in time. */
-export function TurnoverBadge() {
+export function TurnoverBadge({ t = fr.tasks }: { t?: TaskTexts }) {
   return (
     <span className={`${pill} border-error bg-[#fdecea] text-error`} data-testid="turnover">
       <Repeat className="size-3.5" aria-hidden="true" />
-      Départ et arrivée le même jour
+      {t.turnover}
     </span>
   );
 }

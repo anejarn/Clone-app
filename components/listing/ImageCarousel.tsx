@@ -13,6 +13,10 @@ const MAX_DOTS = 5;
  * Each slide links to `href` itself so the strip stays swipeable above the card's link overlay.
  * The arrows and dots sit inside the scroller (so keyboard users can reach a scrollable region) but are
  * positioned against the outer wrapper, so they don't scroll with the photos.
+ *
+ * Only the first photo is loaded with the page: the others are rendered once the visitor reaches for the strip
+ * (pointer over it, a touch, a scroll or the keyboard), so that on a phone in 4G the cards' other photos don't take
+ * the bandwidth of the first ones (docs/PERFORMANCE.md). The slides are always there: the strip scrolls the same.
  */
 export function ImageCarousel({
   photos,
@@ -28,30 +32,37 @@ export function ImageCarousel({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  const [armed, setArmed] = useState(false);
+  const arm = () => setArmed(true);
   const go = (delta: number) => {
     const el = ref.current;
     if (el) el.scrollBy({ left: delta * el.clientWidth, behavior: "smooth" });
   };
 
   return (
-    <div className="group/photos relative z-[1] h-full w-full">
+    <div className="group/photos relative z-[1] h-full w-full" onPointerEnter={arm} onTouchStart={arm} onFocus={arm}>
       <div
         ref={ref}
         data-testid="listing-image"
-        onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
+        onScroll={(e) => {
+          setArmed(true);
+          setIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth));
+        }}
         className="no-scrollbar flex h-full snap-x snap-mandatory overflow-x-auto"
       >
         {photos.map((src, i) => (
           <Link key={src} href={href} tabIndex={-1} aria-hidden className="relative h-full w-full shrink-0 snap-start">
-            <Image
-              src={src}
-              alt=""
-              fill
-              sizes={sizes}
-              loading={loadingHint && i === 0 ? "eager" : "lazy"}
-              fetchPriority={loadingHint === "lcp" && i === 0 ? "high" : undefined}
-              className="object-cover"
-            />
+            {(i === 0 || armed) && (
+              <Image
+                src={src}
+                alt=""
+                fill
+                sizes={sizes}
+                loading={loadingHint && i === 0 ? "eager" : "lazy"}
+                fetchPriority={loadingHint === "lcp" && i === 0 ? "high" : undefined}
+                className="object-cover"
+              />
+            )}
           </Link>
         ))}
         {photos.length > 1 && (

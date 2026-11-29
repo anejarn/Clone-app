@@ -6,6 +6,7 @@ import { requireAdminAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { addTaskPhoto, completeTask, deleteTaskPhoto, setItemChecked, startTask } from "@/lib/server/operations/tasks";
 import { revealTaskSecrets, type RevealedSecrets } from "@/lib/server/guide/admin";
+import { fill, staffMessages } from "@/lib/i18n/staff";
 import { ID_RE } from "@/lib/server/schemas";
 import { MAX_PHOTO_BYTES } from "@/lib/storage/images";
 
@@ -22,7 +23,8 @@ export interface WorkResult {
   message?: string;
 }
 
-const NOT_FOUND = "Tâche introuvable.";
+/** The flash messages in the member's language (lib/i18n/staff); errors from lib/server stay French for now. */
+const texts = (access: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(access.user.locale).work;
 const validIds = (...ids: unknown[]) => ids.every((id) => typeof id === "string" && ID_RE.test(id));
 
 function failure(e: unknown): { error: string } {
@@ -43,14 +45,15 @@ async function run(fn: () => Promise<unknown>, message?: string): Promise<WorkRe
 export async function startTaskAction(taskId: string): Promise<WorkResult> {
   const access = await requireAdminAction(MY_TASKS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!validIds(taskId)) return { error: NOT_FOUND };
-  return run(() => startTask(access, taskId), "Tâche commencée.");
+  const t = texts(access);
+  if (!validIds(taskId)) return { error: t.notFound };
+  return run(() => startTask(access, taskId), t.started);
 }
 
 export async function toggleItemAction(taskId: string, itemId: string, checked: boolean): Promise<WorkResult> {
   const access = await requireAdminAction(MY_TASKS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!validIds(taskId, itemId)) return { error: NOT_FOUND };
+  if (!validIds(taskId, itemId)) return { error: texts(access).notFound };
   return run(() => setItemChecked(access, taskId, itemId, checked === true));
 }
 
@@ -58,26 +61,29 @@ export async function toggleItemAction(taskId: string, itemId: string, checked: 
 export async function uploadTaskPhotoAction(taskId: string, itemId: string, form: FormData): Promise<WorkResult> {
   const access = await requireAdminAction(MY_TASKS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!validIds(taskId, itemId)) return { error: NOT_FOUND };
+  const t = texts(access);
+  if (!validIds(taskId, itemId)) return { error: t.notFound };
   const file = form.get("photo");
-  if (!(file instanceof File) || file.size === 0) return { error: "Choisissez une photo." };
-  if (file.size > MAX_PHOTO_BYTES) return { error: `Photo trop lourde : ${MAX_PHOTO_BYTES / 1024 / 1024} Mo au maximum.` };
+  if (!(file instanceof File) || file.size === 0) return { error: t.choosePhoto };
+  if (file.size > MAX_PHOTO_BYTES) return { error: fill(t.tooHeavy, { mb: MAX_PHOTO_BYTES / 1024 / 1024 }) };
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return run(() => addTaskPhoto(access, taskId, itemId, bytes), "Photo ajoutée.");
+  return run(() => addTaskPhoto(access, taskId, itemId, bytes), t.photoSaved);
 }
 
 export async function deleteTaskPhotoAction(taskId: string, photoId: string): Promise<WorkResult> {
   const access = await requireAdminAction(MY_TASKS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!validIds(taskId, photoId)) return { error: NOT_FOUND };
-  return run(() => deleteTaskPhoto(access, taskId, photoId), "Photo supprimée.");
+  const t = texts(access);
+  if (!validIds(taskId, photoId)) return { error: t.notFound };
+  return run(() => deleteTaskPhoto(access, taskId, photoId), t.photoDeleted);
 }
 
 export async function completeTaskAction(taskId: string): Promise<WorkResult> {
   const access = await requireAdminAction(MY_TASKS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!validIds(taskId)) return { error: NOT_FOUND };
-  return run(() => completeTask(access, taskId), "Tâche terminée. Merci !");
+  const t = texts(access);
+  if (!validIds(taskId)) return { error: t.notFound };
+  return run(() => completeTask(access, taskId), t.finished);
 }
 
 /**
@@ -88,7 +94,7 @@ export async function completeTaskAction(taskId: string): Promise<WorkResult> {
 export async function revealTaskCodesAction(taskId: string): Promise<{ error?: string; secrets?: RevealedSecrets }> {
   const access = await requireAdminAction(MY_TASKS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (typeof taskId !== "string" || !ID_RE.test(taskId)) return { error: "Tâche introuvable." };
+  if (typeof taskId !== "string" || !ID_RE.test(taskId)) return { error: texts(access).notFound };
   try {
     return { secrets: await revealTaskSecrets(access, taskId) };
   } catch (e) {

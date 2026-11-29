@@ -3,23 +3,27 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { SOURCE_LABEL } from "@/lib/admin/booking-sources";
 import { parseDay } from "@/lib/admin/calendar";
-import { formatDate, pluralize } from "@/lib/format";
+import { fill, plural, staffDate, staffMessages, type StaffLocale } from "@/lib/i18n/staff";
+import { dayHeadingText } from "@/lib/i18n/staff/text";
 import type { TaskView } from "@/lib/server/operations/tasks";
 import { TaskStatusBadge, TaskTypeBadge, TurnoverBadge } from "./TaskBadges";
 
-const day = (s: string) => formatDate(parseDay(s)!);
+/** A booking source in the member's language: platform names as they are. */
+function sourceName(source: keyof typeof SOURCE_LABEL, locale: StaffLocale): string {
+  const own = staffMessages(locale).indicators.sources;
+  return source === "DIRECT" || source === "OTHER" || source === "OWNER" ? own[source] : SOURCE_LABEL[source];
+}
+
+const day = (s: string, locale: StaffLocale) => staffDate(parseDay(s)!, locale);
 
 /** "Lundi 19/10/2026" style heading of a day of tasks. */
-export function dayHeading(iso: string, today: string): string {
-  const d = parseDay(iso)!;
-  const weekday = new Intl.DateTimeFormat("fr-FR", { weekday: "long", timeZone: "UTC" }).format(d);
-  const tomorrow = new Date(parseDay(today)!.getTime() + 86_400_000).toISOString().slice(0, 10);
-  const prefix = iso === today ? "Aujourd'hui · " : iso === tomorrow ? "Demain · " : "";
-  return `${prefix}${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${formatDate(d)}`;
+export function dayHeading(iso: string, today: string, locale: StaffLocale = "fr"): string {
+  return dayHeadingText(iso, today, staffMessages(locale).tasks, locale);
 }
 
 /** One task in a list: a link to `href`, the essentials, and optional controls (e.g. assignment). */
-export function TaskCard({ task, href, children, showAssignee = true }: { task: TaskView; href: string; children?: ReactNode; showAssignee?: boolean }) {
+export function TaskCard({ task, href, children, showAssignee = true, locale = "fr" }: { task: TaskView; href: string; children?: ReactNode; showAssignee?: boolean; locale?: StaffLocale }) {
+  const t = staffMessages(locale).tasks;
   return (
     <li className="p-3 md:px-4" data-testid="task-row" data-type={task.type} data-status={task.status} data-listing={task.listingId}>
       <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between md:gap-4">
@@ -35,17 +39,17 @@ export function TaskCard({ task, href, children, showAssignee = true }: { task: 
             {task.address} · {task.placeName}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <TaskTypeBadge type={task.type} />
-            <TaskStatusBadge status={task.status} />
-            {task.turnover && <TurnoverBadge />}
+            <TaskTypeBadge type={task.type} t={t} />
+            <TaskStatusBadge status={task.status} t={t} />
+            {task.turnover && <TurnoverBadge t={t} />}
             {task.booking?.expectedArrival && (
               <span className="text-caption font-semibold text-brand-deep" data-testid="task-expected-arrival">
-                Arrivée prévue vers {task.booking.expectedArrival}
+                {fill(t.expectedArrival, { time: task.booking.expectedArrival })}
               </span>
             )}
             {task.itemCount > 0 && (
               <span className="text-caption text-ink-muted" data-testid="task-progress">
-                {task.checkedCount}/{task.itemCount} coché{task.checkedCount > 1 ? "s" : ""}
+                {fill(plural(t.checked, task.checkedCount, locale), { total: task.itemCount })}
               </span>
             )}
           </div>
@@ -54,7 +58,7 @@ export function TaskCard({ task, href, children, showAssignee = true }: { task: 
           {showAssignee && (
             <p className="flex items-center gap-1.5 text-caption md:justify-end" data-testid="task-assignee">
               <UserRound className="size-3.5" aria-hidden="true" />
-              {task.assignee ? task.assignee.name : <span className="font-semibold text-error">Non affectée</span>}
+              {task.assignee ? task.assignee.name : <span className="font-semibold text-error">{t.unassigned}</span>}
             </p>
           )}
           {children}
@@ -65,17 +69,19 @@ export function TaskCard({ task, href, children, showAssignee = true }: { task: 
 }
 
 /** What a task is about: the home, the window, the stay it comes from (no amounts). */
-export function TaskFacts({ task, bookingHref }: { task: TaskView; bookingHref?: string }) {
+export function TaskFacts({ task, bookingHref, locale = "fr" }: { task: TaskView; bookingHref?: string; locale?: StaffLocale }) {
+  const m = staffMessages(locale);
+  const t = m.tasks;
   return (
     <dl className="grid gap-3 sm:grid-cols-2" data-testid="task-facts">
       <div>
-        <dt className="text-micro font-medium text-ink-muted">Quand</dt>
+        <dt className="text-micro font-medium text-ink-muted">{t.when}</dt>
         <dd className="font-semibold" data-testid="task-when">
-          {day(task.scheduledDate)}, {task.startTime}–{task.endTime}
+          {day(task.scheduledDate, locale)}, {task.startTime}–{task.endTime}
         </dd>
       </div>
       <div>
-        <dt className="text-micro font-medium text-ink-muted">Logement</dt>
+        <dt className="text-micro font-medium text-ink-muted">{t.home}</dt>
         <dd>
           <p className="font-semibold">{task.listingTitle}</p>
           <p className="flex items-start gap-1 text-caption text-ink-muted">
@@ -85,23 +91,23 @@ export function TaskFacts({ task, bookingHref }: { task: TaskView; bookingHref?:
         </dd>
       </div>
       <div>
-        <dt className="text-micro font-medium text-ink-muted">Statut</dt>
+        <dt className="text-micro font-medium text-ink-muted">{t.statusLabel}</dt>
         <dd className="mt-1 flex flex-wrap gap-1.5">
-          <TaskTypeBadge type={task.type} />
-          <TaskStatusBadge status={task.status} />
-          {task.turnover && <TurnoverBadge />}
+          <TaskTypeBadge type={task.type} t={t} />
+          <TaskStatusBadge status={task.status} t={t} />
+          {task.turnover && <TurnoverBadge t={t} />}
         </dd>
       </div>
       <div>
-        <dt className="text-micro font-medium text-ink-muted">Affectée à</dt>
-        <dd data-testid="task-assignee">{task.assignee?.name ?? "Personne"}</dd>
+        <dt className="text-micro font-medium text-ink-muted">{t.assignedTo}</dt>
+        <dd data-testid="task-assignee">{task.assignee?.name ?? t.nobody}</dd>
       </div>
       {task.booking && (
         <div className="sm:col-span-2">
-          <dt className="text-micro font-medium text-ink-muted">Séjour</dt>
+          <dt className="text-micro font-medium text-ink-muted">{t.stay}</dt>
           <dd>
-            {task.booking.guestName ?? "Voyageur"} · {SOURCE_LABEL[task.booking.source]} · du {day(task.booking.checkIn)} au {day(task.booking.checkOut)}
-            {task.booking.guests > 0 && ` · ${pluralize(task.booking.guests, "voyageur", "voyageurs")}`}
+            {task.booking.guestName ?? m.common.guest} · {sourceName(task.booking.source, locale)} · {fill(t.stayDates, { from: day(task.booking.checkIn, locale), to: day(task.booking.checkOut, locale) })}
+            {task.booking.guests > 0 && ` · ${plural(m.common.guests, task.booking.guests, locale)}`}
             {task.booking.guestPhone && (
               <>
                 {" · "}
@@ -113,15 +119,15 @@ export function TaskFacts({ task, bookingHref }: { task: TaskView; bookingHref?:
             {task.booking.expectedArrival && (
               <>
                 {" · "}
-                <strong data-testid="task-expected-arrival">arrivée prévue vers {task.booking.expectedArrival}</strong> (enregistrement en ligne)
+                <strong data-testid="task-expected-arrival">{fill(t.expectedArrivalStay, { time: task.booking.expectedArrival })}</strong> {t.onlineCheckin}
               </>
             )}
-            {task.booking.cancelled && <span className="ml-2 font-semibold text-error">Séjour annulé</span>}
+            {task.booking.cancelled && <span className="ms-2 font-semibold text-error">{m.common.stayCancelled}</span>}
             {bookingHref && (
               <>
                 {" · "}
                 <Link href={bookingHref} className="underline underline-offset-2">
-                  Voir la réservation
+                  {t.seeBooking}
                 </Link>
               </>
             )}
@@ -130,13 +136,13 @@ export function TaskFacts({ task, bookingHref }: { task: TaskView; bookingHref?:
       )}
       {task.notes && (
         <div className="sm:col-span-2">
-          <dt className="text-micro font-medium text-ink-muted">Consignes</dt>
+          <dt className="text-micro font-medium text-ink-muted">{m.common.instructions}</dt>
           <dd className="whitespace-pre-line">{task.notes}</dd>
         </div>
       )}
       {task.fieldNotes && (
         <div className="sm:col-span-2">
-          <dt className="text-micro font-medium text-ink-muted">Remarques de l&apos;agent</dt>
+          <dt className="text-micro font-medium text-ink-muted">{t.agentNotes}</dt>
           <dd className="whitespace-pre-line" data-testid="task-field-notes">
             {task.fieldNotes}
           </dd>

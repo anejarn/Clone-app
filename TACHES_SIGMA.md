@@ -183,7 +183,7 @@ Référence : PriceLabs et les outils de prix dynamique intégrés des grands lo
 
 ## Avant la mise en ligne
 
-- [ ] Interface équipe et propriétaires en français, arabe (de droite à gauche) et anglais.
+- [ ] Interface équipe et propriétaires en français, arabe (de droite à gauche) et anglais. *Portail propriétaire fait (Lot 6b). Espace équipe en cours : langue choisie par chaque membre et enregistrée sur son compte, cadre et navigation, tableau de bord, Ma journée, Mes tâches traduits ; les autres pages restent en français (`docs/I18N_EQUIPE.md`). Arabe à relire par un arabophone.*
 - [x] Déclaration CNDP (loi 09-08) prête : liste des données personnelles traitées. *Inventaire par catégorie, finalités, durées, destinataires dans `docs/CNDP.md` (novembre 2026) ; le dépôt auprès de la CNDP reste à faire par les associés.*
 - [ ] **Transferts de données hors du Maroc** (loi 09-08, art. 43-44) : lister chaque service qui reçoit des données personnelles hors du Maroc (hébergeur, fournisseur d'IA, WhatsApp, e-mails, serrures) et obtenir l'autorisation de la CNDP, ou s'appuyer sur une exception prévue par la loi (consentement explicite, exécution du contrat). Le choix d'un hébergement au Maroc ou dans l'Union européenne simplifie ce point. *Liste des transferts prête (`docs/CNDP.md` § 3 : OVHcloud France, Brevo UE, DeepSeek Chine — pays non adéquat, plateformes) ; autorisations à obtenir.*
 - [ ] Chiffrement des données sensibles (pièces d'identité, codes d'accès) au repos et en transit ; clés gérées hors de la base.
@@ -191,7 +191,7 @@ Référence : PriceLabs et les outils de prix dynamique intégrés des grands lo
 - [ ] Sauvegarde quotidienne de la base, et restauration testée (objectif : moins d'une heure). *`scripts/backup.sh` (base + fichiers, chiffré, 14 + 12, copie S3) et `scripts/restore-test.sh` prêts ; restauration testée le 28/11/2026 sur les données de test en 1 s. Reste : planifier sur le serveur.*
 - [ ] Surveillance 24 h/24 avec alertes (application, synchronisations, lecture des e-mails, serrures) et page d'état publique. *`GET /api/health` (base, migrations, worker, iCal, e-mails) et page `/etat` faits ; reste : créer le moniteur externe et l'astreinte (`docs/DEPLOIEMENT.md` § 8), serrures quand elles seront branchées.*
 - [ ] Audit de sécurité externe avant d'ouvrir le logiciel à d'autres organisations.
-- [ ] Performance : pages principales en moins de 2 secondes sur un téléphone en 4G ; accessibilité vérifiée.
+- [x] Performance : pages principales en moins de 2 secondes sur un téléphone en 4G ; accessibilité vérifiée. *Mesuré le 29/11/2026 sur un build de production (Pixel 7, 4G lente de Lighthouse, processeur ÷ 4) : accueil, recherche, fiche, tableau de bord, Ma journée, portail propriétaire entre 0,9 et 1,9 s (avant : jusqu'à 2,8 s) ; contrôles axe étendus aux pages des lots 11 à 13 (`docs/PERFORMANCE.md`, `scripts/perf-measure.ts`). À re-mesurer sur l'hébergeur choisi.*
 - [x] Documentation technique à jour (installation, architecture, procédures d'urgence), pour qu'un second développeur puisse reprendre le projet. *`docs/DEPLOIEMENT.md`, `docs/PROCEDURES_URGENCE.md`, `docs/architecture.md`.*
 - [ ] **Me demander** le choix de l'hébergeur avant de déployer.
 

@@ -66,6 +66,12 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    // AVIF first (about a third lighter than WebP on phones), WebP otherwise. Fewer candidate widths than the defaults:
+    // the photos are at most a phone screen wide × its pixel ratio (1920), and each width is one more srcset entry in
+    // every card of the HTML (docs/PERFORMANCE.md).
+    formats: ["image/avif", "image/webp"],
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
+    imageSizes: [128, 256, 384],
     // Seed imagery comes from picsum.photos (Unsplash-sourced, license-free), which redirects to fastly.
     remotePatterns: [
       { protocol: "https", hostname: "picsum.photos" },

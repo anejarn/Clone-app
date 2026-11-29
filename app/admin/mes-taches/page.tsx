@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { dayHeading, TaskCard } from "@/components/admin/tasks/TaskSummary";
 import { addDays, isoDay, parseDay } from "@/lib/admin/calendar";
-import { pluralize } from "@/lib/format";
+import { plural, staffMessages } from "@/lib/i18n/staff";
 import { requireAdminPage } from "@/lib/server/authz";
 import { myTasks, tasksToday, type TaskView } from "@/lib/server/operations/tasks";
 
@@ -32,37 +32,39 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const byDay = new Map<string, TaskView[]>(days.map((d) => [d, []]));
   for (const t of tasks) byDay.get(t.scheduledDate)?.push(t);
   const link = (d: Date) => `/admin/mes-taches?jour=${isoDay(d)}`;
+  const locale = access.user.locale ?? "fr";
+  const t = staffMessages(locale);
 
   return (
-    <AdminPage title="Mes tâches" intro="Les tâches qui vous sont affectées. Ouvrez-en une pour la commencer, cocher la check-list et prendre les photos.">
-      <nav aria-label="Jours" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <AdminPage title={t.nav["/admin/mes-taches"]} intro={t.myTasks.intro} locale={locale}>
+      <nav aria-label={t.myTasks.days} className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Link href={link(addDays(from, -2))} className="font-semibold underline underline-offset-2">
-          Jours précédents
+          {t.myTasks.previous}
         </Link>
         {isoDay(from) !== isoDay(today) && (
           <Link href="/admin/mes-taches" className="font-semibold underline underline-offset-2">
-            Aujourd&apos;hui
+            {t.myTasks.today}
           </Link>
         )}
         <Link href={link(addDays(from, 2))} className="font-semibold underline underline-offset-2">
-          Jours suivants
+          {t.myTasks.next}
         </Link>
         <Link href="/admin/pannes/nouvelle" className="font-semibold underline underline-offset-2">
-          Signaler une panne
+          {t.common.reportBreakdown}
         </Link>
       </nav>
       <div className="space-y-6">
         {[...byDay].map(([d, list]) => (
           <section key={d} aria-labelledby={`day-${d}`} data-testid="task-day" data-day={d}>
             <h2 id={`day-${d}`} className="mb-2 text-title-s font-semibold">
-              {dayHeading(d, isoDay(today))} <span className="font-normal text-ink-muted">· {pluralize(list.length, "tâche", "tâches")}</span>
+              {dayHeading(d, isoDay(today), locale)} <span className="font-normal text-ink-muted">· {plural(t.common.tasks, list.length, locale)}</span>
             </h2>
             {list.length === 0 ? (
-              <p className="rounded-lg border border-line bg-white p-4 text-ink-muted">Aucune tâche ce jour-là.</p>
+              <p className="rounded-lg border border-line bg-white p-4 text-ink-muted">{t.common.noTasksThatDay}</p>
             ) : (
               <ul className="divide-y divide-line rounded-lg border border-line bg-white">
                 {list.map((t) => (
-                  <TaskCard key={t.id} task={t} href={`/admin/mes-taches/${t.id}`} showAssignee={false} />
+                  <TaskCard key={t.id} task={t} href={`/admin/mes-taches/${t.id}`} showAssignee={false} locale={locale} />
                 ))}
               </ul>
             )}

@@ -1,7 +1,6 @@
-import { addDays, isoDay } from "@/lib/admin/calendar";
 import { requireAdminApi } from "@/lib/server/authz";
 import { handle } from "@/lib/server/http";
-import { myTaskDetails, tasksToday } from "@/lib/server/operations/tasks";
+import { myDaySnapshot } from "@/lib/server/operations/my-day";
 
 /**
  * GET /api/admin/journee → « Ma journée » of the person signed in: their tasks of today and tomorrow (Marrakech) with
@@ -10,16 +9,5 @@ import { myTaskDetails, tasksToday } from "@/lib/server/operations/tasks";
  */
 export const GET = handle(async (request: Request) => {
   const access = await requireAdminApi(request, "/admin/ma-journee");
-  const today = tasksToday();
-  const tasks = await myTaskDetails(access, today, addDays(today, 2));
-  return Response.json(
-    {
-      user: { id: access.user.id, name: access.user.name },
-      today: isoDay(today),
-      days: [isoDay(today), isoDay(addDays(today, 1))],
-      tasks,
-      generatedAt: new Date().toISOString(),
-    },
-    { headers: { "Cache-Control": "private, no-store" } },
-  );
+  return Response.json(await myDaySnapshot(access), { headers: { "Cache-Control": "private, no-store" } });
 });

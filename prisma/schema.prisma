@@ -185,6 +185,9 @@ model User {
   deactivatedAt    DateTime?
   /// When the account last got a session (sign-in), set by lib/server/auth.ts. Null if it never signed in.
   lastSignInAt     DateTime?
+  /// The back-office's language for this member (fr, ar or en: users_interface_locale_check), chosen by the member in
+  /// the team space (lib/i18n/staff). French by default; free-text data (listing names, notes) is never translated.
+  interfaceLocale  String        @default("fr")
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 

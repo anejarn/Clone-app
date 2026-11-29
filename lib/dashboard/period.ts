@@ -25,6 +25,12 @@ export const PERIOD_LABEL: Record<PeriodKey, string> = {
   personnalisee: "Dates choisies",
 };
 
+/** The custom period's errors (French; the dashboard shows them in the member's language, lib/i18n/staff). */
+export const PERIOD_ERRORS = {
+  invalid: "Dates invalides : indiquez une date de début et une date de fin.",
+  order: "La date de fin est avant la date de début.",
+} as const;
+
 /** Two years of nights at most for a custom period (a leap year included). */
 export const MAX_PERIOD_DAYS = 731;
 const DAY = 86_400_000;
@@ -97,8 +103,8 @@ export function resolvePeriod(query: { periode?: unknown; du?: unknown; au?: unk
     case "personnalisee": {
       const du = one(query.du);
       const au = one(query.au);
-      if (!isIsoDay(du) || !isIsoDay(au)) return { ...current(), error: "Dates invalides : indiquez une date de début et une date de fin." };
-      if (au < du) return { ...current(), error: "La date de fin est avant la date de début." };
+      if (!isIsoDay(du) || !isIsoDay(au)) return { ...current(), error: PERIOD_ERRORS.invalid };
+      if (au < du) return { ...current(), error: PERIOD_ERRORS.order };
       if (daysBetween(du, au) > MAX_PERIOD_DAYS) return { ...current(), error: `Choisissez au plus ${MAX_PERIOD_DAYS} nuits.` };
       return make(key, du, au);
     }

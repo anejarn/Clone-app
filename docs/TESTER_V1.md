@@ -34,6 +34,7 @@ Mot de passe de tous les comptes de démonstration : `sigma-demo-2026`.
 | `amine@demo.sigma.test` | associé (admin) | code de secours `demo0-00001` (puis `demo0-00002`…), ou la clé TOTP du README dans une appli d'authentification |
 | `felicia@demo.sigma.test` | associé | à configurer à la première visite (scanne le QR code avec Google Authenticator) |
 | `agent1@demo.sigma.test` | agent terrain | mêmes codes de secours que Amine |
+| `othman@demo.sigma.test`, `agent2@demo.sigma.test` | associé, agent terrain | mêmes codes de secours que Amine (comptes des tests de langue : FR · ع · EN dans le menu) |
 | `hassan.benjelloun@demo.sigma.test` | propriétaire | aucune (facultative, proposée dans son espace) |
 | `nadia.elfassi@demo.sigma.test` | propriétaire (un 2e, pour vérifier qu'il ne voit pas les données de Hassan) | aucune |
 | `voyageur1@demo.sigma.test` | voyageur | aucune |

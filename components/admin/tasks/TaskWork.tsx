@@ -5,6 +5,9 @@ import { useOptimistic, useState, useTransition } from "react";
 import { completeTaskAction, deleteTaskPhotoAction, startTaskAction, toggleItemAction, uploadTaskPhotoAction, type WorkResult } from "@/app/admin/mes-taches/actions";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import type { StaffLocale, StaffMessages } from "@/lib/i18n/staff";
+import { fill, plural } from "@/lib/i18n/staff/text";
+import { fr } from "@/lib/i18n/staff/fr";
 import type { TaskStatus } from "@/lib/generated/prisma/enums";
 import { MAX_PHOTO_BYTES } from "@/lib/storage/images";
 import { compressPhoto } from "./compress";
@@ -25,7 +28,7 @@ const ACCEPT = ["image/jpeg", "image/png", "image/webp"];
  * the page re-renders from the server after each one. "Terminer" is refused by the server while an item is unticked
  * or a required photo is missing, whatever this page shows.
  */
-export function TaskWork({ taskId, status, items }: { taskId: string; status: TaskStatus; items: WorkItem[] }) {
+export function TaskWork({ taskId, status, items, t = fr.work, locale = "fr" }: { taskId: string; status: TaskStatus; items: WorkItem[]; t?: StaffMessages["work"]; locale?: StaffLocale }) {
   const [pending, start] = useTransition();
   const [feedback, setFeedback] = useState<WorkResult>({});
   const [busyItem, setBusyItem] = useState<string | null>(null);
@@ -58,9 +61,9 @@ export function TaskWork({ taskId, status, items }: { taskId: string; status: Ta
     const file = input.files?.[0];
     if (!file) return;
     run(async () => {
-      if (!ACCEPT.includes(file.type)) return { error: "Format non accepté : JPEG, PNG ou WebP." };
+      if (!ACCEPT.includes(file.type)) return { error: t.badFormat };
       const small = await compressPhoto(file);
-      if (small.size > MAX_PHOTO_BYTES) return { error: `Photo trop lourde : ${MAX_PHOTO_BYTES / 1024 / 1024} Mo au maximum.` };
+      if (small.size > MAX_PHOTO_BYTES) return { error: fill(t.tooHeavy, { mb: MAX_PHOTO_BYTES / 1024 / 1024 }) };
       const form = new FormData();
       form.set("photo", small);
       const r = await uploadTaskPhotoAction(taskId, item.id, form);
@@ -87,15 +90,15 @@ export function TaskWork({ taskId, status, items }: { taskId: string; status: Ta
       {status === "TODO" && (
         <Button type="button" variant="primary" className="w-full sm:w-auto" disabled={pending} onClick={() => run(() => startTaskAction(taskId))}>
           <Play className="size-4" aria-hidden="true" />
-          Commencer la tâche
+          {t.start}
         </Button>
       )}
 
       <div className="rounded-lg border border-line bg-white">
         <h2 id="checklist-title" className="border-b border-line px-4 py-3 text-title-s font-semibold">
-          Check-list
+          {t.checklist}
         </h2>
-        {!active && status !== "DONE" && <p className="px-4 pt-3 text-caption text-ink-muted">Commencez la tâche pour cocher et prendre les photos.</p>}
+        {!active && status !== "DONE" && <p className="px-4 pt-3 text-caption text-ink-muted">{t.startFirst}</p>}
         <ul className="divide-y divide-line" data-testid="checklist">
           {optimistic.map((item) => (
             <li key={item.id} className="px-4 py-3" data-testid="checklist-item" data-checked={item.checked}>
@@ -110,9 +113,9 @@ export function TaskWork({ taskId, status, items }: { taskId: string; status: Ta
                 <span className={cn("pt-0.5", item.checked && "text-ink-muted line-through")}>{item.label}</span>
               </label>
               {item.requiresPhoto && (
-                <div className="mt-2 pl-9">
+                <div className="mt-2 ps-9">
                   <p className={cn("text-caption font-medium", item.photos.length ? "text-success" : "text-error")}>
-                    {item.photos.length ? `Photo ajoutée (${item.photos.length})` : "Photo obligatoire"}
+                    {item.photos.length ? fill(t.photoAdded, { n: item.photos.length }) : t.photoRequired}
                   </p>
                   {item.photos.length > 0 && (
                     <ul className="mt-2 flex flex-wrap gap-2">
@@ -120,15 +123,15 @@ export function TaskWork({ taskId, status, items }: { taskId: string; status: Ta
                         <li key={p.id} className="relative">
                           {/* Plain <img>: task photos are staff-only (app/media), which the image optimizer can't fetch. */}
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={p.url} alt={`${item.label}, photo ${i + 1}`} className="size-20 rounded-sm border border-line object-cover" loading="lazy" />
+                          <img src={p.url} alt={fill(t.photoAlt, { item: item.label, n: i + 1 })} className="size-20 rounded-sm border border-line object-cover" loading="lazy" />
                           {active && (
                             <button
                               type="button"
-                              className="absolute -right-2 -top-2 grid size-8 place-items-center rounded-full border border-line bg-white text-error shadow-e1"
-                              aria-label={`Supprimer la photo ${i + 1} : ${item.label}`}
+                              className="absolute -end-2 -top-2 grid size-8 place-items-center rounded-full border border-line bg-white text-error shadow-e1"
+                              aria-label={fill(t.deletePhoto, { n: i + 1, item: item.label })}
                               disabled={pending}
                               onClick={() => {
-                                if (confirm("Supprimer cette photo ?")) run(() => deleteTaskPhotoAction(taskId, p.id), item.id);
+                                if (confirm(t.confirmDelete)) run(() => deleteTaskPhotoAction(taskId, p.id), item.id);
                               }}
                             >
                               <Trash2 className="size-4" aria-hidden="true" />
@@ -141,13 +144,13 @@ export function TaskWork({ taskId, status, items }: { taskId: string; status: Ta
                   {active && (
                     <label className="mt-2 inline-flex h-11 cursor-pointer items-center gap-2 rounded-sm border border-ink bg-white px-4 font-semibold hover:bg-surface-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
                       <Camera className="size-4" aria-hidden="true" />
-                      {busyItem === item.id ? "Envoi…" : "Prendre une photo"}
+                      {busyItem === item.id ? t.sending : t.takePhoto}
                       <input
                         type="file"
                         accept={ACCEPT.join(",")}
                         capture="environment"
                         className="sr-only"
-                        aria-label={`Photo : ${item.label}`}
+                        aria-label={fill(t.photoLabel, { item: item.label })}
                         disabled={pending}
                         onChange={(e) => upload(item, e.currentTarget)}
                       />
@@ -162,10 +165,10 @@ export function TaskWork({ taskId, status, items }: { taskId: string; status: Ta
 
       {active && (
         <div className="space-y-2">
-          <p className="text-caption text-ink-muted">{missing === 0 ? "Tout est prêt." : `Encore ${missing} élément${missing > 1 ? "s" : ""} à cocher ou à photographier.`}</p>
+          <p className="text-caption text-ink-muted">{missing === 0 ? t.allReady : plural(t.missing, missing, locale)}</p>
           <Button type="button" variant="dark" className="w-full sm:w-auto" disabled={pending} onClick={() => run(() => completeTaskAction(taskId))}>
             <CheckCircle2 className="size-4" aria-hidden="true" />
-            Terminer la tâche
+            {t.finish}
           </Button>
         </div>
       )}
