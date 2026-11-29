@@ -36,7 +36,8 @@ export default defineConfig({
           environment: "node",
           globalSetup: ["tests/integration/global-setup.ts"],
           // Every file deletes the test accounts it created (tests/integration/cleanup-accounts.ts).
-          setupFiles: ["tests/integration/cleanup-accounts.ts"],
+          // db-scope-setup: the fixtures run on the owner role; the code under test is confined where it binds a scope.
+          setupFiles: ["tests/integration/next-als.ts", "tests/integration/db-scope-setup.ts", "tests/integration/cleanup-accounts.ts"],
           // One database, shared: files run one at a time.
           fileParallelism: false,
           // Same Better Auth secret as the seed (global-setup), which encrypts the demo staff's TOTP secrets with it.
@@ -48,6 +49,8 @@ export default defineConfig({
             IDENTITY_DOCS_KEY: TEST_IDENTITY_DOCS_KEY,
             // Lot 7: the tests serve iCal feeds from a local server (never set on a real server).
             CHANNELS_ALLOW_PRIVATE_URLS: "1",
+            // Row-level security on, as in production (lib/server/db-scope.ts).
+            DATABASE_RLS: "on",
           },
         },
       },

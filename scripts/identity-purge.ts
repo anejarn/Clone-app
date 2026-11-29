@@ -9,6 +9,10 @@
 import "dotenv/config";
 import { purgeIdentities } from "@/lib/server/declarations/purge";
 import { db } from "@/lib/server/db";
+import { setDefaultScope } from "@/lib/server/db-scope";
+
+// An operator command across every organization: owner role, row-level security bypassed (docs/DEPLOIEMENT.md).
+setDefaultScope({ kind: "system", reason: "identity-purge script" });
 
 async function main() {
   const args = process.argv.slice(2);

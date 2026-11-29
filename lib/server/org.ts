@@ -1,5 +1,7 @@
 import "server-only";
-import { db } from "./db";
+// The lookup by slug runs before any organization is known: the owner connection (lib/server/db.ts).
+import { systemDb } from "./db";
+import { bindRequestToOrganization } from "./db-scope";
 
 /**
  * Organization scoping. Every catalogue and activity query takes an organization id; nothing reads across
@@ -19,7 +21,7 @@ const idsBySlug = new Map<string, Promise<string>>();
 export async function orgIdBySlug(slug: string): Promise<string> {
   let id = idsBySlug.get(slug);
   if (!id) {
-    id = db.organization.findUnique({ where: { slug }, select: { id: true } }).then((o) => {
+    id = systemDb.organization.findUnique({ where: { slug }, select: { id: true } }).then((o) => {
       if (!o) throw new Error(`Organization "${slug}" not found: run the migrations and the seed (pnpm db:seed).`);
       return o.id;
     });
@@ -30,7 +32,12 @@ export async function orgIdBySlug(slug: string): Promise<string> {
   return id;
 }
 
-/** The organization whose catalogue the public site shows. */
-export function publicOrgId(): Promise<string> {
-  return orgIdBySlug(publicOrgSlug());
+/**
+ * The organization whose catalogue the public site shows. Binds the current request to it (lib/server/db-scope.ts):
+ * the public catalogue, the booking tunnel, trips and favourites then read the database confined to that organization.
+ */
+export async function publicOrgId(): Promise<string> {
+  const id = await orgIdBySlug(publicOrgSlug());
+  bindRequestToOrganization(id);
+  return id;
 }

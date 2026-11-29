@@ -216,23 +216,57 @@ couvrent les erreurs de la journée, les nôtres couvrent la perte du compte ou 
 
 ## 11. Isolation des organisations dans la base (sécurité au niveau des lignes)
 
-La migration `20261128090000_deploy_health_rls` active une politique `org_isolation` sur **toutes les tables qui ont
-une colonne `organizationId`** et sur `organizations` : une ligne n'est visible ou modifiable que si son
-organisation est celle de la transaction (`app.organization_id`). Les politiques s'appliquent au rôle `sigma_app`
-(sans droit de contournement) ; le propriétaire des tables (migrations, seed, worker, recherches avant connexion comme
-un lien de guide) les contourne.
+**Appliquée à chaque requête du serveur web quand `DATABASE_RLS=on`** (valeur de `docker/env.production.example`, et
+des suites d'intégration et e2e). En plus du filtre `organizationId` du code, la base elle-même refuse de montrer ou
+de modifier les lignes d'une autre organisation.
 
-`lib/server/rls.ts` → `withOrganizationScope(organizationId, fn)` exécute `fn` dans une transaction qui, quand
-`DATABASE_RLS=on`, passe en `SET LOCAL ROLE sigma_app` et fixe `app.organization_id`. Les tests
-(`tests/integration/rls.test.ts`) prouvent qu'en mode actif une autre organisation ne peut être ni lue, ni modifiée,
-ni supprimée, ni créée, et que chaque table concernée a sa politique.
+**Politiques** (migrations `20261128090000_deploy_health_rls` et `20261202090000_rls_enforced`) : `org_isolation` sur
+toutes les tables à `organizationId` et sur `organizations` ; `photos` et `listing_amenities` passent par leur
+logement ; `sessions`, `accounts`, `two_factors` par leur utilisateur. Une ligne n'est visible ou modifiable que si
+son organisation est `app.organization_id` de la transaction. Elles s'appliquent au rôle `sigma_app` (sans
+contournement). `sigma_app` n'a aucun droit sur `verifications`, `scheduled_jobs`, `worker_heartbeats`,
+`_prisma_migrations`, ne peut qu'y lire `amenities` et `places` (référentiel commun) et ne peut vider (`TRUNCATE`)
+aucune table.
 
-**Ce qui est appliqué aujourd'hui** : les politiques existent dans la base ; le code qui passe par
-`withOrganizationScope` avec `DATABASE_RLS=on` est confiné. Les pages et routes utilisent encore la connexion
-propriétaire : leur isolation repose sur le filtre `organizationId` du code (testé route par route), pas encore sur la
-base. À faire avant d'ouvrir Sigma à d'autres organisations (V3) : faire passer les accès des routes authentifiées par
-`withOrganizationScope`, puis mettre `DATABASE_RLS=on`. Non couvertes : les tables de Better Auth (`users`,
-`sessions`, `accounts`…) et les tables enfants sans `organizationId` (photos de logements, équipements).
+**Mécanisme** (`lib/server/db-scope.ts`, `lib/server/db.ts`) : le client `db` enveloppe l'adaptateur PostgreSQL ;
+chaque requête hors transaction part dans sa propre petite transaction, et chaque transaction commence par
+`set_config('role', 'sigma_app', true), set_config('app.organization_id', …, true)` (valeurs locales à la
+transaction : rien ne reste sur la connexion rendue au pool). L'organisation vient, dans l'ordre :
+1. d'une portée explicite : `runInOrganization(id, fn)` (webhook WhatsApp par lot), `runAsSystem(raison, fn)` ;
+2. de la requête HTTP, liée par `bindRequestToOrganization(id)` : `checkAccess()` (donc tous les
+   `requireAdmin*` / `requireRole*` / `requireOwner*`), `publicOrgId()` (catalogue public, réservation, voyages,
+   favoris), et les liens à jeton (guide d'accueil et enregistrement, export iCal, adresse e-mail de réception,
+   invitation). Une requête ne sert qu'une organisation : la lier à une seconde lève une erreur ;
+3. sinon, **aucune organisation** : une requête oubliée ne lit rien et n'écrit rien dans les tables d'organisation
+   (échec fermé), au lieu de fuiter.
+
+**Contournements documentés** (rôle propriétaire, politiques ignorées), et seulement eux :
+| Où | Pourquoi |
+| --- | --- |
+| `systemDb` dans `lib/server/auth.ts` (Better Auth) | connexion, sessions, comptes : avant toute organisation |
+| `systemDb` dans `lib/server/org.ts` (`orgIdBySlug`) | trouver l'organisation publique par son slug |
+| `runAsSystem` : recherche d'un jeton par son empreinte (guide, iCal, e-mail entrant, invitation) | l'organisation n'est connue qu'après ; la requête est ensuite liée à celle du jeton |
+| `runAsSystem` : `/media/<clé>` (`mediaAccess`) | trouver à qui est le fichier ; renvoie seulement l'organisation et « public ou non », puis contrôle d'accès |
+| `runAsSystem` : `checkHealth()` (`/api/health`, `/etat`) | vérifications de toute la plateforme ; ne renvoie que des états et des âges |
+| worker (`scripts/worker.ts`), `scripts/identity-purge.ts` : `setDefaultScope(system)` | tâches de toutes les organisations ; chaque tâche filtre par `organizationId` |
+| seed, migrations, `scripts/backfill-tasks.ts`, `guide-link.ts`, `rotate-secrets.ts` | leur propre client Prisma (propriétaire), commandes d'exploitation |
+
+**Table `users`** (Better Auth) : lisible par toutes les portées (le nom du voyageur sur une réservation, un avis, une
+conversation ; l'e-mail est unique sur la plateforme, et les voyageurs n'ont pas d'organisation), mais l'application
+ne peut créer, modifier ou supprimer qu'un voyageur ou un membre de sa propre organisation. Choix à revoir en V3 si
+des voyageurs doivent être propres à une organisation.
+
+**Preuves** : `tests/integration/rls-enforced.test.ts` (sous la portée de A, sans filtre `organizationId`, aucune
+ligne de B n'est lue, modifiée, supprimée ou créée ; une requête non liée ne voit rien ; de vrais gestionnaires de
+routes, `checkAccess`, le catalogue public et le guide fonctionnent avec la valeur par défaut du serveur web ; les
+contournements), `tests/integration/rls.test.ts` (chaque table a sa politique), et toutes les suites
+(intégration, e2e sur le build de production) passent avec `DATABASE_RLS=on`. Dans les tests d'intégration, les
+données de test sont créées sur le rôle propriétaire (`tests/integration/db-scope-setup.ts`).
+
+**Si quelque chose casse en production** après une modification (page vide, « introuvable » inattendu) : une requête
+n'est liée à aucune organisation. Appeler le bon assistant d'autorisation avant les requêtes ; ne pas contourner sans
+l'ajouter au tableau ci-dessus. En dernier recours, `DATABASE_RLS=off` puis redémarrer `web` : seul le filtre du code
+s'applique alors.
 
 Si l'utilisateur de la base gérée ne peut pas créer de rôle, la migration le signale (NOTICE) ; créer alors une fois,
 avec l'administrateur OVH : `CREATE ROLE sigma_app NOLOGIN NOBYPASSRLS; GRANT sigma_app TO sigma;` puis

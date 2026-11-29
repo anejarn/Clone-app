@@ -4,6 +4,7 @@ import { decryptSecret, encryptSecret, SecretDecryptError, type SecretContext } 
 import { recordAudit } from "../../audit";
 import type { Authorized } from "../../authz";
 import { db } from "../../db";
+import { bindRequestToOrganization, runAsSystem } from "../../db-scope";
 import { AppError } from "../../errors";
 
 /**
@@ -63,6 +64,9 @@ export async function inboundAddress(organizationId: string, origin: string): Pr
 /** The organization a webhook token belongs to; null for an unknown, malformed or revoked one. */
 export async function organizationOfInboundToken(token: string): Promise<string | null> {
   if (!INBOUND_TOKEN_RE.test(token)) return null;
-  const o = await db.organization.findUnique({ where: { inboundEmailTokenHash: hashInboundToken(token) }, select: { id: true } });
+  // Lookup by the token's hash on the owner role (documented bypass, docs/DEPLOIEMENT.md); the request is then
+  // confined to that organization.
+  const o = await runAsSystem("inbound e-mail token lookup", () => db.organization.findUnique({ where: { inboundEmailTokenHash: hashInboundToken(token) }, select: { id: true } }));
+  if (o) bindRequestToOrganization(o.id);
   return o?.id ?? null;
 }

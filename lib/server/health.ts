@@ -3,6 +3,7 @@ import { hostname } from "node:os";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { db } from "./db";
+import { runAsSystem } from "./db-scope";
 
 /**
  * Health of the service, for GET /api/health (uptime monitor) and the public page /etat. Aggregates only: no names,
@@ -52,7 +53,15 @@ async function shippedMigrations(dir = path.join(process.cwd(), "prisma", "migra
   }
 }
 
-export async function checkHealth(opts: { now?: Date; env?: Record<string, string | undefined>; migrationsDir?: string } = {}): Promise<HealthReport> {
+/**
+ * Platform-wide checks (migrations, worker heartbeat, last inbound e-mail of any organization): they run on the owner
+ * role (documented bypass, docs/DEPLOIEMENT.md); the report holds statuses and ages only, no organization's data.
+ */
+export function checkHealth(opts: { now?: Date; env?: Record<string, string | undefined>; migrationsDir?: string } = {}): Promise<HealthReport> {
+  return runAsSystem("health checks", () => platformHealth(opts));
+}
+
+async function platformHealth(opts: { now?: Date; env?: Record<string, string | undefined>; migrationsDir?: string }): Promise<HealthReport> {
   const now = opts.now ?? new Date();
   const env = opts.env ?? process.env;
   const checks: HealthReport["checks"] = {

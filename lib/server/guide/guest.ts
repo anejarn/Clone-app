@@ -15,6 +15,7 @@ import { guestConcierge, type GuestConcierge } from "../concierge/guest-view";
 import { guideProposals, type GuestProposal } from "../upsell/guest";
 import { guestReviewView, type GuestReviewView } from "./review";
 import { db } from "../db";
+import { bindRequestToOrganization, runAsSystem } from "../db-scope";
 import { FailureLimiter } from "../rate-limit";
 
 /**
@@ -105,8 +106,11 @@ export async function resolveGuideLink(token: unknown, now: Date, client?: strin
     return null;
   };
   if (typeof token !== "string" || !GUIDE_TOKEN_RE.test(token)) return fail();
-  const link = await db.guideLink.findUnique({ where: { tokenHash: hashGuideToken(token) }, select: linkSelect });
+  // Before the token is known to open anything, no organization is: the lookup by hash runs on the owner role
+  // (documented bypass, docs/DEPLOIEMENT.md), then the request is confined to the link's organization.
+  const link = await runAsSystem("guide token lookup", () => db.guideLink.findUnique({ where: { tokenHash: hashGuideToken(token) }, select: linkSelect }));
   if (!link || link.revokedAt) return fail();
+  bindRequestToOrganization(link.organizationId);
   const b = link.booking;
   // A cancelled stay or an owner block has no guide (the trigger already refuses links on owner blocks).
   if (b.status !== "CONFIRMED" || b.source === "OWNER") return null;

@@ -28,6 +28,8 @@ export default defineConfig({
       BETTER_AUTH_URL: `http://localhost:${PORT}`,
       BETTER_AUTH_SECRET: TEST_AUTH_SECRET,
       AUTH_RATE_LIMIT: "off",
+      // Row-level security on, as in production: every request is confined to its organization in the database.
+      DATABASE_RLS: "on",
       ACCESS_CODES_KEY: TEST_ACCESS_CODES_KEY,
       IDENTITY_DOCS_KEY: TEST_IDENTITY_DOCS_KEY,
       // Lot 7: the e2e tests serve iCal feeds from a local server (never set on a real server).

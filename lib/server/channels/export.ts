@@ -8,6 +8,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import type { BookingSource } from "@/lib/generated/prisma/enums";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { db } from "../db";
+import { bindRequestToOrganization, runAsSystem } from "../db-scope";
 import { touchExportRead } from "./feeds";
 
 /**
@@ -46,10 +47,12 @@ export async function exportedRanges(
 
 export async function exportCalendarForToken(token: string, now = new Date()): Promise<{ body: string; contentType: string; source: string } | null> {
   if (!EXPORT_TOKEN_RE.test(token)) return null;
-  const feed = await db.channelFeed.findUnique({
+  // Lookup by the token's hash on the owner role (documented bypass, docs/DEPLOIEMENT.md), then confined to the feed's organization.
+  const feed = await runAsSystem("iCal export token lookup", () => db.channelFeed.findUnique({
     where: { exportTokenHash: hashExportToken(token) },
     select: { id: true, source: true, exportRevokedAt: true, listing: { select: { id: true, organizationId: true, preparationDays: true, minNoticeDays: true, category: true, place: { select: { timezone: true } } } } },
-  });
+  }));
+  if (feed) bindRequestToOrganization(feed.listing.organizationId);
   if (!feed || feed.exportRevokedAt || feed.listing.category !== "HOME" || !isPlatformSource(feed.source)) return null;
   const today = todayInTimeZone(feed.listing.place.timezone || MARRAKECH_TIMEZONE, now.getTime());
   const ranges = await exportedRanges(db, feed.listing, feed.source, today);
