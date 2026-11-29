@@ -8,7 +8,8 @@ import { headers } from "next/headers";
 import { trustedOriginsFor } from "@/lib/auth-origins";
 import { SESSION_CACHE_MINUTES, SESSION_DAYS } from "@/lib/browser-storage";
 import type { Role } from "@/lib/generated/prisma/client";
-import { db } from "./db";
+// Better Auth works before any organization is known (sign-in, sessions): the owner connection (lib/server/db.ts).
+import { systemDb as db } from "./db";
 import { CONTROL_RE } from "./schemas";
 
 export const ACCOUNT_DEACTIVATED_MESSAGE = "Ce compte est désactivé. Contactez l'équipe Sigma.";

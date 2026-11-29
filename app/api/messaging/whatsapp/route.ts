@@ -1,6 +1,7 @@
 import { whatsappWebhookProvider } from "@/lib/channels/messaging/whatsapp";
 import { ingestInboundMessages } from "@/lib/server/messaging/inbound";
 import { errorResponse, handle, readBodyBytes } from "@/lib/server/http";
+import { runInOrganization } from "@/lib/server/rls";
 
 /**
  * The WhatsApp webhook (Lot 8), shaped for a WhatsApp Business provider — NONE is chosen (the associés' choice, with
@@ -32,7 +33,8 @@ export const POST = handle(async (request: Request) => {
   if (!(await provider.authenticate(request.headers, body))) return errorResponse(401, "BAD_SIGNATURE", "Signature invalide.");
   const total = { received: 0, duplicates: 0, failed: 0 };
   for (const batch of await provider.parse(body)) {
-    const r = await ingestInboundMessages(batch.organizationId, batch.messages.filter((m) => m.channel === "WHATSAPP"));
+    // Each batch is one organization's (the provider maps the receiving number): confined to it in the database.
+    const r = await runInOrganization(batch.organizationId, () => ingestInboundMessages(batch.organizationId, batch.messages.filter((m) => m.channel === "WHATSAPP")));
     total.received += r.received;
     total.duplicates += r.duplicates;
     total.failed += r.failed;

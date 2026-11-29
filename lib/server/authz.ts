@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { adminSection, STAFF_ROLES, TWO_FACTOR_SETUP_PATH, type AdminPath } from "@/lib/admin/sections";
 import type { Role } from "@/lib/generated/prisma/enums";
 import { auth } from "./auth";
+import { bindRequestToOrganization } from "./db-scope";
 import { AppError } from "./errors";
 
 /**
@@ -40,7 +41,11 @@ export interface AccessOptions {
   allowWithoutTwoFactor?: boolean;
 }
 
-/** The access decision, without side effects. */
+/**
+ * The access decision. Its one side effect, on success: the request is bound to the member's organization
+ * (lib/server/db-scope.ts), so that every query the page, action or handler makes afterwards runs confined to it in
+ * the database (row-level security, DATABASE_RLS=on).
+ */
 export async function checkAccess(roles: readonly Role[], opts: AccessOptions = {}): Promise<AccessResult> {
   const session = await auth.api.getSession({
     headers: opts.headers ?? (await requestHeaders()),
@@ -54,6 +59,7 @@ export async function checkAccess(roles: readonly Role[], opts: AccessOptions = 
   if (TWO_FACTOR_ROLES.includes(role) && !twoFactorEnabled && !opts.allowWithoutTwoFactor) {
     return { ok: false, reason: "TWO_FACTOR_REQUIRED" };
   }
+  bindRequestToOrganization(organizationId);
   return { ok: true, user: { id, name, email, role, twoFactorEnabled: !!twoFactorEnabled }, organizationId };
 }
 

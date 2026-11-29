@@ -8,6 +8,7 @@ import { inspectionPhotoAccess } from "@/lib/server/quality/inspections";
 import { ticketPhotoAccess } from "@/lib/server/operations/tickets";
 import { canSeeTicket } from "@/lib/operations/tickets";
 import { errorResponse, handle } from "@/lib/server/http";
+import { runAsSystem } from "@/lib/server/rls";
 import { fileStorage } from "@/lib/storage";
 import { STORAGE_KEY_RE } from "@/lib/storage/types";
 
@@ -26,26 +27,10 @@ export const GET = handle(async (request: Request, ctx: RouteContext<"/media/[..
   const key = (await ctx.params).key.join("/");
   const missing = () => errorResponse(404, "NOT_FOUND", "Fichier introuvable.");
   if (!STORAGE_KEY_RE.test(key)) return missing();
-  let access: { organizationId: string; published: boolean; adminOnly?: boolean; ticket?: { reporterId: string | null; assigneeId: string | null } } | null = null;
-  if (key.startsWith("listings/")) access = await photoAccess(key);
-  else if (key.startsWith("tasks/")) {
-    const task = await taskPhotoAccess(key);
-    access = task && { organizationId: task.organizationId, published: false };
-  } else if (key.startsWith("tickets/")) {
-    const ticket = await ticketPhotoAccess(key);
-    access = ticket && { organizationId: ticket.organizationId, published: false, ticket };
-  } else if (key.startsWith("guides/")) {
-    // Welcome guide photos: the associés here; guests get them through their link (/guide/<token>/photos/<id>).
-    const guide = await guidePhotoAccess(key);
-    access = guide && { organizationId: guide.organizationId, published: false, adminOnly: true };
-  } else if (key.startsWith("inspections/")) {
-    // Lot 11: reference photos of the rooms and the inspectors' photos, to the organization's staff.
-    const inspection = await inspectionPhotoAccess(key);
-    access = inspection && { organizationId: inspection.organizationId, published: false };
-  } else if (key.startsWith("services/")) {
-    const service = await servicePhotoAccess(key);
-    access = service && { organizationId: service.organizationId, published: false };
-  }
+  // Which record holds the key, and so which organization, is not known before the lookup: it runs on the owner role
+  // (documented bypass, docs/DEPLOIEMENT.md) and returns only the organization and whether the file is public. The
+  // staff check below then binds the request to the member's organization, which must be the file's.
+  const access = await runAsSystem("media key lookup", () => mediaAccess(key));
   if (!access) return missing();
   if (!access.published) {
     const staff = await checkAccess(STAFF_ROLES, { headers: request.headers });
@@ -66,3 +51,29 @@ export const GET = handle(async (request: Request, ctx: RouteContext<"/media/[..
     },
   });
 });
+
+type MediaAccess = { organizationId: string; published: boolean; adminOnly?: boolean; ticket?: { reporterId: string | null; assigneeId: string | null } };
+
+async function mediaAccess(key: string): Promise<MediaAccess | null> {
+  let access: MediaAccess | null = null;
+  if (key.startsWith("listings/")) access = await photoAccess(key);
+  else if (key.startsWith("tasks/")) {
+    const task = await taskPhotoAccess(key);
+    access = task && { organizationId: task.organizationId, published: false };
+  } else if (key.startsWith("tickets/")) {
+    const ticket = await ticketPhotoAccess(key);
+    access = ticket && { organizationId: ticket.organizationId, published: false, ticket };
+  } else if (key.startsWith("guides/")) {
+    // Welcome guide photos: the associés here; guests get them through their link (/guide/<token>/photos/<id>).
+    const guide = await guidePhotoAccess(key);
+    access = guide && { organizationId: guide.organizationId, published: false, adminOnly: true };
+  } else if (key.startsWith("inspections/")) {
+    // Lot 11: reference photos of the rooms and the inspectors' photos, to the organization's staff.
+    const inspection = await inspectionPhotoAccess(key);
+    access = inspection && { organizationId: inspection.organizationId, published: false };
+  } else if (key.startsWith("services/")) {
+    const service = await servicePhotoAccess(key);
+    access = service && { organizationId: service.organizationId, published: false };
+  }
+  return access;
+}

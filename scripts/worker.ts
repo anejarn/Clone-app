@@ -11,6 +11,11 @@ import "dotenv/config";
 import { db } from "@/lib/server/db";
 import { closeLockPool } from "@/lib/server/jobs/locks";
 import { DAILY_JOBS, INTERVAL_JOBS, runDailyJob, runIntervalJob, tick, TICK_MS } from "@/lib/server/jobs/worker";
+import { setDefaultScope } from "@/lib/server/db-scope";
+
+// The worker serves every organization (iCal reads, automatic messages, purges): it runs on the owner role, row-level
+// security bypassed, explicitly (documented bypass, docs/DEPLOIEMENT.md). Each job still filters by organizationId.
+setDefaultScope({ kind: "system", reason: "worker" });
 
 let stopping = false;
 let wake: (() => void) | null = null;

@@ -22,8 +22,8 @@ Responsable du traitement : Sigma SARL, Marrakech. Interlocuteur : un associé d
 
 Mesures de sécurité : HTTPS partout ; double authentification obligatoire pour l'équipe ; pièces d'identité, codes
 d'accès, liens de guide et e-mails reçus chiffrés au repos (AES-256-GCM), clés hors de la base et des sauvegardes ;
-cloisonnement par organisation dans le code, et politiques de sécurité au niveau des lignes dans PostgreSQL (activables,
-`docs/DEPLOIEMENT.md` § 11) ; sauvegardes chiffrées ; purges automatiques ; journal des opérations.
+cloisonnement par organisation dans le code, et dans PostgreSQL lui-même (sécurité au niveau des lignes appliquée à
+chaque requête, `DATABASE_RLS=on` ; contournements limités et listés, `docs/DEPLOIEMENT.md` § 11) ; sauvegardes chiffrées ; purges automatiques ; journal des opérations.
 
 Droits des personnes (accès, rectification, opposition, effacement) : adresse de contact à publier dans les
 conditions et sur le guide d'accueil (à compléter) ; réponse sous 30 jours. Effacement possible sauf obligation

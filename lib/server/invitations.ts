@@ -7,6 +7,7 @@ import { hashInvitationToken, TOKEN_RE } from "./admin/invitation-token";
 import { recordAudit } from "./audit";
 import { auth } from "./auth";
 import { db } from "./db";
+import { bindRequestToOrganization, runAsSystem, runInOrganization } from "./db-scope";
 import { AppError } from "./errors";
 
 /**
@@ -38,8 +39,29 @@ async function findByToken(token: string, tx: Prisma.TransactionClient = db) {
   });
 }
 
+/**
+ * The organization of an invitation token, or null. Before the token is known to name one, no organization is: the
+ * lookup by hash runs on the owner role (documented bypass, docs/DEPLOIEMENT.md); the request is then confined to it.
+ */
+async function invitationOrganization(token: string): Promise<string | null> {
+  const inv = await runAsSystem("invitation token lookup", () => findByToken(token));
+  if (inv) bindRequestToOrganization(inv.organizationId);
+  return inv?.organizationId ?? null;
+}
+
+const NOT_FOUND = () => new AppError(404, "INVITATION_NOT_FOUND", "Invitation introuvable. Vérifiez le lien, ou demandez-en un nouveau.");
+
+/** Runs fn confined to the invitation's organization (the claim inside fn checks the token again). */
+async function inInvitationOrganization<T>(token: string, fn: () => Promise<T>): Promise<T> {
+  const organizationId = await invitationOrganization(token);
+  if (!organizationId) throw NOT_FOUND();
+  return runInOrganization(organizationId, fn);
+}
+
 /** What the invitation page shows; null for an unknown (or replaced) token. */
 export async function viewInvitation(token: string, now = new Date()): Promise<InvitationView | null> {
+  const organizationId = await invitationOrganization(token);
+  if (!organizationId) return null;
   const inv = await findByToken(token);
   if (!inv) return null;
   const accountExists = (await db.user.count({ where: { email: inv.email } })) > 0;
@@ -65,7 +87,7 @@ const MESSAGES: Record<Exclude<InvitationStatus, "PENDING">, string> = {
  */
 async function claim(tx: Prisma.TransactionClient, token: string, now: Date) {
   const inv = await findByToken(token, tx);
-  if (!inv) throw new AppError(404, "INVITATION_NOT_FOUND", "Invitation introuvable. Vérifiez le lien, ou demandez-en un nouveau.");
+  if (!inv) throw NOT_FOUND();
   await lockMembers(tx, inv.organizationId);
   const claimed = await tx.invitation.updateMany({
     where: {
@@ -89,7 +111,7 @@ async function claim(tx: Prisma.TransactionClient, token: string, now: Date) {
 export async function acceptWithNewAccount(token: string, input: AcceptInput, now = new Date()) {
   // Hashing is slow (scrypt): before the transaction, so the lock is held briefly.
   const password = await (await auth.$context).password.hash(input.password);
-  return db.$transaction(async (tx) => {
+  return inInvitationOrganization(token, () => db.$transaction(async (tx) => {
     const inv = await claim(tx, token, now);
     if (await tx.user.count({ where: { email: inv.email } })) {
       throw new AppError(409, "ACCOUNT_EXISTS", "Un compte existe déjà avec cette adresse : connectez-vous pour accepter l'invitation.");
@@ -126,12 +148,12 @@ export async function acceptWithNewAccount(token: string, input: AcceptInput, no
       details: { email: inv.email, role: inv.role, newAccount: true },
     });
     return { userId: user.id, email: user.email, role: user.role };
-  });
+  }));
 }
 
 /** The signed-in user accepts: their e-mail must be the invited one. */
 export async function acceptWithExistingAccount(token: string, userId: string, now = new Date()) {
-  return db.$transaction(async (tx) => {
+  return inInvitationOrganization(token, () => db.$transaction(async (tx) => {
     const inv = await claim(tx, token, now);
     const user = await tx.user.findUnique({
       where: { id: userId },
@@ -179,5 +201,5 @@ export async function acceptWithExistingAccount(token: string, userId: string, n
       },
     });
     return { userId: user.id, email: user.email, role: inv.role };
-  });
+  }));
 }
