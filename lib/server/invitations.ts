@@ -28,6 +28,8 @@ export interface InvitationView {
   organizationName: string;
   /** An account with this e-mail exists (the invitee then signs in instead of creating one). */
   accountExists: boolean;
+  /** V2-2: the partner a PARTNER invitation is for. */
+  partnerName: string | null;
   acceptedById: string | null;
 }
 
@@ -35,7 +37,7 @@ async function findByToken(token: string, tx: Prisma.TransactionClient = db) {
   if (typeof token !== "string" || !TOKEN_RE.test(token)) return null;
   return tx.invitation.findUnique({
     where: { tokenHash: hashInvitationToken(token) },
-    include: { organization: { select: { name: true } } },
+    include: { organization: { select: { name: true } }, partner: { select: { name: true } } },
   });
 }
 
@@ -71,6 +73,7 @@ export async function viewInvitation(token: string, now = new Date()): Promise<I
     role: inv.role,
     organizationName: inv.organization.name,
     accountExists,
+    partnerName: inv.partner?.name ?? null,
     acceptedById: inv.acceptedById,
   };
 }
@@ -124,6 +127,7 @@ export async function acceptWithNewAccount(token: string, input: AcceptInput, no
         role: inv.role,
         organizationId: inv.organizationId,
         phone: inv.phone,
+        partnerId: inv.partnerId,
       },
     });
     await tx.account.create({
@@ -145,7 +149,7 @@ export async function acceptWithNewAccount(token: string, input: AcceptInput, no
       action: "invitation.accepted",
       targetType: "invitation",
       targetId: inv.id,
-      details: { email: inv.email, role: inv.role, newAccount: true },
+      details: { email: inv.email, role: inv.role, newAccount: true, ...(inv.partnerId && { partnerId: inv.partnerId }) },
     });
     return { userId: user.id, email: user.email, role: user.role };
   }));
@@ -180,6 +184,8 @@ export async function acceptWithExistingAccount(token: string, userId: string, n
       data: {
         role: inv.role,
         organizationId: inv.organizationId,
+        // V2-2: a PARTNER invitation links the account to its partner; any other role leaves it (users_partner_check).
+        partnerId: inv.partnerId,
         ...(!user.phone && inv.phone && { phone: inv.phone }),
       },
     });
@@ -198,6 +204,7 @@ export async function acceptWithExistingAccount(token: string, userId: string, n
         role: inv.role,
         from: user.role,
         newAccount: false,
+        ...(inv.partnerId && { partnerId: inv.partnerId }),
       },
     });
     return { userId: user.id, email: user.email, role: inv.role };

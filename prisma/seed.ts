@@ -51,6 +51,7 @@ import {
   demoWifi,
   DEMO_LOGINS,
   DEMO_PARTNERS,
+  DEMO_PARTNER_LOGIN,
   DEMO_SERVICES,
   DEMO_PASSWORD,
   DEMO_TOTP_SECRET,
@@ -118,6 +119,9 @@ async function main() {
     prisma.upsellSetting.deleteMany(),
     prisma.guestFlag.deleteMany(),
     prisma.service.deleteMany(),
+    // V2-2: partners' accounts and the invitations to their space hold their partner (restricted): every partner goes.
+    prisma.invitation.deleteMany({ where: { partnerId: { not: null } } }),
+    prisma.user.deleteMany({ where: { partnerId: { not: null } } }),
     prisma.partner.deleteMany(),
     // Tasks and tickets go with their bookings and listings (cascade); deleted first all the same, manual ones included.
     prisma.ticket.deleteMany(),
@@ -283,6 +287,7 @@ async function main() {
   await seedCheckin(organizationId, guideLinks.find((g) => g.what === "séjour à venir")?.bookingId ?? null);
   await seedReviewsAndFlags(organizationId, guideLinks.find((g) => g.what === "séjour terminé hier")?.bookingId ?? null, today);
   const requests = await seedConcierge(organizationId, guideLinks.find((g) => g.what === "séjour en cours")?.bookingId ?? null, today);
+  await seedPartnerLogin(organizationId);
   // After the declarations: the splits carry the demo stay's taxe de séjour.
   const quality = await seedQuality(organizationId, listings, today);
   const finance = await seedFinances(organizationId, listings, waiting.id, today);
@@ -705,6 +710,18 @@ async function seedConcierge(organizationId: string, bookingId: string | null, t
     });
   }
   return rows.length;
+}
+
+/**
+ * V2-2, portail partenaires: the demo account of the hammam partner (role PARTNER, linked to its partner), with the demo
+ * password outside production (no double authentification: optional for partners). Its space shows the seeded hammam
+ * request of the stay in progress (confirmed, to carry out).
+ */
+async function seedPartnerLogin(organizationId: string): Promise<void> {
+  const u = DEMO_PARTNER_LOGIN;
+  await prisma.user.create({ data: { id: u.id, name: u.name, email: u.email, emailVerified: true, role: "PARTNER", organizationId, partnerId: u.partnerId } });
+  if (process.env.NODE_ENV === "production") return;
+  await prisma.account.create({ data: { id: `acc_${u.id}`, accountId: u.id, providerId: "credential", userId: u.id, password: await hashPassword(DEMO_PASSWORD) } });
 }
 
 /**

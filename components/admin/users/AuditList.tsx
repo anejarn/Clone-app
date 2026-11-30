@@ -94,6 +94,15 @@ function describe(e: Entry, t: StaffMessages, locale: StaffLocale): string {
     }
     case "service_request.payment_recorded":
       return say(e.action, { amount: madOf(d.amountCents), method: labelOf(c.payment, d.method).toLowerCase() });
+    // V2-2, portail partenaires.
+    case "service_request.guest_phone_shared":
+      return say(d.shared ? "service_request.guest_phone_shared" : "service_request.guest_phone_hidden");
+    case "service_request.partner_paid":
+      return say(e.action, { amount: madOf(d.amountCents) });
+    case "service_request.partner_accepted":
+    case "service_request.partner_refused":
+    case "service_request.partner_done":
+      return say(e.action, { ref: typeof d.reference === "string" ? isolate(d.reference, locale) : "" });
     default:
       return e.action in x.action ? say(e.action as keyof A) : e.action;
   }

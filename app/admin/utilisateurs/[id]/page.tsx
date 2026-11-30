@@ -94,7 +94,17 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           )}
         </section>
 
-        <RoleForm userId={u.id} role={u.role} self={self} t={u0.forms} roles={roles} />
+        {u.role === "PARTNER" && u.partner ? (
+          // V2-2: a partner's access is linked to its partner; it is managed (invited, removed) from the partner's page.
+          <p className="rounded-lg border border-line bg-white p-4" data-testid="partner-access-note">
+            {fill(st.concierge.portal.userNote, { partner: u.partner.name })}{" "}
+            <Link href={`/admin/conciergerie/gestion/partenaires/${u.partner.id}`} className="font-semibold underline underline-offset-2">
+              {st.concierge.portal.partnerPage}
+            </Link>
+          </p>
+        ) : (
+          <RoleForm userId={u.id} role={u.role} self={self} t={u0.forms} roles={roles} />
+        )}
         {!self && u.twoFactorEnabled && <ResetTwoFactorForm userId={u.id} t={u0.forms} />}
         {self ? (
           <p className="rounded-lg border border-line bg-white p-4 text-ink-muted md:p-6">

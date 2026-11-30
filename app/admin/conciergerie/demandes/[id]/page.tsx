@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
-import { FinalPriceForm, InternalNoteForm, PaymentForm, SendToPartner, StatusButtons } from "@/components/admin/concierge/RequestPanels";
+import { FinalPriceForm, InternalNoteForm, PartnerPortalRequest, PaymentForm, SendToPartner, StatusButtons } from "@/components/admin/concierge/RequestPanels";
 import { RequestStatusBadge } from "@/components/admin/concierge/RequestStatusBadge";
 import { AuditList } from "@/components/admin/users/AuditList";
 import { matchLocale } from "@/lib/i18n/locales";
@@ -128,6 +128,18 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             canSend={r.can.send}
             sentVia={r.sentVia}
             t={p}
+          />
+          <PartnerPortalRequest
+            requestId={r.id}
+            partnerId={r.partner.id}
+            partnerName={r.partner.name}
+            accounts={r.portal.accounts}
+            canSend={r.can.send}
+            guestPhoneShared={r.portal.guestPhoneShared}
+            refusalReason={r.portal.refusalReason}
+            canMarkPaid={r.portal.canMarkPaid}
+            paidOn={r.portal.partnerPaidAt && dt(r.portal.partnerPaidAt)}
+            t={c.portal}
           />
           <StatusButtons requestId={r.id} moves={r.can.moves} t={p} statuses={c.requestStatus} />
           <section aria-labelledby="journal-title">

@@ -3,12 +3,12 @@
 import { staffMessages } from "@/lib/i18n/staff";
 import { refresh } from "next/cache";
 import { CONCIERGE_REQUESTS_PATH } from "@/lib/admin/sections";
-import { PARTNER_CHANNELS } from "@/lib/concierge/catalog";
+import { SEND_CHANNELS } from "@/lib/concierge/catalog";
 import { parseFinalPriceForm, parseInternalNote, parsePaymentMethod, type FieldErrors } from "@/lib/concierge/form";
 import { formValues } from "@/lib/guide/form";
 import type { PartnerChannel } from "@/lib/generated/prisma/enums";
 import { requireAdminAction } from "@/lib/server/authz";
-import { cancelPayment, markSent, recordPayment, setFinalPrice, setInternalNote, setRequestStatus } from "@/lib/server/concierge/requests";
+import { cancelPayment, markSent, recordPayment, setFinalPrice, setGuestPhoneShared, setInternalNote, setPartnerPaid, setRequestStatus } from "@/lib/server/concierge/requests";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
 
@@ -39,13 +39,13 @@ function failure(e: unknown): { error: string } {
   throw e;
 }
 
-/** Records the request as sent to the partner by `via` (after the associé opened the WhatsApp / e-mail link). */
+/** Records the request as sent to the partner by `via` (after the associé opened the WhatsApp / e-mail link), or assigns it in the partner's space (PORTAL, V2-2). */
 export async function markSentAction(requestId: string, via: string): Promise<RequestActionState> {
   const a = await requireAdminAction(CONCIERGE_REQUESTS_PATH).catch(failure);
   if ("error" in a) return a;
   const t = texts(a);
   if (!valid(requestId)) return { error: t.requestNotFound };
-  if (!(PARTNER_CHANNELS as readonly string[]).includes(via)) return { error: t.chooseChannel };
+  if (!(SEND_CHANNELS as readonly string[]).includes(via)) return { error: t.chooseChannel };
   let delivered: boolean;
   try {
     ({ delivered } = await markSent(a, requestId, via as PartnerChannel));
@@ -132,4 +132,34 @@ export async function setInternalNoteAction(requestId: string, _prev: RequestAct
   }
   refresh();
   return { message: t.noteSaved };
+}
+
+/** V2-2: whether the partner's space shows the guest's phone for this request. */
+export async function setGuestPhoneSharedAction(requestId: string, _prev: RequestActionState, form: FormData): Promise<RequestActionState> {
+  const a = await requireAdminAction(CONCIERGE_REQUESTS_PATH).catch(failure);
+  if ("error" in a) return a;
+  const t = texts(a);
+  if (!valid(requestId)) return { error: t.requestNotFound };
+  try {
+    await setGuestPhoneShared(a, requestId, form.get("shared") === "on");
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  return { message: staffMessages(a.user.locale).concierge.portal.saved };
+}
+
+/** V2-2: the partner's price of a request carried out marked paid to the partner, or taken back. */
+export async function setPartnerPaidAction(requestId: string, paid: boolean): Promise<RequestActionState> {
+  const a = await requireAdminAction(CONCIERGE_REQUESTS_PATH).catch(failure);
+  if ("error" in a) return a;
+  const t = texts(a);
+  if (!valid(requestId)) return { error: t.requestNotFound };
+  try {
+    await setPartnerPaid(a, requestId, paid === true);
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  return { message: staffMessages(a.user.locale).concierge.portal.saved };
 }

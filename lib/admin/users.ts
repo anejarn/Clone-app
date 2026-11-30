@@ -14,6 +14,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   AGENT: "Agent terrain",
   OWNER: "Propriétaire",
   GUEST: "Voyageur",
+  PARTNER: "Partenaire",
 };
 
 /** Every role an ADMIN may give to a member of the organization, in the order the forms list them. */

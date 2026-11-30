@@ -1,10 +1,10 @@
 import { z } from "zod";
-import type { PartnerChannel, ServiceCategory, ServicePaymentMethod, ServicePricingModel, StayAdjustment } from "@/lib/generated/prisma/enums";
+import type { ServiceCategory, ServicePaymentMethod, ServicePricingModel, StayAdjustment } from "@/lib/generated/prisma/enums";
 import { GUEST_LOCALES } from "@/lib/i18n/locales";
 import { readLocalized, type Localized } from "@/lib/i18n/localized";
 import { dirhamsToCentimes } from "@/lib/money";
 import { CONTROL_RE, ID_RE } from "@/lib/server/schemas";
-import { PARTNER_CHANNELS, PAYMENT_METHODS, PRICING_MODELS, SERVICE_CATEGORIES } from "./catalog";
+import { PARTNER_CHANNELS, PAYMENT_METHODS, PRICING_MODELS, SERVICE_CATEGORIES, type ContactChannel } from "./catalog";
 import { MAX_TOTAL_CENTS, MAX_UNIT_CENTS } from "./pricing";
 
 /**
@@ -89,7 +89,7 @@ export interface PartnerInput {
   phone: string | null;
   whatsapp: string | null;
   email: string | null;
-  preferredChannel: PartnerChannel;
+  preferredChannel: ContactChannel;
   notes: string;
   active: boolean;
 }

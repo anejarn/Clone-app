@@ -1,23 +1,21 @@
 "use server";
 
-import { fill, staffDateTime, staffMessages } from "@/lib/i18n/staff";
+import { fill, staffMessages } from "@/lib/i18n/staff";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { fieldErrorsOf, invitationText, inviteSchema, roleSchema, whatsappShareLink, type FieldErrors } from "@/lib/admin/users";
-import { notifier } from "@/lib/notifications";
+import { fieldErrorsOf, inviteSchema, roleSchema, type FieldErrors } from "@/lib/admin/users";
 import {
   changeUserRole,
   createInvitation,
-  organizationName,
   resendInvitation,
   resetUserTwoFactor,
   revokeInvitation,
   setUserActive,
-  type IssuedInvitation,
 } from "@/lib/server/admin/users";
+import { shareInvitation, type IssuedLink } from "@/lib/server/admin/invitation-link";
 import { auth } from "@/lib/server/auth";
-import { requireAdminAction, type Authorized } from "@/lib/server/authz";
+import { requireAdminAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
 import { addOwnerDocument, deleteOwnerDocument, MAX_OWNER_DOCUMENT_BYTES } from "@/lib/server/owner/documents";
@@ -29,14 +27,7 @@ import type { OwnerDocumentKind } from "@/lib/generated/prisma/enums";
  * within that organization (404 otherwise). Rules and audit trail: lib/server/admin/users.ts.
  */
 
-export interface IssuedLink {
-  email: string;
-  link: string;
-  whatsapp: string;
-  expires: string;
-  /** False while no e-mail/WhatsApp provider is configured (lib/notifications): the admin shares the link. */
-  delivered: boolean;
-}
+export type { IssuedLink };
 
 export interface InviteState {
   error?: string;
@@ -63,38 +54,6 @@ function failure(e: unknown): { error: string } {
   throw e;
 }
 
-/** The public origin of the links: BETTER_AUTH_URL (configured), else the request's host. */
-async function origin() {
-  const configured = process.env.BETTER_AUTH_URL?.replace(/\/+$/, "");
-  if (configured) return configured;
-  const h = await headers();
-  return `${h.get("x-forwarded-proto") ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
-}
-
-/** Builds the link shown once to the admin, and hands the message to the notifier (no provider yet: not sent). */
-async function share(access: Authorized, inv: IssuedInvitation): Promise<IssuedLink> {
-  const link = `${await origin()}/invitation/${inv.token}`;
-  const message = invitationText({
-    organizationName: await organizationName(access.organizationId),
-    role: inv.role,
-    link,
-    inviterName: access.user.name,
-  });
-  const result = await notifier().send({
-    kind: "invitation",
-    to: { email: inv.email, phone: inv.phone },
-    ...message,
-    channels: ["email", "whatsapp"],
-  });
-  return {
-    email: inv.email,
-    link,
-    whatsapp: whatsappShareLink(message.text, inv.phone),
-    expires: staffDateTime(inv.expiresAt, access.user.locale ?? "fr"),
-    delivered: result.delivered,
-  };
-}
-
 export async function inviteUserAction(_prev: InviteState, form: FormData): Promise<InviteState> {
   const access = await requireAdminAction("/admin/utilisateurs").catch(failure);
   if ("error" in access) return access;
@@ -113,7 +72,7 @@ export async function inviteUserAction(_prev: InviteState, form: FormData): Prom
     };
   try {
     const inv = await createInvitation(access, parsed.data);
-    const issued = await share(access, inv);
+    const issued = await shareInvitation(access, inv);
     refresh();
     return { issued };
   } catch (e) {
@@ -127,7 +86,7 @@ export async function resendInvitationAction(invitationId: string): Promise<Link
   const t = texts(access);
   if (typeof invitationId !== "string" || !ID_RE.test(invitationId)) return { error: t.invitationNotFound };
   try {
-    const issued = await share(access, await resendInvitation(access, invitationId));
+    const issued = await shareInvitation(access, await resendInvitation(access, invitationId));
     refresh();
     return { issued };
   } catch (e) {

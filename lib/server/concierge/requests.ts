@@ -7,7 +7,9 @@ import { todayInTimeZone } from "@/lib/dates";
 import { syncServiceFinance } from "@/lib/finance/post";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { PartnerChannel, ServiceCategory, ServicePaymentMethod, ServicePricingModel, ServiceRequestStatus } from "@/lib/generated/prisma/enums";
+import { formatDate } from "@/lib/format";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
+import { formatTimeOfDay } from "@/lib/operations/schedule";
 import { notifier } from "@/lib/notifications";
 import { recordAudit } from "../audit";
 import type { Authorized } from "../authz";
@@ -164,6 +166,11 @@ export interface RequestDetail extends RequestView {
   upsell: { moment: string; trigger: UpsellTrigger; via: UpsellVia } | null;
   /** Lot 9b: an early check-in / late check-out, and whether the schedule still allows it (asked, not yet confirmed). */
   adjustment: { kind: StayAdjustment; label: string; stillFits: boolean | null; reason: string | null; reasonCode: FeasibilityRefusal | null } | null;
+  /**
+   * V2-2, portail partenaires: the partner's active accounts (assigning in their space needs one), whether their space
+   * shows the guest's phone, the reason of a refusal from the space, the payment of the partner's price.
+   */
+  portal: { accounts: number; guestPhoneShared: boolean; refusalReason: string | null; partnerPaidAt: string | null; canMarkPaid: boolean };
 }
 
 /** One request with what « Envoyer au partenaire » needs, or null when it isn't the caller's organization's. */
@@ -200,9 +207,13 @@ export async function getRequest(actor: Authorized, id: string): Promise<Request
       upsellVia: true,
       upsellOffer: { select: { trigger: true } },
       service: { select: { stayAdjustMinutes: true } },
+      guestPhoneShared: true,
+      refusalReason: true,
+      partnerPaidAt: true,
     },
   });
   if (!r) return null;
+  const accounts = await db.user.count({ where: { organizationId: actor.organizationId, partnerId: r.partner.id, role: "PARTNER", deactivatedAt: null } });
   let adjustment: RequestDetail["adjustment"] = null;
   if (r.stayAdjustment) {
     const pending = r.status === "NEW" || r.status === "SENT_TO_PARTNER";
@@ -249,6 +260,13 @@ export async function getRequest(actor: Authorized, id: string): Promise<Request
     send: { subject, text, whatsapp: partnerWhatsappLink(p.whatsapp, text), mailto: partnerMailtoLink(p.email, subject, text), tel: p.phone ? `tel:${p.phone.replace(/[^\d+]/g, "")}` : null },
     upsell: r.upsellOffer && r.upsellVia && isUpsellTrigger(r.upsellOffer.trigger) ? { moment: UPSELL_MOMENT_LABEL[r.upsellOffer.trigger], trigger: r.upsellOffer.trigger, via: r.upsellVia } : null,
     adjustment,
+    portal: {
+      accounts,
+      guestPhoneShared: r.guestPhoneShared,
+      refusalReason: r.refusalReason,
+      partnerPaidAt: r.partnerPaidAt?.toISOString() ?? null,
+      canMarkPaid: r.status === "DONE" && r.partnerTotalCents !== null,
+    },
     can: {
       moves: allowedMoves(r.status).filter((s) => s !== "SENT_TO_PARTNER" && checkMove(r, s).ok),
       send: sendable,
@@ -259,7 +277,7 @@ export async function getRequest(actor: Authorized, id: string): Promise<Request
   };
 }
 
-interface Locked {
+export interface Locked {
   id: string;
   status: ServiceRequestStatus;
   saleTotalCents: number | null;
@@ -271,31 +289,81 @@ interface Locked {
   internalNote: string;
 }
 
-async function lockRequest(tx: Prisma.TransactionClient, actor: Authorized, id: string): Promise<Locked> {
-  const rows = await tx.$queryRaw<Locked[]>`
+/**
+ * Locks a request of the organization (and, for a partner's space, of that partner only: V2-2) for the transaction.
+ * Another organization's or partner's request: 404, like an unknown one.
+ */
+export async function lockRequestRow(tx: Prisma.TransactionClient, scope: { organizationId: string; partnerId?: string }, id: string): Promise<Locked> {
+  const rows = scope.partnerId
+    ? await tx.$queryRaw<Locked[]>`
     SELECT "id", "status", "saleTotalCents", "partnerTotalCents", "marginCents", "paidAt", "paymentMethod", "sentAt", "internalNote"
-    FROM "service_requests" WHERE "id" = ${id} AND "organizationId" = ${actor.organizationId} FOR UPDATE`;
+    FROM "service_requests" WHERE "id" = ${id} AND "organizationId" = ${scope.organizationId} AND "partnerId" = ${scope.partnerId} FOR UPDATE`
+    : await tx.$queryRaw<Locked[]>`
+    SELECT "id", "status", "saleTotalCents", "partnerTotalCents", "marginCents", "paidAt", "paymentMethod", "sentAt", "internalNote"
+    FROM "service_requests" WHERE "id" = ${id} AND "organizationId" = ${scope.organizationId} FOR UPDATE`;
   if (!rows[0]) throw requestNotFound();
   return rows[0];
 }
+
+const lockRequest = (tx: Prisma.TransactionClient, actor: Authorized, id: string) => lockRequestRow(tx, actor, id);
 
 const audit = (tx: Prisma.TransactionClient, actor: Authorized, id: string, action: Parameters<typeof recordAudit>[1]["action"], details: Prisma.InputJsonObject) =>
   recordAudit(tx, { organizationId: actor.organizationId, actorId: actor.user.id, action, targetType: "service_request", targetId: id, details });
 
 /**
+ * V2-2: tells the partner's active accounts by e-mail (lib/notifications) that a request was assigned to them, with the
+ * link to it in their space. Only what the space shows: the service, when, how many, the reference; never the guest's
+ * name or contact, a price of the organization or its margin. `skipEmail`: an address already sent the full message.
+ */
+async function notifyPartnerAccounts(actor: Authorized, d: RequestDetail, skipEmail: string | null): Promise<{ delivered: boolean; count: number }> {
+  const accounts = await db.user.findMany({ where: { organizationId: actor.organizationId, partnerId: d.partner.id, role: "PARTNER", deactivatedAt: null }, select: { name: true, email: true }, orderBy: { id: "asc" } });
+  const org = await db.organization.findUniqueOrThrow({ where: { id: actor.organizationId }, select: { name: true } });
+  const base = process.env.BETTER_AUTH_URL?.replace(/\/+$/, "") ?? "";
+  const link = `${base}/partenaire/demandes/${d.id}`;
+  let delivered = false;
+  let count = 0;
+  for (const a of accounts) {
+    if (skipEmail && a.email.toLowerCase() === skipEmail.toLowerCase()) continue;
+    const r = await notifier().send({
+      kind: "service_request.partner_portal",
+      to: { name: a.name, email: a.email },
+      subject: `${org.name} — demande ${d.reference} : ${d.title}`,
+      text: [
+        `Bonjour ${a.name.split(" ")[0]},`,
+        "",
+        `${org.name} vous a transmis une demande (réf. ${d.reference}) : ${d.title}, le ${formatDate(new Date(`${d.serviceDate}T00:00:00Z`))} à ${formatTimeOfDay(d.startMinutes)}, ${d.persons} personne(s).`,
+        `Acceptez-la ou refusez-la depuis votre espace partenaire : ${link}`,
+        "",
+        org.name,
+      ].join("\n"),
+      channels: ["email"],
+    });
+    delivered ||= r.delivered;
+    count += 1;
+  }
+  return { delivered, count };
+}
+
+/**
  * « Envoyer au partenaire »: hands the prefilled message to lib/notifications (delivered only once a provider is
  * plugged in), then records the request as sent (or sent again) by `via`. The associé sends it themselves from the
- * wa.me / mailto: link meanwhile; `delivered` says whether a provider did.
+ * wa.me / mailto: link meanwhile; `delivered` says whether a provider did. V2-2: PORTAL assigns it in the partner's
+ * space (/partenaire), which needs an active partner account; whatever the channel, the partner's accounts are told
+ * by e-mail and find it in their space.
  */
 export async function markSent(actor: Authorized, id: string, via: PartnerChannel): Promise<{ delivered: boolean }> {
   const detail = await getRequest(actor, id);
   if (!detail) throw requestNotFound();
   if (!detail.can.send) throw new AppError(409, "REQUEST_STATUS", `Cette demande est ${REQUEST_STATUS_LABEL[detail.status].toLowerCase()} : elle n'est plus à transmettre.`);
   const c = detail.partnerContact;
-  const address = { WHATSAPP: c.whatsapp, EMAIL: c.email, PHONE: c.phone }[via];
-  if (!address) throw new AppError(422, "NO_CONTACT", "Ce partenaire n'a pas de contact pour ce canal.");
+  if (via === "PORTAL") {
+    if (!detail.portal.accounts) throw new AppError(422, "NO_PORTAL_ACCOUNT", "Ce partenaire n'a pas encore d'accès à son espace : invitez-le depuis sa fiche.");
+  } else {
+    const address = { WHATSAPP: c.whatsapp, EMAIL: c.email, PHONE: c.phone }[via];
+    if (!address) throw new AppError(422, "NO_CONTACT", "Ce partenaire n'a pas de contact pour ce canal.");
+  }
   const result =
-    via === "PHONE"
+    via === "PHONE" || via === "PORTAL"
       ? { delivered: false }
       : await notifier().send({
           kind: "service_request.partner",
@@ -309,9 +377,10 @@ export async function markSent(actor: Authorized, id: string, via: PartnerChanne
     const check = checkMove(r, "SENT_TO_PARTNER");
     if (!check.ok) throw new AppError(409, "REQUEST_STATUS", "Cette demande n'est plus à transmettre.");
     await tx.serviceRequest.update({ where: { id }, data: { status: "SENT_TO_PARTNER", sentAt: new Date(), sentVia: via } });
-    await audit(tx, actor, id, "service_request.sent", { via, delivered: result.delivered, again: r.status === "SENT_TO_PARTNER" });
+    await audit(tx, actor, id, "service_request.sent", { via, delivered: result.delivered, again: r.status === "SENT_TO_PARTNER", partnerId: detail.partner.id });
   });
-  return { delivered: result.delivered };
+  const portal = await notifyPartnerAccounts(actor, detail, via === "EMAIL" ? c.email : null);
+  return { delivered: result.delivered || (via === "PORTAL" && portal.delivered) };
 }
 
 const MOVE_REFUSAL = {
@@ -320,27 +389,45 @@ const MOVE_REFUSAL = {
   PAID: "Cette demande est payée : annulez d'abord l'enregistrement du paiement (remboursement).",
 } as const;
 
+export type StatusMove = Exclude<ServiceRequestStatus, "NEW" | "SENT_TO_PARTNER">;
+
+/**
+ * Moves a locked request to `to` (already checked by the caller) inside its transaction: the status and its timestamp,
+ * the journal (a request done posts its margin and the partner's cost: Lot 6, lib/finance/post.ts), the audit entry,
+ * and Lot 9b's tasks moved by a confirmed early check-in / late check-out. Shared by the associés' status buttons and
+ * the partner's space (V2-2, lib/server/partner/portal.ts), which passes its own audit action and extra columns.
+ */
+export async function applyStatusMove(
+  tx: Prisma.TransactionClient,
+  who: { organizationId: string; actorId: string },
+  r: Locked,
+  to: StatusMove,
+  entry: { action: Parameters<typeof recordAudit>[1]["action"]; details: Prisma.InputJsonObject },
+  extra: Pick<Prisma.ServiceRequestUncheckedUpdateInput, "refusalReason"> = {},
+): Promise<void> {
+  const id = r.id;
+  await tx.serviceRequest.update({ where: { id }, data: { status: to, ...statusTimestamps(to, new Date()), ...extra } });
+  await syncServiceFinance(tx, id, who.actorId);
+  await recordAudit(tx, { organizationId: who.organizationId, actorId: who.actorId, action: entry.action, targetType: "service_request", targetId: id, details: entry.details });
+  if (to === "CONFIRMED") {
+    const q = await tx.serviceRequest.findUniqueOrThrow({ where: { id }, select: { bookingId: true, stayAdjustment: true, serviceDate: true, startMinutes: true, booking: { select: { listing: { select: { place: { select: { timezone: true } } } } } } } });
+    if (q.stayAdjustment) {
+      const moved = await applyStayAdjustment(tx, { organizationId: who.organizationId, bookingId: q.bookingId, stayAdjustment: q.stayAdjustment, serviceDate: q.serviceDate, startMinutes: q.startMinutes, timeZone: q.booking.listing.place.timezone });
+      for (const m of moved) {
+        await recordAudit(tx, { organizationId: who.organizationId, actorId: who.actorId, action: "task.rescheduled", targetType: "task", targetId: m.id, details: { from: m.from, to: m.to, reason: "stay_adjustment", requestId: id } });
+      }
+    }
+  }
+}
+
 /** Confirmed, done, cancelled or refused (sending has its own action, markSent). */
-export async function setRequestStatus(actor: Authorized, id: string, to: Exclude<ServiceRequestStatus, "NEW" | "SENT_TO_PARTNER">): Promise<void> {
+export async function setRequestStatus(actor: Authorized, id: string, to: StatusMove): Promise<void> {
   requireManager(actor);
   await db.$transaction(async (tx) => {
     const r = await lockRequest(tx, actor, id);
     const check = checkMove(r, to);
     if (!check.ok) throw new AppError(409, "REQUEST_STATUS", MOVE_REFUSAL[check.reason]);
-    await tx.serviceRequest.update({ where: { id }, data: { status: to, ...statusTimestamps(to, new Date()) } });
-    // A request done is posted to the journal: its margin and the partner's cost (Lot 6, lib/finance/post.ts).
-    await syncServiceFinance(tx, id, actor.user.id);
-    await audit(tx, actor, id, "service_request.status_changed", { from: r.status, to });
-    // Lot 9b: a confirmed early check-in / late check-out moves the stay's tasks still to do (lib/upsell/apply.ts).
-    if (to === "CONFIRMED") {
-      const q = await tx.serviceRequest.findUniqueOrThrow({ where: { id }, select: { bookingId: true, stayAdjustment: true, serviceDate: true, startMinutes: true, booking: { select: { listing: { select: { place: { select: { timezone: true } } } } } } } });
-      if (q.stayAdjustment) {
-        const moved = await applyStayAdjustment(tx, { organizationId: actor.organizationId, bookingId: q.bookingId, stayAdjustment: q.stayAdjustment, serviceDate: q.serviceDate, startMinutes: q.startMinutes, timeZone: q.booking.listing.place.timezone });
-        for (const m of moved) {
-          await recordAudit(tx, { organizationId: actor.organizationId, actorId: actor.user.id, action: "task.rescheduled", targetType: "task", targetId: m.id, details: { from: m.from, to: m.to, reason: "stay_adjustment", requestId: id } });
-        }
-      }
-    }
+    await applyStatusMove(tx, { organizationId: actor.organizationId, actorId: actor.user.id }, r, to, { action: "service_request.status_changed", details: { from: r.status, to } });
   });
 }
 
@@ -390,6 +477,40 @@ export async function setInternalNote(actor: Authorized, id: string, note: strin
     if (r.internalNote === note) return;
     await tx.serviceRequest.update({ where: { id }, data: { internalNote: note } });
     await audit(tx, actor, id, "service_request.note_updated", { length: note.length });
+  });
+}
+
+/**
+ * V2-2: whether the partner's space shows the guest's phone for this request (off by default: the organization stays
+ * the guest's single contact). Audited, without the number.
+ */
+export async function setGuestPhoneShared(actor: Authorized, id: string, shared: boolean): Promise<{ changed: boolean }> {
+  requireManager(actor);
+  return db.$transaction(async (tx) => {
+    await lockRequest(tx, actor, id);
+    const r = await tx.serviceRequest.findUniqueOrThrow({ where: { id }, select: { guestPhoneShared: true, partnerId: true } });
+    if (r.guestPhoneShared === shared) return { changed: false };
+    await tx.serviceRequest.update({ where: { id }, data: { guestPhoneShared: shared } });
+    await audit(tx, actor, id, "service_request.guest_phone_shared", { shared, partnerId: r.partnerId });
+    return { changed: true };
+  });
+}
+
+/**
+ * V2-2: records that the partner's price of a request carried out (DONE) was paid to the partner, or takes it back.
+ * Only a mark on the request (who, when), audited: the partner's cost is already in the journal (SERVICE_PARTNER_COST),
+ * the organization's payment ledger to its partners is not modelled.
+ */
+export async function setPartnerPaid(actor: Authorized, id: string, paid: boolean): Promise<{ changed: boolean }> {
+  requireManager(actor);
+  return db.$transaction(async (tx) => {
+    const r = await lockRequest(tx, actor, id);
+    const row = await tx.serviceRequest.findUniqueOrThrow({ where: { id }, select: { partnerPaidAt: true, partnerId: true } });
+    if (!!row.partnerPaidAt === paid) return { changed: false };
+    if (paid && (r.status !== "DONE" || r.partnerTotalCents === null)) throw new AppError(409, "REQUEST_STATUS", "Le paiement au partenaire s'enregistre sur une demande réalisée.");
+    await tx.serviceRequest.update({ where: { id }, data: paid ? { partnerPaidAt: new Date(), partnerPaidById: actor.user.id } : { partnerPaidAt: null, partnerPaidById: null } });
+    await audit(tx, actor, id, paid ? "service_request.partner_paid" : "service_request.partner_paid_cancelled", { amountCents: r.partnerTotalCents, partnerId: row.partnerId });
+    return { changed: true };
   });
 }
 

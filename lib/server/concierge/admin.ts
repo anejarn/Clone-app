@@ -113,9 +113,11 @@ export async function deletePartner(actor: Authorized, id: string): Promise<void
   requireManager(actor);
   const { organizationId } = actor;
   await db.$transaction(async (tx) => {
-    const p = await tx.partner.findFirst({ where: { id, organizationId }, select: { name: true, _count: { select: { services: true, requests: true } } } });
+    const p = await tx.partner.findFirst({ where: { id, organizationId }, select: { name: true, _count: { select: { services: true, requests: true, users: true, invitations: true } } } });
     if (!p) throw partnerNotFound();
     if (p._count.services || p._count.requests) throw new AppError(409, "IN_USE", "Ce partenaire a des services ou des demandes : désactivez-le plutôt.");
+    // V2-2: its accounts and invitations to its space hold it.
+    if (p._count.users || p._count.invitations) throw new AppError(409, "IN_USE", "Ce partenaire a des accès à son espace : désactivez-le plutôt.");
     await tx.partner.delete({ where: { id } });
     await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "partner.deleted", targetType: "partner", targetId: id, details: { name: p.name } });
   });

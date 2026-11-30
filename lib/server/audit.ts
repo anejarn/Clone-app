@@ -62,6 +62,10 @@ import { db } from "./db";
  * Lot 9c, the internal list of guests with a problem: an entry created (stay, category), deleted (by hand or on an
  * erasure request: counts only, never the e-mail or phone typed), the purge (counts), the retention setting — never
  * the note, the guest's name, e-mail or phone.
+ * V2-2, portail partenaires: partner accounts invited (invitation.created, role PARTNER) and deactivated; a request
+ * assigned in the partner's space (service_request.sent, via PORTAL), accepted, refused (reason's length only) and
+ * done by the partner (actor = the partner's account), the guest's phone shared with the partner or not, the partner's
+ * price marked paid or taken back — each with the partner's id in details, for the partner's page.
  * Lot 13, AI (lib/server/ai/): the AI settings (switches, quotas, model, notice given or withdrawn), listing drafts
  * created, accepted (edited or not, French = the fiche changed) and rejected, a ticket created from a message's
  * suggestion. Every AI request itself is in ai_usage (kind, who, target, tokens, cost, redactions — never a text).
@@ -169,6 +173,12 @@ export type AuditAction =
   | "service_request.payment_recorded"
   | "service_request.payment_cancelled"
   | "service_request.note_updated"
+  | "service_request.guest_phone_shared"
+  | "service_request.partner_paid"
+  | "service_request.partner_paid_cancelled"
+  | "service_request.partner_accepted"
+  | "service_request.partner_refused"
+  | "service_request.partner_done"
   | "finance.inputs_updated"
   | "finance.terms_reapplied"
   | "finance.month_closed"
@@ -279,11 +289,16 @@ export async function recordAudit(tx: Prisma.TransactionClient, entry: AuditEntr
 }
 
 /** The organization's latest entries, with the names of the people they mention when the accounts still exist. */
-export async function recentAudit(organizationId: string, opts: { targetId?: string; take?: number } = {}) {
+/**
+ * The latest entries of an organization (optionally about one target). `partnerId` (V2-2): the entries about a
+ * partner — the partner itself and every entry whose details name it (requests sent, accepted, refused, done, paid).
+ */
+export async function recentAudit(organizationId: string, opts: { targetId?: string; partnerId?: string; take?: number } = {}) {
   const rows = await db.auditLog.findMany({
     where: {
       organizationId,
       ...(opts.targetId && { targetId: opts.targetId }),
+      ...(opts.partnerId && { OR: [{ targetId: opts.partnerId }, { details: { path: ["partnerId"], equals: opts.partnerId } }] }),
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: opts.take ?? 20,

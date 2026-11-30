@@ -147,6 +147,7 @@ export const ar: SiteMessages = {
       signedInAs: "أنتم متصلون باسم <b>{name}</b>.",
       homeTeam: "فضاء الفريق",
       homeOwner: "فضائي كمالك",
+      homePartner: "فضائي كشريك",
       homeTrips: "إقاماتي",
       signOut: "تسجيل الخروج",
       twoFactorTitle: "المصادقة الثنائية",

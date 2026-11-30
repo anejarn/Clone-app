@@ -144,6 +144,7 @@ export const nl: SiteMessages = {
       signedInAs: "U bent ingelogd als <b>{name}</b>.",
       homeTeam: "Teamomgeving",
       homeOwner: "Mijn eigenaarsomgeving",
+      homePartner: "Mijn partneromgeving",
       homeTrips: "Mijn verblijven",
       signOut: "Uitloggen",
       twoFactorTitle: "Tweestapsverificatie",

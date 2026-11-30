@@ -11,9 +11,10 @@ import { safeRedirectPath } from "@/lib/safe-redirect";
 import { useHydrated } from "@/lib/use-hydrated";
 
 /** The space of a signed-in account, for the « Vous êtes connecté·e » panel (`label`: a key of the sign-in texts). */
-export function accountHome(role: unknown): { href: string; label: "homeTeam" | "homeOwner" | "homeTrips" } {
+export function accountHome(role: unknown): { href: string; label: "homeTeam" | "homeOwner" | "homePartner" | "homeTrips" } {
   if (role === "ADMIN" || role === "AGENT") return { href: "/admin", label: "homeTeam" };
   if (role === "OWNER") return { href: "/proprietaire", label: "homeOwner" };
+  if (role === "PARTNER") return { href: "/partenaire", label: "homePartner" };
   return { href: "/trips", label: "homeTrips" };
 }
 
@@ -36,6 +37,7 @@ function NotReadyHint({ hydrated }: { hydrated: boolean }) {
 function destination(next: string | null, role: unknown, localize: (href: string) => string): string {
   if (!next && (role === "ADMIN" || role === "AGENT")) return "/admin";
   if (!next && role === "OWNER") return "/proprietaire";
+  if (!next && role === "PARTNER") return "/partenaire";
   return localize(safeRedirectPath(next, window.location.origin));
 }
 

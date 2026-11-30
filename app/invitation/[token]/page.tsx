@@ -56,8 +56,8 @@ async function Content({ params }: { params: Promise<{ token: string }> }) {
     );
   }
   if (inv.status === "ACCEPTED") {
-    // An owner who accepted goes straight to their portal (Lot 6b).
-    if (user && user.id === inv.acceptedById && !isStaffRole(inv.role)) redirect("/proprietaire");
+    // An owner who accepted goes straight to their portal (Lot 6b), a partner to theirs (V2-2).
+    if (user && user.id === inv.acceptedById && !isStaffRole(inv.role)) redirect(inv.role === "PARTNER" ? "/partenaire" : "/proprietaire");
     if (user && user.id === inv.acceptedById) {
       return (
         <Notice tone="ok" title={`Bienvenue chez ${inv.organizationName}`}>
@@ -86,7 +86,8 @@ async function Content({ params }: { params: Promise<{ token: string }> }) {
     <>
       <h1 className="text-title-l font-semibold">Rejoindre {inv.organizationName}</h1>
       <p className="mt-2 text-ink-muted">
-        Vous êtes invité·e en tant que <strong className="text-ink">{ROLE_LABEL[inv.role].toLowerCase()}</strong>, avec l&apos;adresse{" "}
+        Vous êtes invité·e en tant que <strong className="text-ink">{ROLE_LABEL[inv.role].toLowerCase()}</strong>
+        {inv.partnerName && <> ({inv.partnerName})</>}, avec l&apos;adresse{" "}
         <strong className="break-all text-ink">{inv.email}</strong>.
         {isStaffRole(inv.role) && " Vous activerez ensuite la double authentification (application sur votre téléphone)."}
       </p>

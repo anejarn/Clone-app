@@ -6,7 +6,7 @@ import { acceptSchema, fieldErrorsOf, isStaffRole, type FieldErrors } from "@/li
 import { TWO_FACTOR_SETUP_PATH } from "@/lib/admin/sections";
 import type { Role } from "@/lib/generated/prisma/enums";
 import { auth } from "@/lib/server/auth";
-import { OWNER_PORTAL_PATH } from "@/lib/server/authz";
+import { OWNER_PORTAL_PATH, PARTNER_PORTAL_PATH } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { acceptWithExistingAccount, acceptWithNewAccount } from "@/lib/server/invitations";
 
@@ -26,8 +26,9 @@ function failure(e: unknown): { error: string } {
   throw e;
 }
 
-/** Staff go to double authentification enrollment (then /admin); owners to their portal (Lot 6b). */
+/** Staff go to double authentification enrollment (then /admin); owners to their portal (Lot 6b), partners to theirs (V2-2). */
 function landing(role: Role): string {
+  if (role === "PARTNER") return PARTNER_PORTAL_PATH;
   return isStaffRole(role) ? TWO_FACTOR_SETUP_PATH : OWNER_PORTAL_PATH;
 }
 

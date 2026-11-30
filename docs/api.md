@@ -141,6 +141,7 @@ Routes (never cached; anything not allowed is the same `404`, so an answer never
 - `GET /api/owner-documents/<id>` → a document shared with an owner, for the associés and that owner.
 - `GET /api/finances/expenses/<id>/receipt` → also for the home's owner once the expense is validated (Lot 6a).
 - `GET /proprietaire/langue?l=fr|ar|en&retour=/proprietaire/…` → keeps the portal's language in the cookie `sigma_owner_lang`, then 303 to the portal page.
+- V2-2, partner portal: `GET /partenaire/releves/<yyyy-MM>/pdf` → the signed-in PARTNER's statement of that month (services done, partner amounts, paid / due), drawn on request; anything else (another role, anonymous, malformed month) 404. `GET /partenaire/langue?l=fr|ar|en|es&retour=/partenaire/…` → cookie `sigma_partner_lang`, then 303 to the portal page. Server actions of `app/partenaire/actions.ts` (accept, refuse with a reason, confirm done) and, for associés, `app/admin/conciergerie/partner-portal-actions.ts` (invite, resend, revoke, remove an access, mark a month paid).
 
 ## Messagerie (Lot 8a)
 

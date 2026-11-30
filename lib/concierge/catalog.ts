@@ -47,8 +47,13 @@ export const QUANTITY_LABEL: Record<ServicePricingModel, string> = {
   ON_QUOTE: "Quantité",
 };
 
-export const PARTNER_CHANNEL_LABEL: Record<PartnerChannel, string> = { WHATSAPP: "WhatsApp", EMAIL: "E-mail", PHONE: "Téléphone" };
-export const PARTNER_CHANNELS = Object.keys(PARTNER_CHANNEL_LABEL) as [PartnerChannel, ...PartnerChannel[]];
+export const PARTNER_CHANNEL_LABEL: Record<PartnerChannel, string> = { WHATSAPP: "WhatsApp", EMAIL: "E-mail", PHONE: "Téléphone", PORTAL: "Espace partenaire" };
+/** A partner's contact channels (preferred channel, « Envoyer au partenaire » links). PORTAL (V2-2) is not one: it is
+ * how a request is assigned in the partner's own space (lib/server/concierge/requests.ts markSent). */
+export type ContactChannel = Exclude<PartnerChannel, "PORTAL">;
+export const PARTNER_CHANNELS: readonly [ContactChannel, ...ContactChannel[]] = ["WHATSAPP", "EMAIL", "PHONE"];
+/** Every way a request can be sent: the contact channels and the partner's space. */
+export const SEND_CHANNELS: readonly [PartnerChannel, ...PartnerChannel[]] = [...PARTNER_CHANNELS, "PORTAL"];
 
 export const REQUEST_STATUS_LABEL: Record<ServiceRequestStatus, string> = {
   NEW: "Nouvelle",

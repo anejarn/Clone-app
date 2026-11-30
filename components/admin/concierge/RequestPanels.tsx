@@ -1,6 +1,7 @@
 "use client";
 
-import { Mail, MessageCircle, Phone } from "lucide-react";
+import { LayoutDashboard, Mail, MessageCircle, Phone } from "lucide-react";
+import Link from "next/link";
 import { useActionState, useId, useState, useTransition } from "react";
 import {
   cancelPaymentAction,
@@ -8,6 +9,8 @@ import {
   recordPaymentAction,
   setFinalPriceAction,
   setInternalNoteAction,
+  setGuestPhoneSharedAction,
+  setPartnerPaidAction,
   setRequestStatusAction,
   type RequestActionState,
 } from "@/app/admin/conciergerie/demandes/actions";
@@ -233,5 +236,90 @@ export function InternalNoteForm({ requestId, note, t }: { requestId: string; no
         {t.saveNote}
       </button>
     </form>
+  );
+}
+
+type PT = StaffMessages["concierge"]["portal"];
+
+/**
+ * V2-2, portail partenaires: assign the request in the partner's space (needs an active access), choose whether their
+ * space shows the guest's phone, the reason of a refusal from the space, the payment of the partner's price.
+ */
+export function PartnerPortalRequest(props: {
+  requestId: string;
+  partnerId: string;
+  partnerName: string;
+  accounts: number;
+  canSend: boolean;
+  guestPhoneShared: boolean;
+  refusalReason: string | null;
+  canMarkPaid: boolean;
+  paidOn: string | null;
+  t: PT;
+}) {
+  const { t } = props;
+  const { pending, state, run } = useRun();
+  const [share, shareAction, sharing] = useActionState<RequestActionState, FormData>(setGuestPhoneSharedAction.bind(null, props.requestId), {});
+  const shareId = useId();
+  return (
+    <section className={`${card} space-y-3`} aria-labelledby="portal-req-title" data-testid="request-partner-portal">
+      <h2 id="portal-req-title" className="text-title-s font-semibold">
+        {t.title}
+      </h2>
+      <Feedback state={state.error || state.message ? state : share} />
+      {props.canSend &&
+        (props.accounts > 0 ? (
+          <div className="space-y-2">
+            <p className="text-caption text-ink-muted">{fill(t.assignHelp, { name: props.partnerName })}</p>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run(() => markSentAction(props.requestId, "PORTAL"))}
+              className="inline-flex h-11 items-center gap-2 rounded-sm bg-brand px-4 font-semibold text-white hover:bg-brand-strong disabled:opacity-60"
+            >
+              <LayoutDashboard className="size-4" aria-hidden="true" />
+              {t.assign}
+            </button>
+          </div>
+        ) : (
+          <p className="text-ink-muted">
+            {t.noPortal}{" "}
+            <Link href={`/admin/conciergerie/gestion/partenaires/${props.partnerId}`} className="font-semibold underline underline-offset-2">
+              {t.partnerPage}
+            </Link>
+          </p>
+        ))}
+      <form action={shareAction} className="space-y-2 border-t border-line-soft pt-3">
+        <div className="flex items-start gap-2">
+          <input id={shareId} type="checkbox" name="shared" defaultChecked={props.guestPhoneShared} className="mt-1 size-5 accent-brand" />
+          <label htmlFor={shareId} className="font-medium">
+            {t.sharePhone}
+            <span className="block text-caption font-normal text-ink-muted">{t.sharePhoneHelp}</span>
+          </label>
+        </div>
+        <button type="submit" disabled={sharing} className="inline-flex h-10 items-center rounded-sm border border-ink bg-white px-4 font-semibold text-ink hover:bg-surface-2 disabled:opacity-60">
+          {t.saveShare}
+        </button>
+      </form>
+      {props.refusalReason && (
+        <p className="border-t border-line-soft pt-3" data-testid="request-refusal-reason">
+          <span className="block text-caption text-ink-muted">{t.refusalReason}</span>
+          {props.refusalReason}
+        </p>
+      )}
+      {(props.canMarkPaid || props.paidOn) && (
+        <div className="space-y-2 border-t border-line-soft pt-3" data-testid="request-partner-payment">
+          <p className="font-medium">{props.paidOn ? fill(t.partnerPaidOn, { date: props.paidOn }) : t.partnerUnpaid}</p>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => run(() => setPartnerPaidAction(props.requestId, !props.paidOn))}
+            className="inline-flex h-10 items-center rounded-sm border border-ink bg-white px-4 font-semibold text-ink hover:bg-surface-2 disabled:opacity-60"
+          >
+            {props.paidOn ? t.cancelRequestPaid : t.markRequestPaid}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

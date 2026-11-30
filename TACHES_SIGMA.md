@@ -213,10 +213,10 @@ Même règles : un lot à la fois, tout vert avant le suivant.
 - [ ] Rapprochement automatique des paiements avec les finances du lot 6, avec tests.
 
 ### V2-2 — Portail partenaires
-- [ ] Rôle PARTNER (loueurs de voitures, guides, chefs, transporteurs).
-- [ ] Le partenaire reçoit les demandes, accepte ou refuse, et confirme la prestation.
-- [ ] Il voit ses prestations et ses montants dus, mais jamais les données des autres partenaires ni la marge de Sigma.
-- [ ] Relevé mensuel par partenaire.
+- [x] Rôle PARTNER (loueurs de voitures, guides, chefs, transporteurs). *Décembre 2026 : compte rattaché à un partenaire de la conciergerie d'une seule organisation, invité depuis la fiche du partenaire (pas d'inscription publique), double authentification facultative ; espace /partenaire en français, arabe, anglais et espagnol.*
+- [x] Le partenaire reçoit les demandes, accepte ou refuse, et confirme la prestation. *« Transmettre via l'espace partenaire » + e-mail aux accès du partenaire (si un fournisseur est branché) ; refus avec raison ; chaque action reflétée dans la demande et journalisée.*
+- [x] Il voit ses prestations et ses montants dus, mais jamais les données des autres partenaires ni la marge de Sigma. *Ni le prix de vente, ni les coordonnées du voyageur (prénom seulement ; téléphone si l'associé le partage pour une demande). Tests d'isolation entre partenaires, organisations et rôles, aussi par la sécurité au niveau des lignes.*
+- [x] Relevé mensuel par partenaire. *Page et PDF ; les règlements aux partenaires sont seulement marqués « payé » par l'associé (par demande ou par mois) : pas de registre des virements ni d'écriture de décaissement au journal.*
 
 ### V2-3 — Site de réservation directe complet
 - [x] Construire la page détaillée du logement, qui manque dans le clone : photos, équipements, carte, règles, avis, calendrier et prix. *Fait en avance pendant la V1 (novembre 2026) : `/logements/[id]`, plan approximatif du quartier, détail du prix avec taxe de séjour, demande de réservation directe sans paiement en ligne.*

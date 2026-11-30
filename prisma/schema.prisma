@@ -162,11 +162,14 @@ model Organization {
 
 /// ADMIN = associé, AGENT = agent terrain, OWNER = propriétaire: members of one organization.
 /// GUEST = voyageur, the only role a sign-up can get.
+/// PARTNER = a conciergerie partner's account (V2-2, portail partenaires): a member of one organization, linked to one
+/// of its partners (User.partnerId), invited from the partner's page; it only reaches /partenaire.
 enum Role {
   ADMIN
   AGENT
   OWNER
   GUEST
+  PARTNER
 }
 
 model User {
@@ -192,6 +195,11 @@ model User {
   /// The back-office's language for this member (fr, ar or en: users_interface_locale_check), chosen by the member in
   /// the team space (lib/i18n/staff). French by default; free-text data (listing names, notes) is never translated.
   interfaceLocale  String        @default("fr")
+  /// V2-2: the partner of the organization this PARTNER account works for; set exactly for role PARTNER
+  /// (users_partner_check), same organization (composite foreign key). Never changed: a partner's account is invited
+  /// for one partner, and leaves by deactivation.
+  partnerId        String?
+  partner          Partner?      @relation("PartnerUsers", fields: [partnerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -227,6 +235,7 @@ model User {
   /// Target of listings' (ownerId, organizationId) foreign key: an owner is always in the listing's organization.
   @@unique([id, organizationId])
   @@index([organizationId])
+  @@index([partnerId])
   @@map("users")
 }
 
@@ -293,7 +302,9 @@ model TwoFactor {
   @@map("two_factors")
 }
 
-/// An ADMIN's invitation to join their organization as OWNER, AGENT or ADMIN (never GUEST: invitations_role_check).
+/// An ADMIN's invitation to join their organization as OWNER, AGENT, ADMIN or PARTNER (never GUEST: invitations_role_check).
+/// A PARTNER invitation names the partner the account will work for (partnerId, exactly for PARTNER:
+/// invitations_partner_check); it is made from that partner's page (V2-2).
 /// The link holds a random token shown once to the admin; only its SHA-256 is stored (tokenHash). Single use:
 /// accepting sets acceptedAt; revoking sets revokedAt; resending replaces tokenHash and expiresAt, so older links stop
 /// working. At most one open invitation (not accepted, not revoked) per organization and e-mail
@@ -307,6 +318,8 @@ model Invitation {
   role           Role
   /// Optional, for the WhatsApp share link; copied to the account at acceptance if it has none.
   phone          String?
+  partnerId      String?
+  partner        Partner?     @relation(fields: [partnerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   tokenHash      String       @unique
   expiresAt      DateTime
   invitedById    String?
@@ -320,6 +333,7 @@ model Invitation {
 
   @@index([organizationId, createdAt])
   @@index([organizationId, email])
+  @@index([partnerId])
   @@map("invitations")
 }
 
@@ -1808,10 +1822,13 @@ enum ServiceCategory {
 }
 
 /// How a partner prefers to receive a request: the back-office offers that link first (wa.me, mailto:, tel:).
+/// PORTAL (V2-2) is only a way a request was sent (ServiceRequest.sentVia): assigned in the partner's space
+/// (/partenaire), never a partner's preferred channel (partners_contact_check).
 enum PartnerChannel {
   WHATSAPP
   EMAIL
   PHONE
+  PORTAL
 }
 
 /// How a service's price is counted (lib/concierge/pricing.ts): per unit, per person, per day, per trip, or on quote
@@ -1862,8 +1879,11 @@ model Partner {
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
-  services Service[]
-  requests ServiceRequest[]
+  services    Service[]
+  requests    ServiceRequest[]
+  /// V2-2: the partner's accounts on the portal (role PARTNER) and the invitations to it.
+  users       User[]           @relation("PartnerUsers")
+  invitations Invitation[]
 
   @@unique([id, organizationId])
   @@index([organizationId, active])
@@ -1973,6 +1993,16 @@ model ServiceRequest {
   /// Lot 9b: snapshot of the service's stayAdjustment when it was asked (an early check-in or late check-out: the
   /// arrival or departure moves to serviceDate at startMinutes); null for any other service.
   stayAdjustment    StayAdjustment?
+  /// V2-2, portail partenaires: whether the partner's space shows the guest's phone for this request (contactPhone).
+  /// Off by default: the organization stays the guest's single contact; an associé turns it on (audited).
+  guestPhoneShared  Boolean               @default(false)
+  /// The reason the partner gave when refusing from their space (1–500 characters, only on a REFUSED request).
+  refusalReason     String?
+  /// The partner's price paid to the partner, recorded by an associé on a DONE request, and who (plain id). Both or
+  /// neither (service_requests_partner_paid_check). Not a journal entry: the partner's cost is in the journal
+  /// (SERVICE_PARTNER_COST, when DONE); this only follows what is still to pay the partner.
+  partnerPaidAt     DateTime?
+  partnerPaidById   String?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 
@@ -1982,6 +2012,7 @@ model ServiceRequest {
   @@index([serviceId])
   @@index([partnerId])
   @@index([upsellOfferId])
+  @@index([organizationId, partnerId, serviceDate])
   @@map("service_requests")
 }
 

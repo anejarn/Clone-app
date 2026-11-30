@@ -26,8 +26,11 @@ import { AppError } from "./errors";
  */
 
 export interface Authorized {
-  /** locale: the member's back-office language (users.interfaceLocale), French when absent. */
-  user: { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean; locale?: StaffLocale };
+  /**
+   * locale: the member's back-office language (users.interfaceLocale), French when absent. partnerId: the partner a
+   * PARTNER account works for (V2-2), always set for that role and only for it.
+   */
+  user: { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean; locale?: StaffLocale; partnerId?: string | null };
   organizationId: string;
 }
 
@@ -59,6 +62,9 @@ export async function checkAccess(roles: readonly Role[], opts: AccessOptions = 
   const { id, name, email, organizationId, twoFactorEnabled } = session.user;
   const role = session.user.role as Role;
   if (!roles.includes(role) || !organizationId) return { ok: false, reason: "FORBIDDEN" };
+  // V2-2: a partner's account without its partner (never, by users_partner_check) gets nothing.
+  const partnerId = (session.user as { partnerId?: unknown }).partnerId;
+  if (role === "PARTNER" && (typeof partnerId !== "string" || !partnerId)) return { ok: false, reason: "FORBIDDEN" };
   if (TWO_FACTOR_ROLES.includes(role) && !twoFactorEnabled && !opts.allowWithoutTwoFactor) {
     return { ok: false, reason: "TWO_FACTOR_REQUIRED" };
   }
@@ -66,7 +72,11 @@ export async function checkAccess(roles: readonly Role[], opts: AccessOptions = 
   const locale = staffLocale((session.user as { interfaceLocale?: unknown }).interfaceLocale);
   // Business errors thrown later in this request (AppError) are written in the member's language.
   if ((STAFF_ROLES as readonly Role[]).includes(role)) bindRequestStaffLocale(locale);
-  return { ok: true, user: { id, name, email, role, twoFactorEnabled: !!twoFactorEnabled, locale }, organizationId };
+  return {
+    ok: true,
+    user: { id, name, email, role, twoFactorEnabled: !!twoFactorEnabled, locale, ...(role === "PARTNER" && { partnerId: partnerId as string }) },
+    organizationId,
+  };
 }
 
 function enforceOnPage(result: AccessResult, next: string): Authorized {
@@ -97,6 +107,37 @@ export const OWNER_PORTAL_PATH = "/proprietaire";
  */
 export async function requireOwnerPage(href: string = OWNER_PORTAL_PATH, opts: Pick<AccessOptions, "headers"> = {}): Promise<Authorized> {
   return enforceOnPage(await checkAccess(["OWNER"], opts), href.startsWith(OWNER_PORTAL_PATH) ? href : OWNER_PORTAL_PATH);
+}
+
+/** The partner portal (/partenaire, V2-2). */
+export const PARTNER_PORTAL_PATH = "/partenaire";
+
+/** What every partner-portal query is confined to: the organization (row-level security) and the partner. */
+export interface PartnerViewer {
+  userId: string;
+  organizationId: string;
+  partnerId: string;
+}
+
+export interface PartnerAuthorized extends Authorized {
+  viewer: PartnerViewer;
+}
+
+function asPartner(a: Authorized): PartnerAuthorized {
+  return { ...a, viewer: { userId: a.user.id, organizationId: a.organizationId, partnerId: a.user.partnerId! } };
+}
+
+/**
+ * A page of the partner portal: PARTNER of an organization only, with its partner (anonymous → /login?next=<href>,
+ * any other role → 404). Double authentification is optional for partners, as for owners (/partenaire/securite).
+ */
+export async function requirePartnerPage(href: string = PARTNER_PORTAL_PATH, opts: Pick<AccessOptions, "headers"> = {}): Promise<PartnerAuthorized> {
+  return asPartner(enforceOnPage(await checkAccess(["PARTNER"], opts), href.startsWith(PARTNER_PORTAL_PATH) ? href : PARTNER_PORTAL_PATH));
+}
+
+/** A server action or Route Handler of the partner portal: AppError 401 / 403 otherwise. */
+export async function requirePartnerAction(opts: Pick<AccessOptions, "headers"> = {}): Promise<PartnerAuthorized> {
+  return asPartner(enforceAsError(await checkAccess(["PARTNER"], opts)));
 }
 
 function enforceAsError(result: AccessResult): Authorized {

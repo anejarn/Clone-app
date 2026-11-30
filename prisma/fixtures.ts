@@ -727,6 +727,12 @@ export const DEMO_CHECKIN = {
  * Demo partners of the conciergerie: FICTITIOUS businesses (names marked « démo »), numbers in the +212 600 00x xxx
  * block already used for the demo conciergerie (not real lines) and addresses under demo.sigma.test (never delivered).
  */
+/**
+ * V2-2, portail partenaires: a demo account of the hammam partner (role PARTNER), password DEMO_PASSWORD, no double
+ * authentification (optional for partners). Fictitious person; its partner is « Hammam des Jardins (démo) ».
+ */
+export const DEMO_PARTNER_LOGIN = { id: "partner_hammam", name: "Leïla Benali", email: "hammam-partenaire@demo.sigma.test", partnerId: "ptn_demo_hammam" } as const;
+
 export const DEMO_PARTNERS = [
   { id: "ptn_demo_auto", name: "Atlas Autos (démo)", type: "CAR" as const, whatsapp: "+212600000101", phone: "+212600000101", email: "atlas-autos@demo.sigma.test", preferredChannel: "WHATSAPP" as const, notes: "Partenaire fictif de démonstration. Livraison possible au logement." },
   { id: "ptn_demo_excursions", name: "Excursions de l'Atlas (démo)", type: "ACTIVITY" as const, whatsapp: "+212600000102", phone: null, email: "excursions@demo.sigma.test", preferredChannel: "WHATSAPP" as const, notes: "Partenaire fictif. Départs à 8 h depuis le logement." },

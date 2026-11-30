@@ -156,6 +156,7 @@ export async function getOrgUser(organizationId: string, id: string) {
       deactivatedAt: true,
       createdAt: true,
       _count: { select: { listings: true, sessions: true } },
+      partner: { select: { id: true, name: true } },
       invitationsAccepted: {
         where: { organizationId },
         select: { acceptedAt: true, invitedBy: { select: { name: true } } },
@@ -194,12 +195,15 @@ async function findTarget(tx: Prisma.TransactionClient, organizationId: string, 
 /** Changes a member's role at once (their sessions are revoked). Returns whether anything changed. */
 export async function changeUserRole(actor: Authorized, userId: string, role: Role): Promise<{ changed: boolean; self: boolean }> {
   const { organizationId } = actor;
+  // V2-2: a partner's account is made by an invitation from the partner's page (it names the partner), never here.
+  if (role === "PARTNER") throw new AppError(422, "PARTNER_ROLE", "Un accès partenaire s'ouvre par une invitation depuis la fiche du partenaire (Conciergerie → Partenaires).");
   return db.$transaction(async (tx) => {
     await lockMembers(tx, organizationId);
     const target = await findTarget(tx, organizationId, userId);
     if (target.role === role) return { changed: false, self: target.id === actor.user.id };
     await assertRoleChangeAllowed(tx, target, role);
-    await tx.user.update({ where: { id: target.id }, data: { role } });
+    // A partner's account given another role leaves its partner (users_partner_check).
+    await tx.user.update({ where: { id: target.id }, data: { role, ...(target.role === "PARTNER" && { partnerId: null }) } });
     // Field tasks are for ADMIN and AGENT only (tasks_assignee_check): an owner or guest gives theirs back.
     if (role !== "ADMIN" && role !== "AGENT") await releaseOpenTasks(tx, organizationId, target.id);
     await revokeSessions(tx, target.id);
@@ -332,6 +336,14 @@ export async function listInvitations(organizationId: string, now = new Date()):
   }));
 }
 
+/** V2-2: an invitation to a partner's space, made from the partner's page. */
+export interface PartnerInviteInput {
+  email: string;
+  phone: string | null;
+  role: "PARTNER";
+  partnerId: string;
+}
+
 export interface IssuedInvitation {
   id: string;
   email: string;
@@ -347,18 +359,26 @@ export interface IssuedInvitation {
  * or has an invitation still pending (resend or revoke it). An expired open invitation for the same address is
  * renewed. Accounts outside the organization are not revealed: the check happens at acceptance.
  */
-export async function createInvitation(actor: Authorized, input: InviteInput, now = new Date()): Promise<IssuedInvitation> {
+export async function createInvitation(actor: Authorized, input: InviteInput | PartnerInviteInput, now = new Date()): Promise<IssuedInvitation> {
   const { organizationId } = actor;
   const token = generateInvitationToken();
+  const partnerId = input.role === "PARTNER" ? input.partnerId : null;
   const data = {
     role: input.role,
     phone: input.phone,
+    partnerId,
     tokenHash: hashInvitationToken(token),
     expiresAt: invitationExpiry(now),
     invitedById: actor.user.id,
   };
   const inv = await db.$transaction(async (tx) => {
     await lockMembers(tx, organizationId);
+    if (partnerId) {
+      // V2-2: the partner must be an active partner of the organization (else « introuvable », like another's).
+      const partner = await tx.partner.findFirst({ where: { id: partnerId, organizationId }, select: { active: true } });
+      if (!partner) throw new AppError(404, "NOT_FOUND", "Partenaire introuvable.");
+      if (!partner.active) throw new AppError(409, "PARTNER_INACTIVE", "Ce partenaire est désactivé : réactivez-le avant de l'inviter.");
+    }
     const member = await tx.user.findFirst({
       where: { email: input.email, organizationId },
       select: { role: true },
@@ -393,7 +413,7 @@ export async function createInvitation(actor: Authorized, input: InviteInput, no
       action: "invitation.created",
       targetType: "invitation",
       targetId: row.id,
-      details: { email: row.email, role: row.role },
+      details: { email: row.email, role: row.role, ...(partnerId && { partnerId }) },
     });
     return row;
   });
@@ -434,7 +454,7 @@ export async function resendInvitation(actor: Authorized, invitationId: string, 
       action: "invitation.resent",
       targetType: "invitation",
       targetId: row.id,
-      details: { email: row.email },
+      details: { email: row.email, ...(row.partnerId && { partnerId: row.partnerId }) },
     });
     return row;
   });
@@ -469,7 +489,7 @@ export async function revokeInvitation(actor: Authorized, invitationId: string):
       action: "invitation.revoked",
       targetType: "invitation",
       targetId: found.id,
-      details: { email: found.email },
+      details: { email: found.email, ...(found.partnerId && { partnerId: found.partnerId }) },
     });
     return { changed: true };
   });

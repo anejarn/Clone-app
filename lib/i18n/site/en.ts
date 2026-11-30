@@ -144,6 +144,7 @@ export const en: SiteMessages = {
       signedInAs: "You are signed in as <b>{name}</b>.",
       homeTeam: "Team space",
       homeOwner: "My owner space",
+      homePartner: "My partner space",
       homeTrips: "My stays",
       signOut: "Sign out",
       twoFactorTitle: "Two-factor authentication",

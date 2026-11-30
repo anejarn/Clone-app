@@ -56,6 +56,7 @@ Mot de passe de tous les comptes de démonstration : `sigma-demo-2026`.
 | `hassan.benjelloun@demo.sigma.test` | propriétaire | aucune (facultative, proposée dans son espace) |
 | `nadia.elfassi@demo.sigma.test` | propriétaire (un 2e, pour vérifier qu'il ne voit pas les données de Hassan) | aucune |
 | `voyageur1@demo.sigma.test` | voyageur | aucune |
+| `hammam-partenaire@demo.sigma.test` | partenaire de la conciergerie (V2 : « Hammam des Jardins (démo) ») | aucune (facultative, proposée dans son espace) |
 
 Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relance `pnpm db:seed`.
 
@@ -70,7 +71,7 @@ Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relan
 - **Amine et agent1** demandent un code de secours : `demo0-00001`, puis `demo0-00002`… Chaque code ne sert qu'une fois ; `pnpm db:seed` les remet tous à neuf.
 - **Depuis un téléphone** (même Wi-Fi) : mets l'adresse de l'ordinateur sur le réseau local dans `BETTER_AUTH_URL` (par ex. `http://192.168.1.20:3000`), relance `pnpm dev` et ouvre cette adresse sur le téléphone.
 - **« Trop de tentatives »** : attends une minute avant de réessayer (limite de tentatives de connexion).
-- Déjà connecté·e, la page de connexion propose ton espace : « Espace équipe » (associé, agent), « Mon espace propriétaire » (propriétaire) ou « Mes séjours » (voyageur).
+- Déjà connecté·e, la page de connexion propose ton espace : « Espace équipe » (associé, agent), « Mon espace propriétaire » (propriétaire), « Mon espace partenaire » (partenaire) ou « Mes séjours » (voyageur).
 
 ## 4. Quoi tester (V1.0 et V1.1)
 
@@ -247,6 +248,21 @@ L'IA (fournisseur DeepSeek) a besoin de la clé **`DEEPSEEK_API_KEY`** sur le se
 6. De retour dans **Paramètres → IA** : l'utilisation du mois (requêtes, jetons, **coût réel** en dollars), par fonction, et le **journal** des 30 dernières demandes (qui, quoi, résultat, jetons, coût, nombre de valeurs masquées ; jamais les textes). Mets le quota de requêtes à la valeur déjà utilisée : la demande suivante est refusée (« Quota d'IA du mois atteint »).
 7. Avec `agent1@demo.sigma.test` : ni Paramètres, ni Textes (IA), ni Messagerie, ni Avis.
 
+### Tester le portail partenaires (V2)
+
+Premier lot de la V2 (V2-2). Le partenaire (loueur de voitures, guide, chef, transporteur, hammam…) a son propre espace, **/partenaire**, en français, arabe (de droite à gauche), anglais et espagnol. Compte de démonstration : `hammam-partenaire@demo.sigma.test`, mot de passe `sigma-demo-2026` (partenaire « Hammam des Jardins (démo) »). Après `git pull` : `pnpm db:deploy`, puis `pnpm db:seed` (le compte est créé par le seed).
+
+1. Connecte-toi avec `hammam-partenaire@demo.sigma.test` : tu arrives sur **/partenaire**. En « À réaliser », le hammam de la démo (séjour en cours, aujourd'hui à 18:00). Ouvre-le : date, heure, **lieu de rendez-vous** (adresse du logement), nombre de personnes, options, **prénom** du client, sa note, **ton montant** (prix partenaire). Jamais : le prix de vente, la marge, le nom complet, l'e-mail ou le téléphone du client, ni les demandes des autres partenaires. Clique sur **ع** (arabe, de droite à gauche), **EN**, **ES**.
+2. Dans un autre navigateur (ou fenêtre privée), un voyageur demande un **hammam** depuis le guide du séjour en cours (http://localhost:3000/guide/demo-guide-current-stay-0000000000000000000), pour demain.
+3. Avec `amine@demo.sigma.test`, **Conciergerie → Demandes** : ouvre la demande. Le cadre **Espace partenaire** propose « **Transmettre via l'espace partenaire** » (les accès du partenaire sont prévenus par e-mail si un fournisseur d'e-mail est branché ; sinon rien ne part, la demande apparaît quand même dans son espace). Les boutons WhatsApp / e-mail habituels restent possibles. Case « Montrer le téléphone du voyageur au partenaire » : décochée par défaut (Sigma reste le seul interlocuteur du voyageur).
+4. Retour sur l'espace partenaire : la demande est dans « À répondre ». **Accepter la demande** (elle devient « Confirmée » côté équipe), ou **Refuser la demande** avec une raison (visible par l'équipe sur la demande). Une demande sur devis sans prix ne peut pas être acceptée tant que l'équipe n'a pas fixé le prix.
+5. Une fois acceptée : **Confirmer : prestation réalisée**. Côté équipe, la demande passe « Réalisée » (sa marge et le coût partenaire vont au journal financier, comme quand l'associé la marque réalisée) ; le **Journal** de la demande et l'**Activité du partenaire** (sur sa fiche) montrent qui a accepté, refusé, confirmé, et quand.
+6. Espace partenaire → **Relevés** : un relevé par mois de prestation (prestations réalisées, montant de chacune, total, payé, reste dû), **Télécharger le PDF**. L'accueil affiche le « Restant dû ».
+7. Avec Amine, **Conciergerie → Partenaires et services → Hammam des Jardins (démo)**, cadre **Espace partenaire** : les accès (dernière connexion, « Retirer l'accès »), **Inviter un accès** (e-mail : lien personnel valable 7 jours, à copier ou partager sur WhatsApp ; c'est le même parcours que les invitations d'Utilisateurs, mais avec le rôle partenaire), les invitations en cours (Renvoyer, Révoquer), et **Prestations réalisées et montants dus** par mois avec « **Marquer le mois payé** » (le partenaire voit alors « Payé le … »). Sur une demande réalisée, « Marquer payé au partenaire » fait la même chose pour une seule demande.
+8. Isolation : un partenaire n'ouvre ni /admin ni /proprietaire (« Page introuvable ») ; l'adresse d'une demande d'un autre partenaire affiche « Demande introuvable ». La double authentification est facultative (Espace partenaire → Sécurité), comme pour les propriétaires.
+
+Limites de ce lot : le règlement des partenaires est seulement **marqué** payé (qui, quand) ; il n'y a pas de registre de virements aux partenaires ni d'écriture de décaissement au journal (le coût partenaire y est déjà depuis la réalisation). Le message WhatsApp / e-mail prérempli de la V1 contient toujours le téléphone du voyageur (envoi manuel par l'associé) ; seul l'espace partenaire le masque par défaut. Les e-mails aux partenaires sont en français.
+
 ## 5. Valeurs provisoires à confirmer avant la vraie mise en service
 
 - Délai de conservation des pièces d'identité (365 jours provisoire) — avocat / CNDP.
@@ -256,6 +272,7 @@ L'IA (fournisseur DeepSeek) a besoin de la clé **`DEEPSEEK_API_KEY`** sur le se
 - Partenaires, services et prix de la conciergerie (ceux de la démo sont fictifs) ; envoi automatique aux partenaires dès qu'un fournisseur WhatsApp / e-mail est choisi.
 - Règles financières (à valider avec le comptable) : commission calculée sur le revenu net des frais de plateforme, hors ménage et taxe de séjour ; ménage gardé par Sigma par défaut ; séjour à cheval réparti par nuits ; frais de plateforme par défaut (Airbnb 15,5 %, Booking.com 17 %, Agoda 18 %, Trip.com 15 %, Expedia 15 %) ; taux de change à retenir ; taxe de séjour comptée comme collectée par Sigma pour toutes les réservations ; annulation = rien gardé sauf saisie.
 - En-tête des relevés (raison sociale, ICE, RC, IF, logo) et textes arabes de l'espace propriétaire à relire par un arabophone.
+- Portail partenaires (V2) : textes arabe et espagnol de l'espace partenaire à relire ; façon de régler les partenaires (virement, espèces) et éventuel registre des paiements ; partage du téléphone du voyageur avec le partenaire (loi 09-08 : à valider).
 - Choix à faire : hébergeur (et pays des données), fournisseur e-mail / WhatsApp (WhatsApp Business : webhook `/api/messaging/whatsapp` prêt, désactivé), service de réception des e-mails de réservation, service de traduction (messagerie).
 - Textes des messages automatiques (modèles Sigma fr/es/en à relire) et leurs heures d'envoi. En français, une espace (fine) insécable précède « ! ? ; : » ; elle est gardée telle quelle à l'envoi.
 - Ventes au bon moment : temps de préparation entre deux séjours (180 minutes), services et prix proposés à chaque moment (démo fictive), textes des propositions dans les messages.

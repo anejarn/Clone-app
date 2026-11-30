@@ -11,11 +11,11 @@ export const STAFF_TOTP_SECRET = "integration-totp-secret-0123456789";
 let hash: Promise<string> | undefined;
 let n = 0;
 
-export async function makeMember(opts: { role: Role; organizationId: string | null; twoFactor?: boolean; name?: string }) {
+export async function makeMember(opts: { role: Role; organizationId: string | null; twoFactor?: boolean; name?: string; partnerId?: string }) {
   n += 1;
   const email = `${opts.role.toLowerCase()}-${Date.now()}-${n}@test.sigma.test`;
   const user = await db.user.create({
-    data: { name: opts.name ?? `Test ${opts.role}`, email, role: opts.role, organizationId: opts.organizationId, emailVerified: true },
+    data: { name: opts.name ?? `Test ${opts.role}`, email, role: opts.role, organizationId: opts.organizationId, emailVerified: true, partnerId: opts.partnerId ?? null },
   });
   hash ??= hashPassword(STAFF_PASSWORD);
   await db.account.create({ data: { id: `acc_${user.id}`, accountId: user.id, providerId: "credential", userId: user.id, password: await hash } });

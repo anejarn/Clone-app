@@ -35,6 +35,8 @@ export const auth = betterAuth({
       deactivatedAt: { type: "date", input: false, required: false, defaultValue: null },
       // The back-office's language (lib/i18n/staff), changed by the member from the team space only.
       interfaceLocale: { type: "string", input: false, required: false, defaultValue: "fr" },
+      // V2-2: the partner a PARTNER account works for (set at invitation, never by the client); read by checkAccess.
+      partnerId: { type: "string", input: false, required: false, defaultValue: null },
     },
   },
   databaseHooks: {

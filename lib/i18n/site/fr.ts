@@ -151,6 +151,7 @@ export const fr = {
       signedInAs: "Vous êtes connecté·e en tant que <b>{name}</b>.",
       homeTeam: "Espace équipe",
       homeOwner: "Mon espace propriétaire",
+      homePartner: "Mon espace partenaire",
       homeTrips: "Mes séjours",
       signOut: "Déconnexion",
       twoFactorTitle: "Double authentification",
