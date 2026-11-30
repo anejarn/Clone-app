@@ -128,7 +128,7 @@ export function Indicators({ data, locale = "fr" }: { data: DashboardIndicators;
         {m.cancelledRetainedCents > 0 && fill(t.retained, { amount: formatMad(m.cancelledRetainedCents) })}
       </p>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <section aria-labelledby="by-source-title">
           <h3 id="by-source-title" className="mb-3 text-title-s font-semibold">
             {t.bySource}

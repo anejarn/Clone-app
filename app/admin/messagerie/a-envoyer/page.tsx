@@ -72,7 +72,7 @@ async function Content() {
                   </div>
                 </div>
                 {m.subject && <p className="mt-2 font-semibold">{m.subject}</p>}
-                <p className="mt-2 whitespace-pre-wrap rounded-sm bg-surface-2 p-3 text-caption" data-testid="to-send-text">
+                <p className="mt-2 whitespace-pre-wrap break-words rounded-sm bg-surface-2 p-3 text-caption" data-testid="to-send-text">
                   {m.text}
                 </p>
                 {m.auto && m.auto.missing.length > 0 && <p className="mt-1 text-caption text-error">{fill(s.missing, { fields: m.auto.missing.join(", ") })}</p>}

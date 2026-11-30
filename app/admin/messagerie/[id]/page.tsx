@@ -77,7 +77,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           {m.conversation.back}
         </Link>
       </p>
-      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="space-y-6">
           <section aria-labelledby="thread-title" className="rounded-lg border border-line bg-white p-4 md:p-6">
             <h2 id="thread-title" className="mb-3 text-title-s font-semibold">

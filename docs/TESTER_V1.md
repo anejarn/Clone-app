@@ -4,26 +4,44 @@ Ce guide couvre tout ce qui est livré : la V1.0 (louer sans double réservation
 
 ## 1. Installer (une seule fois)
 
-Il faut : Node 22.18 ou plus récent, pnpm, Docker Desktop (pour Postgres) et Git.
+Il faut : Node 22.18 ou plus récent (version LTS de https://nodejs.org), pnpm (une fois Node installé : `npm install -g pnpm`), Docker Desktop (pour Postgres) et Git. Sous Windows, tape les commandes dans PowerShell ou Git Bash ; sous Mac, dans Terminal.
+
+Ouvre Docker Desktop et attends qu'il soit prêt, puis tape les commandes **une par une** :
 
 ```bash
 git clone https://github.com/anejarn/Clone-app.git sigma
 cd sigma
 git checkout sigma/v1
 cp .env.example .env
-# Ouvre .env et mets une valeur dans BETTER_AUTH_SECRET (par ex. le résultat de : openssl rand -base64 32)
-docker compose up -d          # démarre Postgres
+docker compose up -d --wait
 pnpm install
-pnpm db:deploy && pnpm db:seed   # crée la base et les données de démonstration
+pnpm db:deploy
+pnpm db:seed
 ```
+
+- `cp .env.example .env` crée ton fichier de réglages. Ouvre ensuite `.env` avec un éditeur de texte et mets une longue phrase au hasard entre les guillemets de `BETTER_AUTH_SECRET` (par ex. `BETTER_AUTH_SECRET="sigma-test-cle-secrete-2026-marrakech"`). Ne touche pas au reste.
+- `docker compose up -d --wait` démarre Postgres (utilisateur `sigma`, mot de passe `sigma`, port 5432) et attend qu'il soit prêt.
+- `pnpm db:deploy` crée les tables ; `pnpm db:seed` charge les données de démonstration (quelques dizaines de secondes ; les lignes « … is not set: using the public development key » et « DeprecationWarning » sont normales).
 
 ## 2. Lancer
 
 ```bash
-pnpm dev        # le site : http://localhost:3000
-pnpm diagnostic # dans un 2e terminal : vérifie que tout est prêt et que la connexion marche
-pnpm worker     # dans un 2e terminal : synchronisation iCal et tâches de fond (facultatif pour tester)
+pnpm dev
 ```
+
+Attends « Ready », puis ouvre http://localhost:3000. La première ouverture de chaque page prend quelques secondes (c'est le mode développement). Laisse ce terminal ouvert ; pour arrêter le site : Ctrl+C. Si le terminal annonce un autre port que 3000 (« Port 3000 is in use »), un autre programme l'occupe : ferme-le et relance `pnpm dev`.
+
+Dans un 2e terminal (même dossier) :
+
+```bash
+pnpm diagnostic
+```
+
+Il vérifie que tout est prêt et que la connexion marche (« Tout est en ordre »).
+
+Facultatif, dans un 3e terminal : `pnpm worker` (synchronisation iCal, messages automatiques et tâches de fond). Tant qu'il ne tourne pas, la page http://localhost:3000/etat affiche « Synchronisation des calendriers » et « Tâches automatiques » en « Interrompu » : c'est normal sur ton ordinateur ; lance `pnpm worker` et recharge la page, tout passe à « Opérationnel ».
+
+Les jours suivants : ouvre Docker Desktop, puis `docker compose up -d --wait` et `pnpm dev` dans le dossier `sigma`.
 
 ## 3. Se connecter
 
@@ -47,7 +65,8 @@ Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relan
 
 - **« La base refuse le mot de passe »** (ou « Une erreur est survenue » à la connexion) : ta base Docker a été créée par une ancienne version. Recrée-la (cela efface seulement les données de démonstration) : `docker compose down -v`, `docker compose up -d`, `pnpm db:deploy`, `pnpm db:seed`.
 - **Ouvre exactement l'adresse de `BETTER_AUTH_URL`** (dans `.env`, par défaut `http://localhost:3000`). Une autre adresse de la même machine (`http://127.0.0.1:3000`) marche en développement, mais en cas de doute utilise celle-là. Si la page de connexion affiche « Chargement de la page… » et que le bouton reste grisé, la page n'a pas fini de se charger : recharge-la à la bonne adresse (le formulaire n'envoie jamais rien tant qu'elle n'est pas prête, et jamais le mot de passe dans l'adresse).
-- **Après chaque `git pull`** : `pnpm install && pnpm db:deploy && pnpm db:seed`.
+- **Après chaque `git pull`** : `pnpm install`, puis `pnpm db:deploy`, puis `pnpm db:seed`.
+- **Le code de secours est refusé dès le premier essai** : tu as rempli ou changé `BETTER_AUTH_SECRET` après `pnpm db:seed`. Relance `pnpm db:seed`, puis arrête (Ctrl+C) et relance `pnpm dev`.
 - **Amine et agent1** demandent un code de secours : `demo0-00001`, puis `demo0-00002`… Chaque code ne sert qu'une fois ; `pnpm db:seed` les remet tous à neuf.
 - **Depuis un téléphone** (même Wi-Fi) : mets l'adresse de l'ordinateur sur le réseau local dans `BETTER_AUTH_URL` (par ex. `http://192.168.1.20:3000`), relance `pnpm dev` et ouvre cette adresse sur le téléphone.
 - **« Trop de tentatives »** : attends une minute avant de réessayer (limite de tentatives de connexion).

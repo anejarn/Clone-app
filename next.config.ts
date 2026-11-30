@@ -14,6 +14,9 @@ const nextConfig: NextConfig = {
   ...(process.env.NEXT_OUTPUT === "standalone" && { output: "standalone" as const }),
   cacheComponents: true,
   ...(process.env.NODE_ENV !== "production" && { allowedDevOrigins: DEV_ORIGINS }),
+  // `pnpm dev` only: Next's floating badge sits in the bottom-left corner, over the back-office's language switch and
+  // the phone's bottom bar. Build and runtime errors still open their overlay.
+  devIndicators: false,
   partialPrefetching: true,
   turbopack: {
     rules: {
