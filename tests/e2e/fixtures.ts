@@ -33,6 +33,7 @@ export async function signUp(page: Page, name = "Camille") {
   await page.getByLabel("Adresse e-mail").fill(email);
   await page.getByLabel("Mot de passe").fill(PASSWORD);
   await page.getByRole("button", { name: "Créer mon compte" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  // The home page, at its French address (the test browsers ask for French).
+  await expect(page).toHaveURL(/\/fr$/);
   return email;
 }

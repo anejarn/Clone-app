@@ -3,7 +3,7 @@ import { requestReference } from "@/lib/concierge/catalog";
 import { readServiceOptions } from "@/lib/concierge/form";
 import { earliestDay } from "@/lib/concierge/request";
 import { todayInTimeZone } from "@/lib/dates";
-import { formatDate } from "@/lib/format";
+import { guestDate } from "@/lib/i18n/format";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ServiceCategory, ServicePricingModel, ServiceRequestStatus, StayAdjustment } from "@/lib/generated/prisma/enums";
 import type { GuestLocale } from "@/lib/i18n/locales";
@@ -141,7 +141,7 @@ export async function guestConcierge(
       if (!opts.open || asked.has(s.id)) continue;
       const f = await stayAdjustmentCheck(db, link.bookingId, s.stayAdjustment, s.stayAdjustMinutes);
       if (!f.ok || f.at.getTime() < opts.now.getTime() + s.leadTimeHours * 3_600_000) continue;
-      g.adjustment = { kind: s.stayAdjustment, day: iso(f.day), dateLabel: formatDate(f.day), time: formatTimeOfDay(f.minutes) };
+      g.adjustment = { kind: s.stayAdjustment, day: iso(f.day), dateLabel: guestDate(f.day, locale), time: formatTimeOfDay(f.minutes) };
     }
     shown.push(g);
   }
@@ -152,7 +152,7 @@ export async function guestConcierge(
       reference: requestReference(r.id),
       title: pickLocalized(r.service.title, locale)?.text ?? r.titleSnapshot,
       status: r.status,
-      date: formatDate(r.serviceDate),
+      date: guestDate(r.serviceDate, locale),
       time: formatTimeOfDay(r.startMinutes),
       persons: r.persons,
       quantity: r.quantity,

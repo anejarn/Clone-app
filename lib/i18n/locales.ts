@@ -1,11 +1,12 @@
 /**
- * Guest-facing languages (Lot 4: welcome guide). V1 has French (default), Spanish and English; the others planned in
- * CLAUDE.md (Dutch, German, Italian, Arabic, then simplified Chinese, Korean, Japanese) are added by giving them a
- * catalog in lib/i18n/messages/ and an entry below — Arabic with dir "rtl", which the pages already apply.
- * Pure: used by server pages, the back-office and the tests.
+ * Guest-facing languages: the public site, the booking tunnel, the guest account, the welcome guide, the online
+ * check-in and the guest messages. Seven languages: French (default and source), Spanish, English, Italian, Dutch,
+ * German and Arabic (right to left). The next ones planned in CLAUDE.md (simplified Chinese, Korean, Japanese) are
+ * added by giving them catalogs in lib/i18n/messages/ and lib/i18n/site/ and an entry below.
+ * Pure: used by the proxy, server pages, client components, the back-office and the tests.
  */
 
-export const GUEST_LOCALES = ["fr", "es", "en"] as const;
+export const GUEST_LOCALES = ["fr", "es", "en", "it", "nl", "de", "ar"] as const;
 export type GuestLocale = (typeof GUEST_LOCALES)[number];
 export const DEFAULT_GUEST_LOCALE: GuestLocale = "fr";
 
@@ -15,15 +16,40 @@ export interface LocaleInfo {
   /** Its name in French, for the back-office. */
   frenchName: string;
   dir: "ltr" | "rtl";
+  /** The BCP 47 tag given to Intl (dates, numbers, plural rules). */
+  intl: string;
+  /** The tag written in hreflang and Content-Language. */
+  hreflang: string;
 }
 
 export const LOCALE_INFO: Record<GuestLocale, LocaleInfo> = {
-  fr: { nativeName: "Français", frenchName: "Français", dir: "ltr" },
-  es: { nativeName: "Español", frenchName: "Espagnol", dir: "ltr" },
-  en: { nativeName: "English", frenchName: "Anglais", dir: "ltr" },
+  fr: { nativeName: "Français", frenchName: "Français", dir: "ltr", intl: "fr-FR", hreflang: "fr" },
+  es: { nativeName: "Español", frenchName: "Espagnol", dir: "ltr", intl: "es-ES", hreflang: "es" },
+  en: { nativeName: "English", frenchName: "Anglais", dir: "ltr", intl: "en-GB", hreflang: "en" },
+  it: { nativeName: "Italiano", frenchName: "Italien", dir: "ltr", intl: "it-IT", hreflang: "it" },
+  nl: { nativeName: "Nederlands", frenchName: "Néerlandais", dir: "ltr", intl: "nl-NL", hreflang: "nl" },
+  de: { nativeName: "Deutsch", frenchName: "Allemand", dir: "ltr", intl: "de-DE", hreflang: "de" },
+  ar: { nativeName: "العربية", frenchName: "Arabe", dir: "rtl", intl: "ar-MA", hreflang: "ar" },
 };
 
-/** Languages whose script runs right to left: the guide sets dir="rtl" for them (Arabic, later). */
+/**
+ * Where a text missing in `locale` is looked for: the language itself, then English, then French (the source, always
+ * complete). Used by the message catalogs and by the texts the team types in several languages.
+ */
+export function fallbackChain(locale: GuestLocale): GuestLocale[] {
+  return [...new Set<GuestLocale>([locale, "en", DEFAULT_GUEST_LOCALE])];
+}
+
+/** The cookie that remembers a visitor's language choice (set by the proxy and the language selector; one year). */
+export const GUEST_LOCALE_COOKIE = "sigma_lang";
+export const GUEST_LOCALE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+/** The request header by which the proxy tells the pages which language the address asked for (/es/… → "es"). */
+export const GUEST_LOCALE_HEADER = "x-sigma-locale";
+
+/** Languages in which the team answers guests (footer, help, guide): a fact about the team, not about the site. */
+export const HUMAN_SUPPORT_LOCALES: readonly GuestLocale[] = ["fr", "en", "es", "ar"];
+
+/** Languages whose script runs right to left: the pages set dir="rtl" for them (Arabic). */
 export const RTL_LANGUAGES = new Set(["ar", "fa", "he", "ur"]);
 
 export function isGuestLocale(v: unknown): v is GuestLocale {
@@ -68,6 +94,20 @@ export function parseAcceptLanguage(header: string | null | undefined): string[]
     entries.push({ tag, q, i });
   }
   return entries.sort((a, b) => b.q - a.q || a.i - b.i).map((e) => e.tag);
+}
+
+/** The first supported language of an Accept-Language header, if any. */
+export function acceptedLocale(acceptLanguage: string | null | undefined): GuestLocale | null {
+  for (const tag of parseAcceptLanguage(acceptLanguage)) {
+    const m = matchLocale(tag);
+    if (m) return m;
+  }
+  return null;
+}
+
+/** A visitor's language on the site: their remembered choice (cookie), else their browser's, else French. */
+export function visitorLocale(opts: { cookie?: string | null; acceptLanguage?: string | null }): GuestLocale {
+  return (isGuestLocale(opts.cookie) ? opts.cookie : null) ?? acceptedLocale(opts.acceptLanguage) ?? DEFAULT_GUEST_LOCALE;
 }
 
 /**

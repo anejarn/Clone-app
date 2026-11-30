@@ -1,3 +1,5 @@
+import { GUEST_LOCALES, isGuestLocale, type GuestLocale } from "@/lib/i18n/locales";
+import { readLocalized, type Localized } from "@/lib/i18n/localized";
 import "server-only";
 import { isAiLanguage, type AiLanguage } from "@/lib/ai/languages";
 import { LISTING_DESCRIPTION_MAX, LISTING_TITLE_MAX, listingTextMessages, parseListingText } from "@/lib/ai/prompts";
@@ -115,6 +117,14 @@ export async function acceptListingDraft(actor: Authorized, draftId: string, edi
     if (!d) throw DRAFT_NOT_FOUND();
     await tx.aiListingDraft.update({ where: { id: d.id }, data: { status: "ACCEPTED", title, description, reviewedById: actor.user.id, reviewedAt: new Date() } });
     if (d.locale === "fr") await tx.listing.update({ where: { id: d.listingId }, data: { title, description } });
+    else if (isGuestLocale(d.locale)) {
+      // A guest language: the validated text is what the public site shows in that language (lib/i18n/localized.ts).
+      const l = await tx.listing.findFirst({ where: { id: d.listingId, organizationId }, select: { titleTranslations: true, descriptionTranslations: true } });
+      await tx.listing.update({
+        where: { id: d.listingId },
+        data: { titleTranslations: { ...readLocalized(l?.titleTranslations), [d.locale]: title }, descriptionTranslations: { ...readLocalized(l?.descriptionTranslations), [d.locale]: description } },
+      });
+    }
     await recordAudit(tx, {
       organizationId,
       actorId: actor.user.id,
@@ -134,5 +144,44 @@ export async function rejectListingDraft(actor: Authorized, draftId: string): Pr
     if (!d) throw DRAFT_NOT_FOUND();
     await tx.aiListingDraft.update({ where: { id: d.id }, data: { status: "REJECTED", reviewedById: actor.user.id, reviewedAt: new Date() } });
     await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "ai.listing_draft_rejected", targetType: "listing", targetId: d.listingId, details: { draftId: d.id, locale: d.locale } });
+  });
+}
+
+export type ListingTranslations = Partial<Record<Exclude<GuestLocale, "fr">, { title: string; description: string }>>;
+
+/** The home's title and description in the other guest languages, as the team typed or accepted them. */
+export async function listingTranslations(actor: Authorized, listingId: string): Promise<{ title: Localized; description: Localized } | null> {
+  const l = await db.listing.findFirst({ where: { id: listingId, organizationId: actor.organizationId }, select: { titleTranslations: true, descriptionTranslations: true } });
+  return l && { title: readLocalized(l.titleTranslations), description: readLocalized(l.descriptionTranslations) };
+}
+
+/**
+ * Biens → a home → « Textes » → « Traductions »: replaces the title and description of the guest languages given
+ * (French is the fiche itself and is never touched here); a blank text removes that language, which then falls back
+ * to English, then French, on the public site. Lengths are checked by the action; they are cut here all the same.
+ */
+export async function saveListingTranslations(actor: Authorized, listingId: string, input: ListingTranslations): Promise<void> {
+  const { organizationId } = actor;
+  await db.$transaction(async (tx) => {
+    const l = await tx.listing.findFirst({ where: { id: listingId, organizationId }, select: { id: true, titleTranslations: true, descriptionTranslations: true } });
+    if (!l) throw new AppError(404, "NOT_FOUND", "Bien introuvable.");
+    const titles: Localized = readLocalized(l.titleTranslations);
+    const descriptions: Localized = readLocalized(l.descriptionTranslations);
+    const changed: string[] = [];
+    for (const locale of GUEST_LOCALES) {
+      if (locale === "fr") continue;
+      const given = input[locale];
+      if (!given) continue;
+      const title = given.title.replace(/\s+/g, " ").trim().slice(0, LISTING_TITLE_MAX);
+      const description = given.description.replace(/\r\n?/g, "\n").trim().slice(0, LISTING_DESCRIPTION_MAX);
+      if ((titles[locale] ?? "") !== title || (descriptions[locale] ?? "") !== description) changed.push(locale);
+      if (title) titles[locale] = title;
+      else delete titles[locale];
+      if (description) descriptions[locale] = description;
+      else delete descriptions[locale];
+    }
+    if (changed.length === 0) return;
+    await tx.listing.update({ where: { id: l.id }, data: { titleTranslations: titles, descriptionTranslations: descriptions } });
+    await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "listing.translations_updated", targetType: "listing", targetId: l.id, details: { languages: changed } });
   });
 }

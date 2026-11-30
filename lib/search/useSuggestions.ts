@@ -6,8 +6,10 @@ import type { Place } from "@/lib/types";
 const cache = new Map<string, Place[]>();
 
 /** Debounced /api/autosuggest lookup; only fetches while `enabled` (the destination panel is open). */
-export function useSuggestions(query: string, enabled: boolean) {
-  const key = query.trim().toLowerCase();
+export function useSuggestions(query: string, enabled: boolean, locale = "fr") {
+  const text = query.trim().toLowerCase();
+  // Suggestions are named in the page's language: one cache entry per language.
+  const key = `${locale}:${text}`;
   const [state, setState] = useState<{ key: string; places: Place[] } | null>(null);
 
   useEffect(() => {
@@ -15,7 +17,7 @@ export function useSuggestions(query: string, enabled: boolean) {
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/autosuggest?q=${encodeURIComponent(key)}`, { signal: ctrl.signal });
+        const res = await fetch(`/api/autosuggest?q=${encodeURIComponent(text)}${locale === "fr" ? "" : `&lang=${locale}`}`, { signal: ctrl.signal });
         if (!res.ok) return;
         const { places } = (await res.json()) as { places: Place[] };
         cache.set(key, places);
@@ -23,13 +25,13 @@ export function useSuggestions(query: string, enabled: boolean) {
       } catch {
         // Aborted or offline: keep the previous suggestions.
       }
-    }, key ? 120 : 0);
+    }, text ? 120 : 0);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [key, enabled]);
+  }, [key, text, locale, enabled]);
 
   const places = cache.get(key) ?? (state?.key === key ? state.places : undefined);
-  return { places: places ?? [], loading: enabled && places === undefined, forQuery: key };
+  return { places: places ?? [], loading: enabled && places === undefined, forQuery: text };
 }

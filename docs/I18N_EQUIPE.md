@@ -5,6 +5,7 @@ vocabulaire métier : « associé », « agent terrain », « autorisation 80-14
 
 ## Fonctionnement
 
+- L'espace équipe a ses trois langues (`STAFF_LOCALES` : fr, ar, en) ; le portail propriétaire a en plus l'espagnol.
 - Même mécanisme que le portail propriétaire (`lib/i18n/owner/`) : catalogues typés `lib/i18n/staff/fr.ts` (la
   **source**), `ar.ts`, `en.ts`. Une clé absente est une erreur de type, et `tests/unit/staff-i18n.test.ts` vérifie que
   les trois catalogues ont exactement les mêmes clés, aucune vide, et les mêmes variables `{…}`.
@@ -67,8 +68,8 @@ données, codes et valeurs au lieu de phrases) :
 - les valeurs des rappels de prix (« du 12/02 au 15/02 (nuits incluses) », « +10 % sur le prix de base ») ; les
   libellés et l'objet sont traduits à l'affichage ;
 - les libellés des écritures du journal financier et le message d'invitation envoyé à la personne invitée.
-La page de connexion reste en français : la langue du membre n'est pas connue avant la connexion (page commune avec
-les voyageurs et les propriétaires). Pour ajouter une page : `const t = staffMessages(access.user.locale)`, ses clés
+La page de connexion, commune avec les voyageurs et les propriétaires, suit la langue du site voyageur (sept langues,
+`docs/I18N_VOYAGEURS.md`) : la langue du membre n'est pas connue avant la connexion. Pour ajouter une page : `const t = staffMessages(access.user.locale)`, ses clés
 dans `fr.ts` puis `ar.ts` et `en.ts`, `locale` à `AdminPage`, les textes en propriétés aux composants client.
 `lib/i18n/staff/text.ts` a les formats sans catalogue pour le navigateur (`dateText`, `dateTimeText`, `priceText`,
 `madText`, `staffIntl`).

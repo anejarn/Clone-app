@@ -22,7 +22,8 @@ describe("owner catalogs", () => {
 
   it("negotiates the cookie's language, then the browser's, then French", () => {
     expect(negotiateOwnerLocale({ cookie: "ar" })).toBe("ar");
-    expect(negotiateOwnerLocale({ cookie: "xx", acceptLanguage: "es-ES,en;q=0.8,ar;q=0.5" })).toBe("en");
+    expect(negotiateOwnerLocale({ cookie: "xx", acceptLanguage: "it-IT,en;q=0.8,ar;q=0.5" })).toBe("en");
+    expect(negotiateOwnerLocale({ acceptLanguage: "es-ES,en;q=0.8" })).toBe("es");
     expect(negotiateOwnerLocale({ acceptLanguage: "ar-MA" })).toBe("ar");
     expect(negotiateOwnerLocale({ acceptLanguage: "de-DE" })).toBe("fr");
     expect(negotiateOwnerLocale({})).toBe("fr");

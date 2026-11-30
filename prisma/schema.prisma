@@ -396,76 +396,83 @@ enum ListingStatus {
 }
 
 model Listing {
-  id                     String               @id @default(cuid())
-  category               Category             @default(HOME)
+  id                      String               @id @default(cuid())
+  category                Category             @default(HOME)
   /// Null for experiences.
-  propertyType           PropertyType?
-  title                  String
-  description            String
-  organizationId         String
-  organization           Organization         @relation(fields: [organizationId], references: [id])
-  placeId                String
-  place                  Place                @relation(fields: [placeId], references: [id])
+  propertyType            PropertyType?
+  title                   String
+  description             String
+  /// The title and the description in the other guest languages, typed by the team (Biens → un logement →
+  /// « Traductions ») or accepted from an AI draft: JSON objects { es, en, it, nl, de, ar } (lib/i18n/localized.ts).
+  /// French stays in title / description; a missing language falls back to English, then to French
+  /// (listings_translations_check: objects). The house rules' translations are on the home's guide
+  /// (ListingGuide.houseRulesTranslations).
+  titleTranslations       Json                 @default("{}")
+  descriptionTranslations Json                 @default("{}")
+  organizationId          String
+  organization            Organization         @relation(fields: [organizationId], references: [id])
+  placeId                 String
+  place                   Place                @relation(fields: [placeId], references: [id])
   /// The propriétaire. Never exposed by the public site or API (lib/server/catalog.ts).
-  ownerId                String
-  owner                  User                 @relation("OwnedListings", fields: [ownerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  ownerId                 String
+  owner                   User                 @relation("OwnedListings", fields: [ownerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   /// Existing rows and direct inserts are PUBLISHED; the back-office creates listings as it is told (DRAFT by default).
-  status                 ListingStatus        @default(PUBLISHED)
-  managementType         ManagementType       @default(MANAGED)
+  status                  ListingStatus        @default(PUBLISHED)
+  managementType          ManagementType       @default(MANAGED)
   /// Sigma's commission in basis points (2000 = 20 %), 0–10000 (listings_commission_bps_check). New listings take
   /// their organization's defaultCommissionBps. Always 0 for SUBLEASE (listings_sublease_commission_check): Sigma
   /// keeps the revenue and pays the owner a rent, so there is no commission to take.
-  commissionBps          Int                  @default(2000)
+  commissionBps           Int                  @default(2000)
   /// Street address, internal (team, guest guide); the public site shows only the neighbourhood.
-  address                String
-  city                   String               @default("Marrakech")
+  address                 String
+  city                    String               @default("Marrakech")
   /// Règlement intérieur shown to guests (free text, one rule per line).
-  houseRules             String               @default("")
+  houseRules              String               @default("")
   /// Loi 80-14 authorisation (number and expiry); null while the application is pending.
-  licenseNumber          String?
-  licenseExpiresAt       DateTime?            @db.Date
+  licenseNumber           String?
+  licenseExpiresAt        DateTime?            @db.Date
   /// Shortest stay, in nights (listings_min_nights_check: at least 1). A price rule can raise it for the stays that
   /// have a night in its dates (effectiveMinNights, lib/pricing/engine.ts). Enforced by quoteStay and the search.
-  minNights              Int                  @default(1)
+  minNights               Int                  @default(1)
   /// Check-in / check-out time of this home in minutes after local midnight; null = the organization's.
-  checkInMinutes         Int?
-  checkOutMinutes        Int?
+  checkInMinutes          Int?
+  checkOutMinutes         Int?
   /// Lot 7, protection against double bookings. preparationDays: nights kept free before each arrival and after each
   /// departure (0–7, listings_booking_rules_check), for the site's bookings and in every iCal export (lib/channels/busy.ts).
   /// minNoticeDays: the earliest arrival is today + this many days (0 = same day allowed, 1 = no same-day booking;
   /// 0–30). Both are to be set the same on each platform by hand (iCal carries no rule).
-  preparationDays        Int                  @default(0)
-  minNoticeDays          Int                  @default(0)
-  lat                    Float
-  lng                    Float
-  maxGuests              Int
-  bedrooms               Int                  @default(0)
-  beds                   Int                  @default(0)
-  bathrooms              Float                @default(0)
+  preparationDays         Int                  @default(0)
+  minNoticeDays           Int                  @default(0)
+  lat                     Float
+  lng                     Float
+  maxGuests               Int
+  bedrooms                Int                  @default(0)
+  beds                    Int                  @default(0)
+  bathrooms               Float                @default(0)
   /// Centimes of dirham (MAD): per night for homes, per person for experiences. For homes this is the base price:
   /// price rules (PriceRule, lib/pricing/engine.ts) change it for some nights.
-  priceCents             Int
-  cleaningFeeCents       Int                  @default(0)
+  priceCents              Int
+  cleaningFeeCents        Int                  @default(0)
   /// Finances (Lot 6): who keeps this home's cleaning fees; null = the organization's financeCleaningBeneficiary
   /// (OWNER for a « gestion à distance » where the owner organizes the cleaning). Ignored for SUBLEASE (Sigma's).
-  cleaningFeeBeneficiary FeeBeneficiary?
+  cleaningFeeBeneficiary  FeeBeneficiary?
   /// SUBLEASE only: the monthly rent Sigma pays the owner (centimes of dirham, TTC), from subleaseRentFrom (a local
   /// date; null = always). Posted in the journal as SUBLEASE_RENT when a month is closed (listings_sublease_rent_check).
-  subleaseRentCents      Int?
-  subleaseRentFrom       DateTime?            @db.Date
-  isGuestFavorite        Boolean              @default(false)
+  subleaseRentCents       Int?
+  subleaseRentFrom        DateTime?            @db.Date
+  isGuestFavorite         Boolean              @default(false)
   /// Messagerie (Lot 8): automatic messages to this home's guests (before, during, after the stay). false = none at
   /// all; autoMessagesOff = the triggers turned off for this home only (the organization's templates say which exist).
-  autoMessagesEnabled    Boolean              @default(true)
-  autoMessagesOff        AutoMessageTrigger[] @default([])
+  autoMessagesEnabled     Boolean              @default(true)
+  autoMessagesOff         AutoMessageTrigger[] @default([])
   /// Lot 9b: false = no service proposal (« ventes au bon moment ») for this home's stays, neither in the automatic
   /// messages nor in the guide.
-  upsellEnabled          Boolean              @default(true)
+  upsellEnabled           Boolean              @default(true)
   /// Denormalised from Review (the site's reviews only: source SITE); kept in sync by lib/server/reviews.ts.
-  ratingAvg              Float?
-  reviewCount            Int                  @default(0)
-  createdAt              DateTime             @default(now())
-  updatedAt              DateTime             @default(now()) @updatedAt
+  ratingAvg               Float?
+  reviewCount             Int                  @default(0)
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @default(now()) @updatedAt
 
   photos               Photo[]
   amenities            ListingAmenity[]

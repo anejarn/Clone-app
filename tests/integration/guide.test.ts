@@ -459,7 +459,7 @@ describe("the guest's guide", () => {
     expect(await linkAct.setGuestLocaleAction(booking, {}, form({ guestLocale: "en" }))).toEqual({ message: "Langue enregistrée." });
     expect((await getGuestGuide(token, { acceptLanguage: "es" }))!.locale).toBe("en");
     expect((await getGuestGuide(token, { lang: "es" }))!.locale).toBe("es");
-    expect(await linkAct.setGuestLocaleAction(booking, {}, form({ guestLocale: "de" }))).toEqual({ error: "Langue inconnue." });
+    expect(await linkAct.setGuestLocaleAction(booking, {}, form({ guestLocale: "ja" }))).toEqual({ error: "Langue inconnue." });
     await expect(db.booking.update({ where: { id: booking }, data: { guestLocale: "français" } })).rejects.toThrow(/bookings_guest_locale_check/);
   });
 

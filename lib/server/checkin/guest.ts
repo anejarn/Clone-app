@@ -7,10 +7,10 @@ import { normalizeRulesText, parseSignature, rulesHash, signatureEvidence } from
 import { checkinStatus, type CheckinStatus } from "@/lib/checkin/status";
 import { checkinClosesAt, checkinPhase, type CheckinPhase } from "@/lib/checkin/window";
 import { identityToValues, parseTravelerFormCoded, TRAVELER_LIMITS, travelerName, type TravelerFieldCodes, type TravelerIdentity } from "@/lib/declarations/traveler-form";
-import { formatDate } from "@/lib/format";
+import { guestDate } from "@/lib/i18n/format";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { localeDir, negotiateLocale, type GuestLocale } from "@/lib/i18n/locales";
-import { readLocalized } from "@/lib/i18n/localized";
+import { pickTranslated } from "@/lib/i18n/localized";
 import { formatTimeOfDay, localDayAndMinutes } from "@/lib/operations/schedule";
 import { decryptIdentity, encryptIdentity } from "@/lib/secrets/identity";
 import { fileStorage } from "@/lib/storage";
@@ -148,13 +148,14 @@ async function rulesFor(o: Opened, locale: GuestLocale): Promise<{ text: string;
   const l = o.resolved.booking.listing;
   if (locale === "fr") return { text: normalizeRulesText(l.houseRules), locale: "fr" };
   const guide = await db.listingGuide.findUnique({ where: { listingId: l.id }, select: { houseRulesTranslations: true } });
-  const translated = readLocalized(guide?.houseRulesTranslations)[locale];
-  return translated ? { text: normalizeRulesText(translated), locale } : { text: normalizeRulesText(l.houseRules), locale: "fr" };
+  // The language itself, else English, else the French fiche.
+  const picked = pickTranslated(l.houseRules, guide?.houseRulesTranslations, locale);
+  return { text: normalizeRulesText(picked.text), locale: picked.locale };
 }
 
-const at = (d: Date, tz: string) => {
+const at = (d: Date, tz: string, locale: GuestLocale) => {
   const local = localDayAndMinutes(d, tz);
-  return { date: formatDate(local.day), time: formatTimeOfDay(local.minutes) };
+  return { date: guestDate(local.day, locale), time: formatTimeOfDay(local.minutes) };
 };
 
 export interface CheckinRequest {
@@ -196,11 +197,11 @@ export async function getGuestCheckin(token: unknown, req: CheckinRequest = {}):
     dir: localeDir(locale),
     phase: o.phase,
     status: checkinStatus(o.checkin),
-    closesOn: formatDate(b.checkIn),
+    closesOn: guestDate(b.checkIn, locale),
     listingTitle: b.listing.title,
     stay: {
-      checkIn: formatDate(b.checkIn),
-      checkOut: formatDate(b.checkOut),
+      checkIn: guestDate(b.checkIn, locale),
+      checkOut: guestDate(b.checkOut, locale),
       checkInIso: isoDay(b.checkIn),
       checkOutIso: isoDay(b.checkOut),
       arrivalFrom: formatTimeOfDay(o.resolved.times.checkInMinutes),
@@ -210,8 +211,8 @@ export async function getGuestCheckin(token: unknown, req: CheckinRequest = {}):
     fiches,
     arrivalTime: o.checkin?.arrivalMinutes != null ? formatTimeOfDay(o.checkin.arrivalMinutes) : null,
     rules: { lines: rules.text ? rules.text.split("\n") : [] },
-    signed: full?.signedAt ? at(full.signedAt, o.timeZone) : null,
-    submitted: full?.submittedAt ? at(full.submittedAt, o.timeZone) : null,
+    signed: full?.signedAt ? at(full.signedAt, o.timeZone, locale) : null,
+    submitted: full?.submittedAt ? at(full.submittedAt, o.timeZone, locale) : null,
     retentionDays: o.retentionDays,
   };
 }

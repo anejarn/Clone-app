@@ -3,6 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useSiteI18n } from "@/components/i18n/SiteI18n";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import type { SearchDraft } from "@/lib/search/useSearchDraft";
@@ -16,7 +17,9 @@ import { datesLabel, guestsLabel } from "./summary";
 export function MobileSearch({ draft, hasQuery }: { draft: SearchDraft; hasQuery: boolean }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Segment>("where");
-  const suggestions = useSuggestions(draft.where, open && step === "where");
+  const { t, locale, dir } = useSiteI18n();
+  const s = t.search;
+  const suggestions = useSuggestions(draft.where, open && step === "where", locale);
   // Escape closes the suggestion list (not the sheet); typing or ArrowDown shows it again.
   const [listClosed, setListClosed] = useState(false);
   const whereRef = useRef<HTMLInputElement>(null);
@@ -32,8 +35,8 @@ export function MobileSearch({ draft, hasQuery }: { draft: SearchDraft; hasQuery
       setStep("when");
     },
   });
-  const dates = datesLabel(draft.range);
-  const guests = guestsLabel(draft.guests);
+  const dates = datesLabel(draft.range, locale);
+  const guests = guestsLabel(draft.guests, t.counts, locale);
 
   return (
     <Dialog.Root
@@ -51,20 +54,22 @@ export function MobileSearch({ draft, hasQuery }: { draft: SearchDraft; hasQuery
         >
           <Search className="size-4 shrink-0" strokeWidth={3} />
           {hasQuery ? (
-            <span className="min-w-0 text-left">
-              <span className="block truncate font-semibold">{draft.where || "Tout Marrakech"}</span>
+            <span className="min-w-0 text-start">
+              <span className="block truncate font-semibold">{draft.where || s.anywhere}</span>
               <span className="block truncate text-micro text-ink-muted">
-                {[dates ?? "Sans dates", guests ?? "Voyageurs à préciser"].join(" · ")}
+                {[dates ?? s.noDates, guests ?? s.guestsToSpecify].join(" · ")}
               </span>
             </span>
           ) : (
-            <span className="font-semibold">Rechercher à Marrakech</span>
+            <span className="font-semibold">{s.searchIn}</span>
           )}
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Content
           className="fixed inset-0 z-50 flex animate-pop-in flex-col bg-surface-2"
+          lang={locale}
+          dir={dir}
           aria-describedby={undefined}
           onEscapeKeyDown={(e) => {
             // Escape in the destination field closes its open list first, then the sheet.
@@ -75,16 +80,16 @@ export function MobileSearch({ draft, hasQuery }: { draft: SearchDraft; hasQuery
           }}
         >
           <div className="flex items-center px-6 pt-4">
-            <Dialog.Close className="grid size-8 place-items-center rounded-full border border-line bg-white" aria-label="Fermer">
+            <Dialog.Close className="grid size-8 place-items-center rounded-full border border-line bg-white" aria-label={s.close}>
               <X className="size-4" />
             </Dialog.Close>
-            <Dialog.Title className="flex-1 pr-8 text-center font-semibold">Logements</Dialog.Title>
+            <Dialog.Title className="flex-1 pe-8 text-center font-semibold">{s.mobileTitle}</Dialog.Title>
           </div>
           <div className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
             <Step
-              title="Quel quartier ?"
-              summaryLabel="Quartier"
-              summary={draft.where || "Tout Marrakech"}
+              title={s.stepWhere}
+              summaryLabel={s.where}
+              summary={draft.where || s.anywhere}
               open={step === "where"}
               onOpen={() => {
                 setListClosed(false);
@@ -100,8 +105,8 @@ export function MobileSearch({ draft, hasQuery }: { draft: SearchDraft; hasQuery
                   draft.setWhere(e.target.value);
                   setListClosed(false);
                 }}
-                aria-label="Quartier"
-                placeholder="Tout Marrakech"
+                aria-label={s.where}
+                placeholder={s.anywhere}
                 autoComplete="off"
                 className="mb-4 h-14 w-full rounded-md border border-ink-faint px-4 text-body outline-none focus:border-ink"
               />
@@ -111,18 +116,18 @@ export function MobileSearch({ draft, hasQuery }: { draft: SearchDraft; hasQuery
                 </div>
               )}
             </Step>
-            <Step title="Quelles dates ?" summaryLabel="Dates" summary={dates ?? "Sans dates"} open={step === "when"} onOpen={() => setStep("when")} focusTitle>
+            <Step title={s.stepWhen} summaryLabel={s.dates} summary={dates ?? s.noDates} open={step === "when"} onOpen={() => setStep("when")} focusTitle>
               <div className="flex justify-center">
                 <LazyCalendar value={draft.range} onChange={draft.setRange} months={1} />
               </div>
             </Step>
-            <Step title="Combien de voyageurs ?" summaryLabel="Voyageurs" summary={guests ?? "À préciser"} open={step === "who"} onOpen={() => setStep("who")} focusTitle>
+            <Step title={s.stepWho} summaryLabel={s.guests} summary={guests ?? s.toSpecify} open={step === "who"} onOpen={() => setStep("who")} focusTitle>
               <GuestsPicker value={draft.guests} onChange={draft.setGuests} />
             </Step>
           </div>
           <div className="flex items-center justify-between border-t border-line bg-white px-6 py-4">
             <Button variant="link" onClick={draft.clear}>
-              Réinitialiser
+              {s.reset}
             </Button>
             <Button
               variant="primary"
@@ -132,7 +137,7 @@ export function MobileSearch({ draft, hasQuery }: { draft: SearchDraft; hasQuery
               }}
             >
               <Search className="size-4" strokeWidth={3} />
-              Rechercher
+              {s.submit}
             </Button>
           </div>
         </Dialog.Content>

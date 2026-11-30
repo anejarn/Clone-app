@@ -59,9 +59,11 @@ export async function listingPage(orgId: string, id: string, today?: string) {
     org: tax.org.map((v, i) => ({ ...v, id: `o${i}` })),
     listing: tax.listing.map((v, i) => ({ ...v, id: `l${i}` })),
   };
-  const { amenities, ...rest } = listing;
+  // The guide row holds the home's access texts: only its house-rules translations are public.
+  const { amenities, guide, ...rest } = listing;
   return {
     ...rest,
+    houseRulesTranslations: guide?.houseRulesTranslations ?? {},
     amenities: amenities.map((a) => a.amenity),
     petsAllowed: terms.amenities.length > 0,
     checkInMinutes: terms.checkInMinutes ?? terms.organization.checkInMinutes,

@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import { LocaleLink as Link, useSiteI18n } from "@/components/i18n/SiteI18n";
 import { useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 
@@ -34,9 +34,12 @@ export function ImageCarousel({
   const [index, setIndex] = useState(0);
   const [armed, setArmed] = useState(false);
   const arm = () => setArmed(true);
+  const { t, dir } = useSiteI18n();
+  // Right to left, the strip starts at 0 and scrolls towards negative offsets.
+  const sign = dir === "rtl" ? -1 : 1;
   const go = (delta: number) => {
     const el = ref.current;
-    if (el) el.scrollBy({ left: delta * el.clientWidth, behavior: "smooth" });
+    if (el) el.scrollBy({ left: sign * delta * el.clientWidth, behavior: "smooth" });
   };
 
   return (
@@ -46,7 +49,7 @@ export function ImageCarousel({
         data-testid="listing-image"
         onScroll={(e) => {
           setArmed(true);
-          setIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth));
+          setIndex(Math.round(Math.abs(e.currentTarget.scrollLeft) / e.currentTarget.clientWidth));
         }}
         className="no-scrollbar flex h-full snap-x snap-mandatory overflow-x-auto"
       >
@@ -67,8 +70,8 @@ export function ImageCarousel({
         ))}
         {photos.length > 1 && (
           <>
-            <Arrow side="left" hidden={index === 0} onClick={() => go(-1)} />
-            <Arrow side="right" hidden={index >= photos.length - 1} onClick={() => go(1)} />
+            <Arrow side="start" label={t.card.previousPhoto} hidden={index === 0} onClick={() => go(-1)} />
+            <Arrow side="end" label={t.card.nextPhoto} hidden={index >= photos.length - 1} onClick={() => go(1)} />
             <span aria-hidden className="pointer-events-none absolute bottom-2.5 left-1/2 z-[2] flex -translate-x-1/2 gap-1">
               {photos.slice(0, MAX_DOTS).map((src, i) => (
                 <span key={src} className={cn("size-1.5 rounded-full bg-white transition-opacity", i === Math.min(index, MAX_DOTS - 1) ? "opacity-100" : "opacity-60")} />
@@ -81,21 +84,21 @@ export function ImageCarousel({
   );
 }
 
-function Arrow({ side, hidden, onClick }: { side: "left" | "right"; hidden: boolean; onClick: () => void }) {
-  const Icon = side === "left" ? ChevronLeft : ChevronRight;
+function Arrow({ side, label, hidden, onClick }: { side: "start" | "end"; label: string; hidden: boolean; onClick: () => void }) {
+  const Icon = side === "start" ? ChevronLeft : ChevronRight;
   return (
     <button
       type="button"
-      aria-label={side === "left" ? "Photo précédente" : "Photo suivante"}
+      aria-label={label}
       onClick={onClick}
       className={cn(
         // Mouse: revealed on hover (md+). Keyboard: revealed on focus, at every size.
         "absolute top-1/2 z-[2] grid size-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 opacity-0 shadow-e1 transition-opacity hover:bg-white focus-visible:opacity-100 md:group-hover/photos:opacity-100",
-        side === "left" ? "left-3" : "right-3",
+        side === "start" ? "start-3" : "end-3",
         hidden && "hidden",
       )}
     >
-      <Icon className="size-4" strokeWidth={2.5} />
+      <Icon className="size-4 rtl:-scale-x-100" strokeWidth={2.5} />
     </button>
   );
 }

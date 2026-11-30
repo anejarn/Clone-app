@@ -259,6 +259,7 @@ export type AuditAction =
   | "ai.settings_updated"
   | "ai.listing_draft_created"
   | "ai.listing_draft_accepted"
+  | "listing.translations_updated"
   | "ai.listing_draft_rejected"
   | "ai.ticket_from_message";
 

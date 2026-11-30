@@ -1,4 +1,4 @@
-import { DEFAULT_GUEST_LOCALE, isGuestLocale, type GuestLocale } from "../i18n/locales";
+import { DEFAULT_GUEST_LOCALE, fallbackChain, isGuestLocale, type GuestLocale } from "../i18n/locales";
 
 /**
  * Message templates (Lot 8), pure: placeholders, validation and rendering in the guest's language.
@@ -11,8 +11,8 @@ import { DEFAULT_GUEST_LOCALE, isGuestLocale, type GuestLocale } from "../i18n/l
  * Never an access code: templates may only point to the welcome guide ({lien_guide}), which shows the codes from the
  * arrival time only (lib/guide/window.ts). Placeholders naming a code or a password are refused at saving.
  *
- * Languages: a template has a French text (required) and optional Spanish and English ones; a missing one falls back
- * to French.
+ * Languages: a template has a French text (required) and optional ones in the other guest languages (Spanish,
+ * English, Italian, Dutch, German, Arabic); a missing one falls back to English, then to French.
  */
 
 export const PLACEHOLDERS = ["prenom", "nom", "logement", "date_arrivee", "date_depart", "heure_arrivee", "heure_depart", "nuits", "lien_guide", "lien_enregistrement", "lien_avis", "wifi", "conciergerie", "organisation"] as const;
@@ -147,12 +147,14 @@ export function renderText(text: string, values: PlaceholderValues): Rendered {
 
 export type LocalizedTexts = Partial<Record<GuestLocale, string>>;
 
-/** The text of a language, else French; with the language actually used. */
+/** The text of a language, else English, else French; with the language actually used. */
 export function pickLocale(texts: LocalizedTexts, locale: string | null | undefined): { locale: GuestLocale; text: string } {
   const want: GuestLocale = isGuestLocale(locale) ? locale : DEFAULT_GUEST_LOCALE;
-  const own = texts[want]?.trim();
-  if (own) return { locale: want, text: own };
-  return { locale: DEFAULT_GUEST_LOCALE, text: texts[DEFAULT_GUEST_LOCALE]?.trim() ?? "" };
+  for (const l of fallbackChain(want)) {
+    const text = texts[l]?.trim();
+    if (text) return { locale: l, text };
+  }
+  return { locale: DEFAULT_GUEST_LOCALE, text: "" };
 }
 
 export function renderTemplate(t: { bodies: LocalizedTexts; subjects?: LocalizedTexts }, locale: string | null | undefined, values: PlaceholderValues): Rendered & { locale: GuestLocale; subject: string } {
@@ -163,7 +165,7 @@ export function renderTemplate(t: { bodies: LocalizedTexts; subjects?: Localized
   return { ...r, locale: body.locale, subject: subjectText ? renderText(subjectText, values).text : "" };
 }
 
-/** Reads a stored { fr, es, en } JSON. */
+/** Reads a stored { fr, es, en, it, nl, de, ar } JSON. */
 export function readTexts(v: unknown): LocalizedTexts {
   const out: LocalizedTexts = {};
   if (v && typeof v === "object") for (const [k, s] of Object.entries(v as Record<string, unknown>)) if (isGuestLocale(k) && typeof s === "string" && s.trim()) out[k] = s;

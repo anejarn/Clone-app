@@ -411,7 +411,8 @@ describe("a guest's request from the welcome guide", () => {
       availability: null,
       pricingModel: "PER_PERSON",
       unitPriceCents: 30_000,
-      options: [{ id: expect.any(String), label: "Massage 30 min", priceCents: 25_000, perUnit: true }],
+      // The option has no Spanish label: English before French (lib/i18n/localized.ts).
+      options: [{ id: expect.any(String), label: "30-min massage", priceCents: 25_000, perUnit: true }],
       leadTimeHours: 4,
       hasPhoto: expect.any(Boolean),
       adjustment: null,

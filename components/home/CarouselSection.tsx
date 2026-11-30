@@ -1,8 +1,8 @@
 "use client";
 
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { LocaleLink as Link, useSiteI18n } from "@/components/i18n/SiteI18n";
 import { IconButton } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 
@@ -26,11 +26,15 @@ export function CarouselSection({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
+  const { t, fill, dir } = useSiteI18n();
+  const rtl = dir === "rtl";
 
   const update = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    setEdges({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
+    // In a right-to-left page the track starts at 0 and scrolls towards negative offsets.
+    const scrolled = Math.abs(el.scrollLeft);
+    setEdges({ start: scrolled <= 4, end: scrolled + el.clientWidth >= el.scrollWidth - 4 });
   }, []);
 
   useEffect(() => {
@@ -41,7 +45,7 @@ export function CarouselSection({
 
   const page = (dir: 1 | -1) => {
     const el = ref.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth, behavior: "smooth" });
+    if (el) el.scrollBy({ left: (rtl ? -dir : dir) * el.clientWidth, behavior: "smooth" });
   };
 
   return (
@@ -57,15 +61,15 @@ export function CarouselSection({
           )}
         </h2>
         <div className="flex shrink-0 gap-2">
-          <IconButton size="sm" aria-label="Précédent" disabled={edges.start} onClick={() => page(-1)} className="max-md:hidden">
-            <ChevronLeft className="size-3.5" strokeWidth={3} />
+          <IconButton size="sm" aria-label={t.carousel.previous} disabled={edges.start} onClick={() => page(-1)} className="max-md:hidden">
+            <ChevronLeft className="size-3.5 rtl:-scale-x-100" strokeWidth={3} />
           </IconButton>
-          <IconButton size="sm" aria-label="Suivant" disabled={edges.end} onClick={() => page(1)} className="max-md:hidden">
-            <ChevronRight className="size-3.5" strokeWidth={3} />
+          <IconButton size="sm" aria-label={t.carousel.next} disabled={edges.end} onClick={() => page(1)} className="max-md:hidden">
+            <ChevronRight className="size-3.5 rtl:-scale-x-100" strokeWidth={3} />
           </IconButton>
           {href && (
-            <Link href={href} aria-label={`Tout afficher : ${title}`} className="grid size-8 place-items-center rounded-full bg-surface-3 md:hidden">
-              <ArrowRight className="size-4" />
+            <Link href={href} aria-label={fill(t.carousel.showAll, { title })} className="grid size-8 place-items-center rounded-full bg-surface-3 md:hidden">
+              <ArrowRight className="size-4 rtl:-scale-x-100" />
             </Link>
           )}
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
 import { BigSearch, type Segment } from "@/components/search/BigSearch";
 import { CompactSearch } from "@/components/search/CompactSearch";
 import { MobileSearch } from "@/components/search/MobileSearch";
@@ -94,6 +95,7 @@ export function Header({ variant, initial }: { variant: "home" | "compact"; init
             <div className="min-w-0 flex-1">
               <MobileSearch draft={draft} hasQuery={!!initial} />
             </div>
+            <LanguageSwitcher variant="header" />
           </div>
           {variant === "home" && <CategoryTabs variant="chips" />}
         </div>

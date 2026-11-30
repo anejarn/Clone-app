@@ -1,19 +1,20 @@
 "use client";
 
 import { CircleUserRound, Heart, Luggage, Search, type LucideIcon } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { LocaleLink as Link, useSiteI18n } from "@/components/i18n/SiteI18n";
 import { useSession } from "@/lib/auth-client";
 import { cn } from "@/lib/cn";
 
 export type BottomNavItem = "explore" | "wishlists" | "trips" | "login";
 
-const ITEMS: { id: BottomNavItem; href: string; label: string; Icon: LucideIcon }[] = [
-  { id: "explore", href: "/", label: "Rechercher", Icon: Search },
-  { id: "wishlists", href: "/wishlists", label: "Favoris", Icon: Heart },
-  { id: "login", href: "/login", label: "Compte", Icon: CircleUserRound },
+type LabelKey = "search" | "wishlists" | "account" | "trips";
+const ITEMS: { id: BottomNavItem; href: string; label: LabelKey; Icon: LucideIcon }[] = [
+  { id: "explore", href: "/", label: "search", Icon: Search },
+  { id: "wishlists", href: "/wishlists", label: "wishlists", Icon: Heart },
+  { id: "login", href: "/login", label: "account", Icon: CircleUserRound },
 ];
-const TRIPS = { id: "trips", href: "/trips", label: "Séjours", Icon: Luggage } as const;
+const TRIPS = { id: "trips", href: "/trips", label: "trips", Icon: Luggage } as const;
 
 /**
  * Fixed bottom tab bar under 744px; hides while scrolling down, returns on scroll up.
@@ -21,6 +22,7 @@ const TRIPS = { id: "trips", href: "/trips", label: "Séjours", Icon: Luggage } 
  */
 export function MobileBottomNav({ active }: { active: BottomNavItem }) {
   const signedIn = !!useSession().data;
+  const { t } = useSiteI18n();
   const items = signedIn ? [...ITEMS.slice(0, 2), TRIPS] : ITEMS;
   const [hidden, setHidden] = useState(false);
   const last = useRef(0);
@@ -37,7 +39,7 @@ export function MobileBottomNav({ active }: { active: BottomNavItem }) {
 
   return (
     <nav
-      aria-label="Navigation principale"
+      aria-label={t.bottomNav.label}
       className={cn(
         "fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-center gap-12 border-t border-line-soft bg-white transition-transform duration-300 ease-standard md:hidden",
         hidden && "translate-y-full",
@@ -48,7 +50,7 @@ export function MobileBottomNav({ active }: { active: BottomNavItem }) {
         return (
           <Link key={id} href={href} aria-current={on ? "page" : undefined} className={cn("flex flex-col items-center gap-1 text-[10px] font-medium", on ? "text-brand" : "text-ink-muted")}>
             <Icon className="size-6" strokeWidth={on ? 2.4 : 1.75} />
-            {label}
+            {t.bottomNav[label]}
           </Link>
         );
       })}

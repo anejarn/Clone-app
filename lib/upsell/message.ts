@@ -1,4 +1,4 @@
-import { formatMad } from "../format";
+import { guestMad } from "../i18n/format";
 import type { ServicePricingModel, StayAdjustment } from "../generated/prisma/enums";
 import { guideUrl } from "../guide/token";
 import type { GuestLocale } from "../i18n/locales";
@@ -31,7 +31,7 @@ export function offerUrl(origin: string, token: string, locale: string | null, t
 /** « 250 MAD le trajet », « Arrivée dès 13:00 · 300 MAD », « Prix sur devis ». */
 export function proposalPriceText(s: ProposedService, locale: GuestLocale): string {
   const m = messages(locale);
-  const price = s.pricingModel === "ON_QUOTE" || s.unitPriceCents === null ? m.services.pricing.ON_QUOTE : fill(m.services.pricing[s.pricingModel], { price: formatMad(s.unitPriceCents) });
+  const price = s.pricingModel === "ON_QUOTE" || s.unitPriceCents === null ? m.services.pricing.ON_QUOTE : fill(m.services.pricing[s.pricingModel], { price: guestMad(s.unitPriceCents, locale) });
   if (!s.adjustment) return price;
   const when = fill(s.adjustment.kind === "EARLY_CHECKIN" ? m.proposals.earlyAt : m.proposals.lateUntil, { time: formatTimeOfDay(s.adjustment.localMinutes) });
   return `${when} · ${price}`;

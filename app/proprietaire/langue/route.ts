@@ -1,7 +1,7 @@
 import { isOwnerLocale, OWNER_LOCALE_COOKIE } from "@/lib/i18n/owner";
 
 /**
- * GET /proprietaire/langue?l=fr|ar|en&retour=/proprietaire/… → keeps the owner portal's language in a cookie (a
+ * GET /proprietaire/langue?l=fr|ar|en|es&retour=/proprietaire/… → keeps the owner portal's language in a cookie (a
  * year, this site only, not a secret) and goes back to the page (303). Only portal pages are accepted as `retour`.
  */
 export async function GET(request: Request) {

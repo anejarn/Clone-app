@@ -37,7 +37,8 @@ describe("reviews", () => {
       "¡Muchas gracias Lucía por esta opinión tan bonita! Todo el equipo está encantado de que haya disfrutado de su estancia en Riad Yasmine. Esperamos recibirle de nuevo en Marrakech.\nSigma",
     );
     // No first name (a platform review without a name): the optional placeholder disappears cleanly.
-    expect(renderReply(REPLY_TEMPLATES.find((t) => t.id === "thanks")!, "de", { prenom: null, logement: "x", organisation: "Sigma" })).toBe("Merci pour votre avis\u202f!\nSigma");
+    expect(renderReply(REPLY_TEMPLATES.find((t) => t.id === "thanks")!, "ja", { prenom: null, logement: "x", organisation: "Sigma" })).toBe("Merci pour votre avis\u202f!\nSigma");
+    expect(renderReply(REPLY_TEMPLATES.find((t) => t.id === "thanks")!, "de", { prenom: null, logement: "x", organisation: "Sigma" })).toBe("Vielen Dank für Ihre Bewertung!\nSigma");
     expect(parseReplyForm({ reply: "  " })).toMatchObject({ ok: false });
     expect(parseReplyForm({ reply: "Merci !" })).toEqual({ ok: true, reply: "Merci !" });
   });

@@ -1,21 +1,18 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
+import { LocaleLink as Link, useSiteI18n } from "@/components/i18n/SiteI18n";
 import { GuestsPicker } from "@/components/search/GuestsPicker";
+import { guestsText } from "@/components/search/summary";
 import { cn } from "@/lib/cn";
-import { formatDate, formatPrice } from "@/lib/format";
-import { checkStay, formatEur, MAX_STAY_NIGHTS, staySummary, type PublicNight, type StayCheck, type TaxVersions } from "@/lib/listing/stay";
+import { indicativeLine, type IndicativeRates } from "@/lib/i18n/currency";
+import { guestIsoDate, guestLongDay, guestMonth, guestPrice, guestPriceNumber, guestWeekdays } from "@/lib/i18n/format";
+import type { GuestLocale } from "@/lib/i18n/locales";
+import type { SiteUi } from "@/lib/i18n/site";
+import { checkStay, MAX_STAY_NIGHTS, staySummary, type PublicNight, type TaxVersions } from "@/lib/listing/stay";
 import { addNights } from "@/lib/pricing/engine";
-import { fromISODate, guestsSummary, toSearchParams, type GuestCounts } from "@/lib/search/params";
-
-const WEEKDAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
-const MONTH = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
-const LONG_DAY = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-
-/** Whole dirhams without the unit, for the calendar's cells: 120_000 → "1 200". */
-const cellPrice = (cents: number) => formatPrice(cents).replace(/ MAD$/, "");
+import { fromISODate, toSearchParams, type GuestCounts } from "@/lib/search/params";
 
 export interface StayPlannerProps {
   listingId: string;
@@ -27,17 +24,10 @@ export interface StayPlannerProps {
   nights: PublicNight[];
   tax: TaxVersions;
   eurRateMicros: number | null;
+  /** Indicative EUR, GBP and USD rates (lib/i18n/currency.ts): display only, the price is in dirhams. */
+  rates: IndicativeRates;
   initial: { checkin?: string; checkout?: string; guests: GuestCounts };
 }
-
-const REASON: Record<Exclude<StayCheck, { ok: true }>["reason"], (c: Extract<StayCheck, { ok: false }>) => string> = {
-  NO_ARRIVAL: () => "Pas d'arrivée possible ce jour-là. Choisissez une autre date.",
-  TAKEN: () => "Une partie de ces nuits est déjà prise. Choisissez d'autres dates.",
-  OUT_OF_CALENDAR: () => "Ces dates sont hors du calendrier ouvert à la réservation.",
-  INVALID_DATES: () => "Le départ doit être après l'arrivée.",
-  TOO_LONG: () => `Un séjour dure ${MAX_STAY_NIGHTS} nuits au maximum.`,
-  MIN_NIGHTS: (c) => `Ces dates demandent un séjour de ${c.minNights} nuits minimum.`,
-};
 
 /**
  * The listing page's calendar and booking card (V2-3): the central calendar's free nights with their prices, the
@@ -45,6 +35,11 @@ const REASON: Record<Exclude<StayCheck, { ok: true }>["reason"], (c: Extract<Sta
  * direct booking request (/logements/[id]/reserver). No payment here (V2).
  */
 export function StayPlanner(p: StayPlannerProps) {
+  const { t, locale, fill, plural } = useSiteI18n();
+  const x = t.planner;
+  const date = (iso: string) => guestIsoDate(iso, locale);
+  const price = (cents: number) => guestPrice(cents, locale);
+  const nightsText = (n: number) => plural(t.counts.nights, n);
   const byDate = useMemo(() => new Map(p.nights.map((n) => [n.date, n])), [p.nights]);
   const valid = (ci?: string, co?: string) => !!ci && !!co && checkStay(p.nights, ci, co).ok;
   const [checkIn, setCheckIn] = useState<string | undefined>(valid(p.initial.checkin, p.initial.checkout) ? p.initial.checkin : undefined);
@@ -71,9 +66,9 @@ export function StayPlanner(p: StayPlannerProps) {
       : null;
   const guestError =
     guests.adults + guests.children > p.maxGuests
-      ? `Ce logement accueille ${p.maxGuests} voyageurs au maximum.`
+      ? fill(x.tooManyGuests, { max: p.maxGuests })
       : guests.pets > 0 && !p.petsAllowed
-        ? "Les animaux ne sont pas acceptés dans ce logement."
+        ? x.noPets
         : null;
 
   /** A day can be clicked as an arrival, or, once an arrival is chosen, as a departure that makes a bookable stay. */
@@ -104,17 +99,17 @@ export function StayPlanner(p: StayPlannerProps) {
         <div className="mb-4 flex items-center justify-between gap-4">
           <p className="text-ink-muted" aria-live="polite" data-testid="calendar-hint">
             {pickingDeparture
-              ? `Arrivée le ${formatDate(fromISODate(checkIn!))} : choisissez le départ${minHint && minHint > 1 ? ` (${minHint} nuits minimum)` : ""}.`
+              ? fill(minHint && minHint > 1 ? x.hintDepartureMin : x.hintDeparture, { date: date(checkIn!), min: minHint ?? 1 })
               : checkIn && checkOut
-                ? `Du ${formatDate(fromISODate(checkIn))} au ${formatDate(fromISODate(checkOut))}.`
-                : "Choisissez la date d'arrivée."}
+                ? fill(x.hintChosen, { from: date(checkIn), to: date(checkOut) })
+                : x.hintArrival}
           </p>
           <div className="flex shrink-0 gap-2">
-            <NavButton label="Mois précédent" disabled={shown === 0} onClick={() => setMonth(months[shown - 1])}>
-              <ChevronLeft aria-hidden className="size-4" />
+            <NavButton label={x.previousMonth} disabled={shown === 0} onClick={() => setMonth(months[shown - 1])}>
+              <ChevronLeft aria-hidden className="size-4 rtl:-scale-x-100" />
             </NavButton>
-            <NavButton label="Mois suivant" disabled={shown >= months.length - 1} onClick={() => setMonth(months[shown + 1])}>
-              <ChevronRight aria-hidden className="size-4" />
+            <NavButton label={x.nextMonth} disabled={shown >= months.length - 1} onClick={() => setMonth(months[shown + 1])}>
+              <ChevronRight aria-hidden className="size-4 rtl:-scale-x-100" />
             </NavButton>
           </div>
         </div>
@@ -123,6 +118,8 @@ export function StayPlanner(p: StayPlannerProps) {
             <Month
               key={m}
               month={m}
+              locale={locale}
+              texts={x.day}
               className={i === 1 ? "hidden md:block" : undefined}
               byDate={byDate}
               checkIn={checkIn}
@@ -133,32 +130,30 @@ export function StayPlanner(p: StayPlannerProps) {
             />
           ))}
         </div>
-        <p className="mt-4 text-caption text-ink-muted">
-          Prix de la nuit en dirhams, ménage non compris. Jours barrés : déjà réservés ou réservés à la préparation du logement.
-        </p>
+        <p className="mt-4 text-caption text-ink-muted">{x.legend}</p>
       </div>
 
       <aside aria-labelledby="booking-card-title" className="h-fit rounded-lg border border-line p-6 shadow-e1 lg:sticky lg:top-28" data-testid="booking-card">
         <h3 id="booking-card-title" className="text-title-s font-semibold">
           {summary ? (
             <>
-              {formatPrice(summary.totalCents)} <span className="text-body font-normal text-ink-muted">pour {summary.nights} nuit{summary.nights > 1 ? "s" : ""}</span>
+              {price(summary.totalCents)} <span className="text-body font-normal text-ink-muted">{fill(x.totalFor, { nights: nightsText(summary.nights) })}</span>
             </>
           ) : (
             <>
-              Dès {formatPrice(p.basePriceCents)} <span className="text-body font-normal text-ink-muted">la nuit</span>
+              {fill(x.from, { price: price(p.basePriceCents) })} <span className="text-body font-normal text-ink-muted">{x.perNight}</span>
             </>
           )}
         </h3>
 
         <dl className="mt-4 grid grid-cols-2 overflow-hidden rounded-sm border border-ink-faint">
-          <div className="border-r border-ink-faint p-3">
-            <dt className="text-micro font-semibold uppercase">Arrivée</dt>
-            <dd data-testid="chosen-checkin">{checkIn ? formatDate(fromISODate(checkIn)) : "—"}</dd>
+          <div className="border-e border-ink-faint p-3">
+            <dt className="text-micro font-semibold uppercase">{x.arrival}</dt>
+            <dd data-testid="chosen-checkin">{checkIn ? date(checkIn) : "—"}</dd>
           </div>
           <div className="p-3">
-            <dt className="text-micro font-semibold uppercase">Départ</dt>
-            <dd data-testid="chosen-checkout">{checkOut ? formatDate(fromISODate(checkOut)) : "—"}</dd>
+            <dt className="text-micro font-semibold uppercase">{x.departure}</dt>
+            <dd data-testid="chosen-checkout">{checkOut ? date(checkOut) : "—"}</dd>
           </div>
         </dl>
         {checkIn && (
@@ -170,7 +165,7 @@ export function StayPlanner(p: StayPlannerProps) {
               setCheckOut(undefined);
             }}
           >
-            Effacer les dates
+            {x.clearDates}
           </button>
         )}
 
@@ -180,13 +175,13 @@ export function StayPlanner(p: StayPlannerProps) {
             aria-expanded={guestsOpen}
             aria-controls="stay-guests"
             onClick={() => setGuestsOpen((o) => !o)}
-            className="flex w-full items-center justify-between rounded-sm border border-ink-faint p-3 text-left"
+            className="flex w-full items-center justify-between rounded-sm border border-ink-faint p-3 text-start"
           >
             <span>
-              <span className="block text-micro font-semibold uppercase">Voyageurs</span>
-              {guestsSummary(guests)}
+              <span className="block text-micro font-semibold uppercase">{x.guests}</span>
+              {guestsText(guests, t.counts, locale)}
             </span>
-            <span className="text-caption font-semibold underline">{guestsOpen ? "Fermer" : "Modifier"}</span>
+            <span className="text-caption font-semibold underline">{guestsOpen ? x.close : x.edit}</span>
           </button>
           {guestsOpen && (
             <div id="stay-guests" className="mt-2 rounded-sm border border-line px-4">
@@ -202,56 +197,59 @@ export function StayPlanner(p: StayPlannerProps) {
 
         {check && !check.ok && (
           <p role="alert" className="mt-4 text-caption text-error">
-            {REASON[check.reason](check)}
+            {fill(x.reasons[check.reason], { max: MAX_STAY_NIGHTS, min: check.minNights ?? 0 })}
           </p>
         )}
 
-        {summary && <Breakdown s={summary} />}
+        {summary && <Breakdown s={summary} rates={p.rates} locale={locale} x={x} nights={nightsText(summary.nights)} />}
 
         {request ? (
           <Link
             href={request}
             className="mt-6 flex h-12 w-full items-center justify-center rounded-sm bg-brand font-semibold text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-deep"
           >
-            Demander à réserver
+            {x.request}
           </Link>
         ) : (
           <button type="button" disabled className="mt-6 h-12 w-full cursor-not-allowed rounded-sm bg-brand/40 font-semibold text-white">
-            Demander à réserver
+            {x.request}
           </button>
         )}
-        <p className="mt-3 text-center text-caption text-ink-muted">Aucun paiement en ligne à cette étape.</p>
+        <p className="mt-3 text-center text-caption text-ink-muted">{x.noPayment}</p>
       </aside>
     </div>
   );
 }
 
-function Breakdown({ s }: { s: NonNullable<ReturnType<typeof staySummary>> }) {
-  const n = `${s.nights} nuit${s.nights > 1 ? "s" : ""}`;
+function Breakdown({ s, rates, locale, x, nights: n }: { s: NonNullable<ReturnType<typeof staySummary>>; rates: IndicativeRates; locale: GuestLocale; x: SiteUi["planner"]; nights: string }) {
+  const { fill } = useSiteI18n();
+  const price = (cents: number) => guestPrice(cents, locale);
   return (
     <div className="mt-6" data-testid="price-breakdown">
       <dl className="space-y-3">
-        <Row label={s.uniformNightlyCents !== null ? `${formatPrice(s.uniformNightlyCents)} × ${n}` : `${n} (en moyenne ${formatPrice(s.averageNightlyCents)})`} cents={s.stayCents} />
-        {s.cleaningFeeCents > 0 && <Row label="Ménage de fin de séjour" cents={s.cleaningFeeCents} />}
-        {s.serviceFeeCents > 0 && <Row label="Frais de service" cents={s.serviceFeeCents} />}
-        <Row label="Total du séjour" cents={s.totalCents} strong testId="stay-total" />
+        <Row
+          label={s.uniformNightlyCents !== null ? fill(x.nightsAt, { price: price(s.uniformNightlyCents), nights: n }) : fill(x.nightsAverage, { nights: n, price: price(s.averageNightlyCents) })}
+          amount={price(s.stayCents)}
+        />
+        {s.cleaningFeeCents > 0 && <Row label={x.cleaning} amount={price(s.cleaningFeeCents)} />}
+        {s.serviceFeeCents > 0 && <Row label={x.serviceFee} amount={price(s.serviceFeeCents)} />}
+        <Row label={x.total} amount={price(s.totalCents)} strong testId="stay-total" />
         {s.touristTaxCents !== null && (
           <>
-            <Row label="Taxe de séjour (estimation)" cents={s.touristTaxCents} hint="Collectée pour la commune, en plus du séjour." />
-            <Row label="Total estimé, taxe comprise" cents={s.grandTotalCents} strong testId="grand-total" />
+            <Row label={x.tax} amount={price(s.touristTaxCents)} hint={x.taxHint} />
+            <Row label={x.grandTotal} amount={price(s.grandTotalCents)} strong testId="grand-total" />
           </>
         )}
       </dl>
-      {s.grandTotalEurCents !== null && (
-        <p className="mt-2 text-right text-caption text-ink-muted" data-testid="eur-total">
-          Soit environ {formatEur(s.grandTotalEurCents)}, à titre indicatif
-        </p>
-      )}
+      {/* The price is in dirhams; euros, pounds and dollars are an indicative equivalent (lib/i18n/currency.ts). */}
+      <p className="mt-2 text-end text-caption text-ink-muted" data-testid="indicative-total">
+        {fill(x.indicative, { amounts: indicativeLine(s.grandTotalCents, rates, locale) })}
+      </p>
     </div>
   );
 }
 
-function Row({ label, cents, strong, hint, testId }: { label: string; cents: number; strong?: boolean; hint?: string; testId?: string }) {
+function Row({ label, amount, strong, hint, testId }: { label: string; amount: string; strong?: boolean; hint?: string; testId?: string }) {
   return (
     <div className={cn("flex items-start justify-between gap-4", strong && "border-t border-line pt-3 font-semibold")}>
       <dt>
@@ -259,7 +257,7 @@ function Row({ label, cents, strong, hint, testId }: { label: string; cents: num
         {hint && <span className="block text-caption font-normal text-ink-muted">{hint}</span>}
       </dt>
       <dd className="shrink-0 tabular-nums" data-testid={testId}>
-        {formatPrice(cents)}
+        {amount}
       </dd>
     </div>
   );
@@ -281,6 +279,8 @@ function NavButton({ label, disabled, onClick, children }: { label: string; disa
 
 function Month({
   month,
+  locale,
+  texts,
   className,
   byDate,
   checkIn,
@@ -290,6 +290,8 @@ function Month({
   onPick,
 }: {
   month: string;
+  locale: GuestLocale;
+  texts: SiteUi["planner"]["day"];
   className?: string;
   byDate: Map<string, PublicNight>;
   checkIn?: string;
@@ -303,14 +305,16 @@ function Month({
   const daysInMonth = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
   const cells: (string | null)[] = [...Array<null>(lead).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => addNights(start, i))];
   const weeks = Array.from({ length: Math.ceil(cells.length / 7) }, (_, w) => cells.slice(w * 7, w * 7 + 7));
-  const title = MONTH.format(fromISODate(start));
+  const { fill } = useSiteI18n();
+  const title = guestMonth(fromISODate(start), locale);
+  const weekdays = guestWeekdays(locale);
   return (
     <div className={className}>
       <h4 className="mb-3 text-center font-semibold first-letter:uppercase">{title}</h4>
       <table className="w-full table-fixed border-collapse" aria-label={title}>
         <thead>
           <tr>
-            {WEEKDAYS.map((d) => (
+            {weekdays.map((d) => (
               <th key={d} scope="col" className="pb-2 text-micro font-medium text-ink-muted">
                 {d}
               </th>
@@ -327,16 +331,16 @@ function Month({
                 const selected = date === checkIn || date === checkOut;
                 const inRange = !!checkIn && !!checkOut && date > checkIn && date < checkOut;
                 const departure = isDeparture(date);
-                const state = date === checkIn ? "arrivée choisie" : date === checkOut ? "départ choisi" : !night ? "hors calendrier" : !night.free ? "indisponible" : null;
+                const state = date === checkIn ? texts.chosenArrival : date === checkOut ? texts.chosenDeparture : !night ? texts.outOfCalendar : !night.free ? texts.unavailable : null;
                 const label = [
-                  LONG_DAY.format(fromISODate(date)),
-                  night?.free ? `${formatPrice(night.priceCents)} la nuit` : null,
-                  night && night.minNights > 1 ? `${night.minNights} nuits minimum` : null,
+                  guestLongDay(fromISODate(date), locale),
+                  night?.free ? fill(texts.priceNight, { price: guestPrice(night.priceCents, locale) }) : null,
+                  night && night.minNights > 1 ? fill(texts.minNights, { min: night.minNights }) : null,
                   state,
-                  on && !selected ? (departure ? "possible en départ" : "possible en arrivée") : null,
+                  on && !selected ? (departure ? texts.asDeparture : texts.asArrival) : null,
                 ]
                   .filter(Boolean)
-                  .join(", ");
+                  .join(locale === "ar" ? "، " : ", ");
                 return (
                   <td key={date} className="p-0.5">
                     <button
@@ -357,7 +361,7 @@ function Month({
                       )}
                     >
                       <span className="font-semibold">{Number(date.slice(8))}</span>
-                      {night?.free && <span className={cn("text-[11px]", selected ? "text-white" : "text-ink-muted")}>{cellPrice(night.priceCents)}</span>}
+                      {night?.free && <span className={cn("text-[11px]", selected ? "text-white" : "text-ink-muted")}>{guestPriceNumber(night.priceCents, locale)}</span>}
                     </button>
                   </td>
                 );

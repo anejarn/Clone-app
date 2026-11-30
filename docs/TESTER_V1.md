@@ -91,6 +91,35 @@ Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relan
   - séjour terminé hier, en espagnol (avis) : http://localhost:3000/guide/demo-guide-past-stay-0000000000000000000000
 - **Site voyageur** : http://localhost:3000 (recherche, fiche logement, réservation directe). Clique une carte de logement : la fiche `/logements/<id>` montre photos, quartier, capacité, chambres, lits, salles de bain, description, équipements, règlement, un plan approximatif du quartier (jamais l'adresse exacte), les avis publiés sur le site, et le calendrier avec le prix de chaque nuit (saisons, événements, séjour minimum ; dates prises ou bloquées grisées). Choisis l'arrivée puis le départ : le détail du prix s'affiche (nuits, ménage, taxe de séjour estimée si un taux est en vigueur, en dirhams, avec l'équivalent en euros si le taux est saisi dans Finances → Paramètres). « Demander à réserver » ouvre la demande (connexion demandée si besoin), recalculée par le serveur ; « Envoyer la demande » crée la réservation directe, visible dans « Mes séjours ». Aucun paiement en ligne. Un brouillon, une expérience ou une adresse inconnue donne une page introuvable (404).
 
+### Tester les langues du site voyageur
+
+Le site voyageur existe en sept langues : français, espagnol, anglais, italien, néerlandais, allemand, arabe
+(détail : `docs/I18N_VOYAGEURS.md`).
+
+1. **Une adresse par langue** : ouvre http://localhost:3000/es, `/en`, `/it`, `/nl`, `/de`, `/ar`. Tout le site est dans
+   la langue : accueil, recherche, fiche d'un logement, calendrier, demande de réservation, Favoris, Mes séjours,
+   Connexion, Aide. Les liens restent dans la langue.
+2. **Détection** : http://localhost:3000 (sans préfixe) t'envoie vers la langue de ton navigateur (`/fr` si ton
+   navigateur est en français). Pour essayer : change la langue préférée du navigateur, ou utilise le sélecteur.
+3. **Sélecteur** : le globe en haut à droite (et en bas de page). Choisis « Deutsch » : l'adresse devient `/de/…` et le
+   choix est retenu — rouvre http://localhost:3000, tu arrives sur `/de`. Le choix vaut aussi pour Mes séjours,
+   Favoris et Connexion.
+4. **Arabe** : http://localhost:3000/ar — la page se lit de droite à gauche (logo à droite, calendrier avec le lundi à
+   droite, formulaires alignés à droite) ; les prix et les dates gardent les chiffres habituels.
+5. **Prix** : sur une fiche, choisis des dates : le total est en dirhams, avec en dessous une équivalence en euros,
+   livres et dollars marquée « indicatif ». Les formats suivent la langue (`1 392 MAD`, `MAD 1,392`, `1.392 MAD`).
+6. **Textes d'un bien** : Espace équipe → Biens → un bien → « Textes (IA) » → « Traductions » : saisis le titre et la
+   description en anglais, enregistre, puis ouvre `/en/logements/<id>`. Une langue laissée vide s'affiche en anglais,
+   sinon en français (la fiche le signale). Le règlement intérieur se traduit dans l'onglet « Guide d'accueil ».
+7. **Guide et enregistrement en ligne** : les liens de démo ci-dessus ont maintenant sept langues dans leur sélecteur.
+8. **Messages automatiques** : Messagerie → Modèles : chaque modèle a sept langues ; le message part dans la langue de
+   la réservation.
+9. **Portail propriétaire** : http://localhost:3000/proprietaire a maintenant l'espagnol (FR · ع · EN · ES).
+10. En bas de chaque page : « Notre équipe vous répond en français, en anglais, en espagnol et en arabe. »
+
+**Avant la mise en ligne** : les traductions juridiques (aide, conditions, cookies, données personnelles) sont à faire
+relire par un traducteur humain, et tout l'arabe par un arabophone : liste dans `docs/I18N_VOYAGEURS.md`.
+
 ### Tester la conciergerie (catalogue et demandes)
 
 Les partenaires et les prix de démonstration sont **fictifs** (noms « (démo) », numéros +212 600 000 1xx qui n'existent pas).

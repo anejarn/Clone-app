@@ -1,9 +1,10 @@
 import type { AutoMessageTrigger, TemplateChannel } from "../generated/prisma/enums";
+import { MORE_DEFAULTS } from "./defaults-i18n";
 import type { LocalizedTexts } from "./template";
 
 /**
- * Sigma's default message templates (Lot 8), in French, Spanish and English: the automatic messages of a stay and a
- * few replies for the composer. Sigma's own wording — warm, short, vouvoiement —, no code ever (only the guide link).
+ * Sigma's default message templates (Lot 8) in the seven guest languages (French, Spanish and English here; Italian,
+ * Dutch, German and Arabic in defaults-i18n.ts): the automatic messages of a stay and a few replies for the composer. Sigma's own wording — warm, short, vouvoiement —, no code ever (only the guide link).
  * An organization gets them from Messagerie → Modèles (« Créer les modèles par défaut ») and changes them freely; the
  * seed adds them to the demo organization.
  */
@@ -16,7 +17,9 @@ export interface DefaultTemplate {
   subjects: Required<LocalizedTexts>;
 }
 
-export const DEFAULT_TEMPLATES: readonly DefaultTemplate[] = [
+type Base = Omit<DefaultTemplate, "bodies" | "subjects"> & { bodies: Record<"fr" | "es" | "en", string>; subjects: Record<"fr" | "es" | "en", string> };
+
+const BASE_TEMPLATES: readonly Base[] = [
   {
     trigger: "BOOKING_CONFIRMED",
     name: "Réservation confirmée",
@@ -118,3 +121,9 @@ export const DEFAULT_TEMPLATES: readonly DefaultTemplate[] = [
     },
   },
 ];
+
+export const DEFAULT_TEMPLATES: readonly DefaultTemplate[] = BASE_TEMPLATES.map((t) => {
+  const more = MORE_DEFAULTS[t.name];
+  if (!more) throw new Error(`default template « ${t.name} » has no Italian, Dutch, German and Arabic texts (defaults-i18n.ts)`);
+  return { ...t, bodies: { ...t.bodies, ...more.bodies }, subjects: { ...t.subjects, ...more.subjects } };
+});

@@ -5,10 +5,11 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { AiUnavailableNote } from "@/components/admin/ai/AiBanner";
 import { ListingTabs } from "@/components/admin/guide/ListingTabs";
 import { ActionForm, fieldClass, labelClass } from "@/components/quality/ActionForm";
-import { acceptListingDraftAction, draftListingTextsAction, rejectListingDraftAction } from "@/app/admin/biens/ai-actions";
+import { acceptListingDraftAction, draftListingTextsAction, rejectListingDraftAction, saveListingTranslationsAction } from "@/app/admin/biens/ai-actions";
 import { AI_LANGUAGES } from "@/lib/ai/languages";
+import { GUEST_LOCALES, LOCALE_INFO } from "@/lib/i18n/locales";
 import { fill, staffDateTime, staffMessages } from "@/lib/i18n/staff";
-import { INSTRUCTIONS_MAX, listingDrafts } from "@/lib/server/ai/listing";
+import { INSTRUCTIONS_MAX, listingDrafts, listingTranslations } from "@/lib/server/ai/listing";
 import { aiAvailability } from "@/lib/server/ai/settings";
 import { requireAdminPage } from "@/lib/server/authz";
 import { db } from "@/lib/server/db";
@@ -38,7 +39,9 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const l = ID_RE.test(id) ? await db.listing.findFirst({ where: { id, organizationId: access.organizationId, category: "HOME" }, select: { id: true, title: true } }) : null;
   if (!l) notFound();
-  const [available, drafts] = await Promise.all([aiAvailability(access.organizationId, "listingText"), listingDrafts(access, l.id)]);
+  const [available, drafts, translations] = await Promise.all([aiAvailability(access.organizationId, "listingText"), listingDrafts(access, l.id), listingTranslations(access, l.id)]);
+  const T = A.translations;
+  const langName = (code: string) => (t.listings.guide.lang as Record<string, string>)[code] ?? code;
   return (
     <AdminPage
       title={l.title}
@@ -137,6 +140,30 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
               ))}
             </ul>
           )}
+        </section>
+
+        <section aria-labelledby="translations-title" className={card} data-testid="listing-translations">
+          <h2 id="translations-title" className="mb-1 text-title-s font-semibold">
+            {T.heading}
+          </h2>
+          <p className="mb-4 text-ink-muted">
+            {T.intro} {T.rules}
+          </p>
+          <ActionForm action={saveListingTranslationsAction.bind(null, l.id)} submit={T.save} variant="primary" className="space-y-4">
+            {GUEST_LOCALES.filter((code) => code !== "fr").map((code) => (
+              <fieldset key={code} className="space-y-2 rounded-sm border border-line-soft p-3">
+                <legend className="px-1 font-semibold">{LOCALE_INFO[code].nativeName}</legend>
+                <label className="block">
+                  <span className={labelClass}>{fill(T.titleIn, { lang: langName(code) })}</span>
+                  <input name={`title_${code}`} defaultValue={translations?.title[code] ?? ""} maxLength={120} className={fieldClass} lang={code} dir={LOCALE_INFO[code].dir} />
+                </label>
+                <label className="block">
+                  <span className={labelClass}>{fill(T.descriptionIn, { lang: langName(code) })}</span>
+                  <textarea name={`description_${code}`} defaultValue={translations?.description[code] ?? ""} maxLength={5000} rows={5} className={area} lang={code} dir={LOCALE_INFO[code].dir} />
+                </label>
+              </fieldset>
+            ))}
+          </ActionForm>
         </section>
       </div>
     </AdminPage>

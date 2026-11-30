@@ -5,6 +5,10 @@ import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { nightsBetween, ruleCoversNight, stayNights, type PricingRule } from "@/lib/pricing";
 import { ANYWHERE, fromISODate, slugify, totalGuests, type SearchQuery } from "@/lib/search/params";
 import type { Place } from "@/lib/types";
+import { fill } from "@/lib/i18n/format";
+import { DEFAULT_GUEST_LOCALE, type GuestLocale } from "@/lib/i18n/locales";
+import { siteMessages } from "@/lib/i18n/site";
+import { localizePlace, matchingPlaceSlugs, placeName } from "@/lib/i18n/site/places";
 import { cardSelect, searchHref, toCard, type CardData } from "./cards";
 import { db } from "./db";
 import { pricingRules } from "./pricing";
@@ -87,22 +91,31 @@ const bestFirst: Prisma.ListingOrderByWithRelationInput[] = [
   { id: "asc" },
 ];
 
-export async function listPlaces(): Promise<Place[]> {
+export async function listPlaces(locale: GuestLocale = DEFAULT_GUEST_LOCALE): Promise<Place[]> {
   const rows = await db.place.findMany({ select: placeSelect, orderBy: { listings: { _count: "desc" } } });
-  return rows.map(toPlace);
+  return rows.map((r) => localizePlace(toPlace(r), locale));
 }
 
-/** Autosuggest: accent- and case-insensitive match on the place name, or on its country. */
-export async function suggestPlaces(query: string, limit = 8): Promise<Place[]> {
+/**
+ * Autosuggest: accent- and case-insensitive match on the place name, or on its country. In another language than
+ * French the places come back with their name and tagline in that language, and a query also matches those names
+ * (« Medina », « المدينة »).
+ */
+export async function suggestPlaces(query: string, limit = 8, locale: GuestLocale = DEFAULT_GUEST_LOCALE): Promise<Place[]> {
   const q = slugify(query);
+  const raw = query.trim().toLocaleLowerCase();
+  // The localized names of the places the catalogs know, matched here: the database only has the French names.
+  const bySlug = locale !== "fr" && raw ? matchingPlaceSlugs(raw, q, locale) : [];
   const rows = await db.place.findMany({
-    where: q ? { OR: [{ searchName: { contains: q } }, { country: { startsWith: query.trim(), mode: "insensitive" } }] } : {},
+    where: q || bySlug.length ? { OR: [...(q ? [{ searchName: { contains: q } }, { country: { startsWith: query.trim(), mode: "insensitive" as const } }] : []), ...(bySlug.length ? [{ slug: { in: bySlug } }] : [])] } : raw && locale !== "fr" ? { id: "" } : {},
     select: placeSelect,
     orderBy: q ? { searchName: "asc" } : { listings: { _count: "desc" } },
     take: limit,
   });
   // Names that start with the query rank before names that merely contain it.
-  return rows.map(toPlace).sort((a, b) => Number(slugify(b.name).startsWith(q)) - Number(slugify(a.name).startsWith(q)));
+  return rows
+    .map((r) => localizePlace(toPlace(r), locale))
+    .sort((a, b) => Number(slugify(b.name).startsWith(q)) - Number(slugify(a.name).startsWith(q)));
 }
 
 /** Resolve a URL segment ("ourika", "Route de l'Ourika", "route-de-l-ourika") to a known place. */
@@ -136,6 +149,7 @@ export type HomeSection =
 /** `placeSlug` null: every neighbourhood. */
 async function availableHomesSection(
   orgId: string,
+  locale: GuestLocale,
   title: string,
   placeSlug: string | null,
   [checkin, checkout]: [Date, Date],
@@ -152,18 +166,18 @@ async function availableHomesSection(
     kind: "listings",
     title,
     href: searchHref(placeSlug ?? ANYWHERE, {}),
-    cards: rows.map((l) => toCard(l, { checkin, checkout, rules })),
+    cards: rows.map((l) => toCard(l, { checkin, checkout, rules, locale })),
   };
 }
 
-async function experiencesSection(orgId: string, title: string, placeSlugs: string[] | null): Promise<HomeSection> {
+async function experiencesSection(orgId: string, locale: GuestLocale, title: string, placeSlugs: string[] | null): Promise<HomeSection> {
   const rows = await db.listing.findMany({
     where: { organizationId: orgId, category: "EXPERIENCE", ...PUBLISHED, ...(placeSlugs && { place: { slug: { in: placeSlugs } } }) },
     select: cardSelect,
     orderBy: bestFirst,
     take: 14,
   });
-  return { kind: "listings", title, href: searchHref(placeSlugs?.[0] ?? ANYWHERE, {}), cards: rows.map((l) => toCard(l)) };
+  return { kind: "listings", title, href: searchHref(placeSlugs?.[0] ?? ANYWHERE, {}), cards: rows.map((l) => toCard(l, { locale })) };
 }
 
 const villasWithPool: Prisma.ListingWhereInput = { propertyType: "VILLA", amenities: { some: { amenityId: "piscine" } } };
@@ -174,29 +188,29 @@ const OUT_OF_TOWN = ["ourika", "agafay", "palmeraie"];
  * Homepage rows per category tab. Listing rows only show homes bookable on the dates they advertise (free, minimum
  * stay met); the villas, which take 3 nights, are advertised for a long weekend.
  */
-export async function homeSections(orgId: string, category: HomeCategory, now: number): Promise<HomeSection[]> {
+export async function homeSections(orgId: string, category: HomeCategory, now: number, locale: GuestLocale = DEFAULT_GUEST_LOCALE): Promise<HomeSection[]> {
+  const h = siteMessages(locale).pages.home;
   const nonEmpty = (sections: HomeSection[]) => sections.filter((s) => s.kind !== "listings" || s.cards.length > 0);
-  const destinations = async (): Promise<HomeSection> => ({ kind: "destinations", title: "Quartiers de Marrakech", places: await listPlaces() });
-  const services: HomeSection = { kind: "services", title: "Services de conciergerie Sigma" };
+  const destinations = async (): Promise<HomeSection> => ({ kind: "destinations", title: h.neighbourhoods, places: await listPlaces(locale) });
+  const services: HomeSection = { kind: "services", title: h.services };
+  // « Logements populaires · Hivernage »: the row's theme and its neighbourhood (or the city), in the page's language.
+  const names = new Map((await db.place.findMany({ select: { slug: true, name: true } })).map((p) => [p.slug, placeName(p, locale)]));
+  const title = (template: string, slug: string | null) => fill(template, { place: slug ? (names.get(slug) ?? slug) : h.city });
+  const homes = (template: string, slug: string | null, dates: [Date, Date], extra?: Prisma.ListingWhereInput) => availableHomesSection(orgId, locale, title(template, slug), slug, dates, extra);
 
   switch (category) {
     case "homes":
       return nonEmpty(
         await Promise.all([
-          availableHomesSection(orgId, "Logements populaires · Hivernage", "hivernage", weekend(now, 0)),
-          availableHomesSection(orgId, "Libres ce week-end · Guéliz", "gueliz", weekend(now, 0)),
-          availableHomesSection(orgId, "Villas avec piscine · Palmeraie", "palmeraie", weekend(now, 1, 3), villasWithPool),
-          availableHomesSection(orgId, "Au calme · Route de l'Ourika", "ourika", weekend(now, 2)),
-          availableHomesSection(orgId, "Hôtels et chambres · Marrakech", null, weekend(now, 1), { propertyType: { in: ["HOTEL", "ROOM"] } }),
+          homes(h.popularHomes, "hivernage", weekend(now, 0)),
+          homes(h.freeThisWeekend, "gueliz", weekend(now, 0)),
+          homes(h.villasWithPool, "palmeraie", weekend(now, 1, 3), villasWithPool),
+          homes(h.quiet, "ourika", weekend(now, 2)),
+          homes(h.hotelsAndRooms, null, weekend(now, 1), { propertyType: { in: ["HOTEL", "ROOM"] } }),
         ]),
       );
     case "experiences":
-      return nonEmpty(
-        await Promise.all([
-          experiencesSection(orgId, "Activités populaires · Marrakech", null),
-          experiencesSection(orgId, "Excursions hors de la ville", OUT_OF_TOWN),
-        ]),
-      );
+      return nonEmpty(await Promise.all([experiencesSection(orgId, locale, title(h.popularActivities, null), null), experiencesSection(orgId, locale, h.dayTrips, OUT_OF_TOWN)]));
     case "services":
       return [services, await destinations()];
     default:
@@ -204,11 +218,11 @@ export async function homeSections(orgId: string, category: HomeCategory, now: n
         await Promise.all([
           destinations(),
           Promise.resolve(services),
-          availableHomesSection(orgId, "Logements populaires · Hivernage", "hivernage", weekend(now, 0)),
-          availableHomesSection(orgId, "Villas avec piscine · Palmeraie", "palmeraie", weekend(now, 1, 3), villasWithPool),
-          experiencesSection(orgId, "Activités populaires · Marrakech", null),
-          availableHomesSection(orgId, "Libres le mois prochain · Médina", "medina", weekend(now, 4)),
-          availableHomesSection(orgId, "Logements · Agafay", "agafay", weekend(now, 1)),
+          homes(h.popularHomes, "hivernage", weekend(now, 0)),
+          homes(h.villasWithPool, "palmeraie", weekend(now, 1, 3), villasWithPool),
+          experiencesSection(orgId, locale, title(h.popularActivities, null), null),
+          homes(h.freeNextMonth, "medina", weekend(now, 4)),
+          homes(h.homesIn, "agafay", weekend(now, 1)),
         ]),
       );
   }
@@ -230,9 +244,10 @@ export interface SearchResult {
  * met: bookableBetween), pet-friendly when pets come along. With dates, cards show the stay's exact total. "partout" searches everywhere; any other unknown place has no results.
  * The pinned listing (clicked on the homepage) leads page 1.
  */
-export async function searchHomes(orgId: string, segment: string, q: SearchQuery, page = 1): Promise<SearchResult> {
+export async function searchHomes(orgId: string, segment: string, q: SearchQuery, page = 1, locale: GuestLocale = DEFAULT_GUEST_LOCALE): Promise<SearchResult> {
   const anywhere = segment === ANYWHERE;
-  const place = anywhere ? null : await findPlace(segment);
+  const found = anywhere ? null : await findPlace(segment);
+  const place = found && localizePlace(found, locale);
   const label = place?.name ?? (anywhere ? "" : decodeURIComponent(segment));
   const checkin = q.checkin ? fromISODate(q.checkin) : undefined;
   const checkout = q.checkout ? fromISODate(q.checkout) : undefined;
@@ -265,7 +280,7 @@ export async function searchHomes(orgId: string, segment: string, q: SearchQuery
     }),
   ]);
   const guests = { adults: q.adults, children: q.children, infants: q.infants, pets: q.pets };
-  const opts = { checkin, checkout, guests, rules: await cardRules(orgId, checkin, checkout) };
+  const opts = { checkin, checkout, guests, rules: await cardRules(orgId, checkin, checkout), locale };
   return {
     place,
     label,
@@ -277,12 +292,12 @@ export async function searchHomes(orgId: string, segment: string, q: SearchQuery
   };
 }
 
-export async function cardsByIds(orgId: string, ids: string[]): Promise<CardData[]> {
+export async function cardsByIds(orgId: string, ids: string[], locale: GuestLocale = DEFAULT_GUEST_LOCALE): Promise<CardData[]> {
   if (ids.length === 0) return [];
   const rows = await db.listing.findMany({ where: { organizationId: orgId, id: { in: ids }, ...PUBLISHED }, select: cardSelect });
   // Keep the caller's order (most recently saved first).
   const byId = new Map(rows.map((r) => [r.id, r]));
-  return ids.flatMap((id) => (byId.has(id) ? [toCard(byId.get(id)!)] : []));
+  return ids.flatMap((id) => (byId.has(id) ? [toCard(byId.get(id)!, { locale })] : []));
 }
 
 /**
@@ -298,7 +313,10 @@ export async function getListing(orgId: string, id: string) {
       category: true,
       propertyType: true,
       title: true,
+      titleTranslations: true,
       description: true,
+      descriptionTranslations: true,
+      guide: { select: { houseRulesTranslations: true } },
       maxGuests: true,
       bedrooms: true,
       beds: true,

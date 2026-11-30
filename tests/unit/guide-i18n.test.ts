@@ -18,8 +18,9 @@ describe("locale negotiation", () => {
   it("?lang= first, then the booking's language, then the browser, then French", () => {
     expect(negotiateLocale({ query: "es", preferred: "en", acceptLanguage: "fr" })).toBe("es");
     expect(negotiateLocale({ query: ["en", "es"] })).toBe("en");
-    expect(negotiateLocale({ query: "de", preferred: "en", acceptLanguage: "es" })).toBe("en");
-    expect(negotiateLocale({ query: "xx", acceptLanguage: "de-DE,es-MX;q=0.8,en;q=0.5" })).toBe("es");
+    expect(negotiateLocale({ query: "ja", preferred: "en", acceptLanguage: "es" })).toBe("en");
+    expect(negotiateLocale({ query: "de", preferred: "en", acceptLanguage: "es" })).toBe("de");
+    expect(negotiateLocale({ query: "xx", acceptLanguage: "ko-KR,es-MX;q=0.8,en;q=0.5" })).toBe("es");
     expect(negotiateLocale({ acceptLanguage: "ja,zh-CN" })).toBe("fr");
     expect(negotiateLocale({})).toBe("fr");
     expect(matchLocale("EN-gb")).toBe("en");
@@ -29,7 +30,9 @@ describe("locale negotiation", () => {
   it("is ready for right-to-left languages", () => {
     expect(localeDir("ar")).toBe("rtl");
     expect(localeDir("ar-MA")).toBe("rtl");
-    for (const l of GUEST_LOCALES) expect(localeDir(l)).toBe("ltr");
+    // Seven guest languages; Arabic is the right-to-left one.
+    expect(GUEST_LOCALES).toEqual(["fr", "es", "en", "it", "nl", "de", "ar"]);
+    for (const l of GUEST_LOCALES) expect(localeDir(l)).toBe(l === "ar" ? "rtl" : "ltr");
   });
 });
 
@@ -59,11 +62,12 @@ describe("message catalogs", () => {
 });
 
 describe("texts in several languages", () => {
-  it("falls back to French, then to any language present", () => {
+  it("falls back to English, then French, then to any language present", () => {
     const v = { fr: "Bonjour", en: "Hello", es: "  ", xx: "?" };
     expect(readLocalized(v)).toEqual({ fr: "Bonjour", en: "Hello" });
     expect(pickLocalized(v, "en")).toEqual({ text: "Hello", locale: "en" });
-    expect(pickLocalized(v, "es")).toEqual({ text: "Bonjour", locale: "fr" });
+    expect(pickLocalized(v, "es")).toEqual({ text: "Hello", locale: "en" });
+    expect(pickLocalized({ fr: "Bonjour" }, "de")).toEqual({ text: "Bonjour", locale: "fr" });
     expect(pickLocalized({ en: "Only English" }, "es")).toEqual({ text: "Only English", locale: "en" });
     expect(pickLocalized(null, "fr")).toBeNull();
     expect(pickLocalized(["fr"], "fr")).toBeNull();

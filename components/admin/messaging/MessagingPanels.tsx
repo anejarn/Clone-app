@@ -25,6 +25,7 @@ import type { TicketSuggestion } from "@/lib/ai/prompts";
 import { Feedback } from "@/components/admin/guide/GuideForms";
 import type { ChannelCapabilities, ManualRoute } from "@/lib/channels/messaging/types";
 import type { AutoMessageTrigger, ConversationStatus, MessageChannel, TemplateChannel } from "@/lib/generated/prisma/enums";
+import type { GuestLocale } from "@/lib/i18n/locales";
 import type { StaffMessages } from "@/lib/i18n/staff";
 import { fill } from "@/lib/i18n/staff/text";
 import { TRIGGERS } from "@/lib/messaging/labels";
@@ -520,14 +521,18 @@ export interface TemplateFormValues {
   enabled: boolean;
   sendAt: string;
   channel: TemplateChannel;
-  bodies: Partial<Record<"fr" | "es" | "en", string>>;
-  subjects: Partial<Record<"fr" | "es" | "en", string>>;
+  bodies: Partial<Record<GuestLocale, string>>;
+  subjects: Partial<Record<GuestLocale, string>>;
 }
 
 const LANGS = [
   { code: "fr", label: "langFr" },
   { code: "es", label: "langEs" },
   { code: "en", label: "langEn" },
+  { code: "it", label: "langIt" },
+  { code: "nl", label: "langNl" },
+  { code: "de", label: "langDe" },
+  { code: "ar", label: "langAr" },
 ] as const;
 
 export function TemplateForm({ t, texts: x, channels, placeholders }: { t: TemplateFormValues; texts: P["form"]; channels: M["templateChannel"]; placeholders: M["placeholders"] }) {
@@ -587,12 +592,12 @@ export function TemplateForm({ t, texts: x, channels, placeholders }: { t: Templ
           <label htmlFor={`${base}-subject-${l.code}`} className="block text-micro font-medium">
             {x.subject}
           </label>
-          <input id={`${base}-subject-${l.code}`} name={`subject_${l.code}`} defaultValue={field(`subject_${l.code}`, t.subjects[l.code] ?? "")} maxLength={200} className={input} aria-invalid={e[`subject_${l.code}`] ? true : undefined} />
+          <input id={`${base}-subject-${l.code}`} dir="auto" name={`subject_${l.code}`} defaultValue={field(`subject_${l.code}`, t.subjects[l.code] ?? "")} maxLength={200} className={input} aria-invalid={e[`subject_${l.code}`] ? true : undefined} />
           {e[`subject_${l.code}`] && <p className="text-caption text-error">{e[`subject_${l.code}`]}</p>}
           <label htmlFor={`${base}-body-${l.code}`} className="block text-micro font-medium">
             {x.body}
           </label>
-          <textarea id={`${base}-body-${l.code}`} name={`body_${l.code}`} rows={8} defaultValue={field(`body_${l.code}`, t.bodies[l.code] ?? "")} maxLength={4000} className={area} aria-invalid={e[`body_${l.code}`] ? true : undefined} />
+          <textarea id={`${base}-body-${l.code}`} dir="auto" name={`body_${l.code}`} rows={8} defaultValue={field(`body_${l.code}`, t.bodies[l.code] ?? "")} maxLength={4000} className={area} aria-invalid={e[`body_${l.code}`] ? true : undefined} />
           {e[`body_${l.code}`] && <p className="text-caption text-error">{e[`body_${l.code}`]}</p>}
         </fieldset>
       ))}

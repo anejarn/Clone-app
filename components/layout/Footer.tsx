@@ -1,54 +1,64 @@
-import { Globe } from "lucide-react";
-import Link from "next/link";
+import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
+import { LocaleLink as Link } from "@/components/i18n/SiteI18n";
+import { siteMessages, type SiteMessages } from "@/lib/i18n/site";
+import { guestLocale } from "@/lib/server/guest-locale";
 
-/** Only links to pages that exist (tests/e2e/help.spec.ts opens every one). */
-const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
+type F = SiteMessages["pages"]["footer"];
+
+/** Only links to pages that exist (tests/e2e/help.spec.ts opens every one). Labels are keys of the footer's texts. */
+const COLUMNS: { title: keyof F; links: { label: keyof F; href: string }[] }[] = [
   {
-    title: "Assistance",
+    title: "assistance",
     links: [
-      { label: "Aide", href: "/aide" },
-      { label: "Rechercher un logement", href: "/aide#rechercher" },
-      { label: "Séjours et annulation", href: "/aide#sejours" },
-      { label: "Favoris sans compte", href: "/aide#favoris" },
-      { label: "Votre compte", href: "/aide#compte" },
-      { label: "Cookies", href: "/aide#cookies" },
+      { label: "help", href: "/aide" },
+      { label: "searchHome", href: "/aide#rechercher" },
+      { label: "staysAndCancellation", href: "/aide#sejours" },
+      { label: "wishlistsNoAccount", href: "/aide#favoris" },
+      { label: "account", href: "/aide#compte" },
+      { label: "cookies", href: "/aide#cookies" },
     ],
   },
   {
-    title: "Propriétaires",
+    title: "owners",
     links: [
-      { label: "Confier mon bien", href: "/aide#proprietaires" },
-      { label: "Ce que comprend la gestion", href: "/aide#gestion" },
-      { label: "Autorisation 80-14", href: "/aide#autorisation" },
+      { label: "entrust", href: "/aide#proprietaires" },
+      { label: "management", href: "/aide#gestion" },
+      { label: "license", href: "/aide#autorisation" },
     ],
   },
   {
-    title: "Sigma",
+    title: "sigma",
     links: [
-      { label: "Logements", href: "/homes" },
-      { label: "Activités", href: "/experiences" },
-      { label: "Conciergerie", href: "/services" },
-      { label: "Favoris", href: "/wishlists" },
-      { label: "Mes séjours", href: "/trips" },
-      { label: "Se connecter", href: "/login" },
+      { label: "homes", href: "/homes" },
+      { label: "experiences", href: "/experiences" },
+      { label: "concierge", href: "/services" },
+      { label: "wishlists", href: "/wishlists" },
+      { label: "trips", href: "/trips" },
+      { label: "signIn", href: "/login" },
     ],
   },
 ];
 
-export function Footer() {
+/** The site's footer, in the page's language: links, the language selector, and the languages the team answers in. */
+export async function Footer() {
+  const f = siteMessages(await guestLocale()).pages.footer;
   return (
     <footer className="bg-surface-2 pb-24 md:pb-8">
       <div className="gutter mx-auto max-w-[1760px]">
-        <h2 className="sr-only">Pied de page du site</h2>
-        <div className="grid gap-6 border-t border-line py-10 md:grid-cols-3">
+        <h2 className="sr-only">{f.heading}</h2>
+        {/* The languages the team answers in, on every guest page. */}
+        <p className="border-t border-line pt-8 text-ink-muted" data-testid="support-languages">
+          {f.support}
+        </p>
+        <div className="grid gap-6 py-10 md:grid-cols-3">
           {COLUMNS.map((col) => (
             <section key={col.title} className="max-md:border-b max-md:border-line max-md:pb-6 max-md:last:border-0">
-              <h3 className="mb-4 font-semibold">{col.title}</h3>
+              <h3 className="mb-4 font-semibold">{f[col.title]}</h3>
               <ul className="space-y-4">
                 {col.links.map((l) => (
                   <li key={l.href}>
                     <Link href={l.href} className="hover:underline">
-                      {l.label}
+                      {f[l.label]}
                     </Link>
                   </li>
                 ))}
@@ -57,15 +67,12 @@ export function Footer() {
           ))}
         </div>
         <div className="flex flex-col-reverse gap-4 border-t border-line pt-6 lg:flex-row lg:items-center lg:justify-between">
-          <p>© Sigma SARL, Marrakech</p>
-          {/* French and dirhams only: plain text, not pickers that would do nothing. */}
-          <p className="flex items-center gap-6 font-medium" data-testid="footer-locale">
-            <span className="flex items-center gap-2">
-              <Globe aria-hidden className="size-4" />
-              Français (MA)
-            </span>
-            <span>MAD</span>
-          </p>
+          <p>{f.copyright}</p>
+          {/* The language selector; prices are in dirhams everywhere (indicative equivalents next to a stay's total). */}
+          <div className="flex items-center gap-6 font-medium" data-testid="footer-locale">
+            <LanguageSwitcher variant="footer" />
+            <span>{f.currency}</span>
+          </div>
         </div>
       </div>
     </footer>

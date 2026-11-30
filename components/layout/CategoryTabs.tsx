@@ -1,23 +1,27 @@
 "use client";
 
 import { Compass, ConciergeBell, House, Sun, type LucideIcon } from "lucide-react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LocaleLink as Link, useSiteI18n } from "@/components/i18n/SiteI18n";
 import { cn } from "@/lib/cn";
+import { unlocalizedPath } from "@/lib/i18n/paths";
+import type { SiteUi } from "@/lib/i18n/site";
 
 /** Icon tints from Marrakech: saffron, Majorelle blue, terracotta, palm green (each at least 4.8:1 on white). */
-const TABS: { href: string; label: string; Icon: LucideIcon; tint: string }[] = [
-  { href: "/", label: "Tout", Icon: Compass, tint: "text-[#a16207]" },
-  { href: "/homes", label: "Logements", Icon: House, tint: "text-brand" },
-  { href: "/experiences", label: "Activités", Icon: Sun, tint: "text-[#b5543a]" },
-  { href: "/services", label: "Conciergerie", Icon: ConciergeBell, tint: "text-[#2f6b4f]" },
+const TABS: { href: string; label: Exclude<keyof SiteUi["categories"], "label">; Icon: LucideIcon; tint: string }[] = [
+  { href: "/", label: "all", Icon: Compass, tint: "text-[#a16207]" },
+  { href: "/homes", label: "homes", Icon: House, tint: "text-brand" },
+  { href: "/experiences", label: "experiences", Icon: Sun, tint: "text-[#b5543a]" },
+  { href: "/services", label: "services", Icon: ConciergeBell, tint: "text-[#2f6b4f]" },
 ];
 
 export function CategoryTabs({ variant }: { variant: "bar" | "chips" }) {
-  const pathname = usePathname();
+  const pathname = unlocalizedPath(usePathname() ?? "/");
+  const { t } = useSiteI18n();
+  const c = t.categories;
   if (variant === "chips") {
     return (
-      <nav aria-label="Catégories" className="no-scrollbar -mx-6 flex gap-2 overflow-x-auto px-6 pb-3">
+      <nav aria-label={c.label} className="no-scrollbar -mx-6 flex gap-2 overflow-x-auto px-6 pb-3">
         {TABS.map(({ href, label, Icon, tint }) => {
           const active = pathname === href;
           return (
@@ -26,12 +30,12 @@ export function CategoryTabs({ variant }: { variant: "bar" | "chips" }) {
               href={href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex h-10 shrink-0 items-center gap-1.5 rounded-pill border pl-2.5 pr-3.5 font-medium",
+                "flex h-10 shrink-0 items-center gap-1.5 rounded-pill border ps-2.5 pe-3.5 font-medium",
                 active ? "border-ink shadow-[inset_0_0_0_1px_var(--color-ink)]" : "border-line",
               )}
             >
               <Icon className={cn("size-5", tint)} strokeWidth={1.75} />
-              {label}
+              {c[label]}
             </Link>
           );
         })}
@@ -39,7 +43,7 @@ export function CategoryTabs({ variant }: { variant: "bar" | "chips" }) {
     );
   }
   return (
-    <nav aria-label="Catégories" className="flex h-full items-stretch gap-2 lg:gap-6">
+    <nav aria-label={c.label} className="flex h-full items-stretch gap-2 lg:gap-6">
       {TABS.map(({ href, label, Icon, tint }) => {
         const active = pathname === href;
         return (
@@ -53,7 +57,7 @@ export function CategoryTabs({ variant }: { variant: "bar" | "chips" }) {
             )}
           >
             <Icon className={cn("size-8 transition-transform duration-300 ease-standard group-hover:scale-110", tint)} strokeWidth={1.5} />
-            {label}
+            {c[label]}
             <span
               aria-hidden
               className={cn(

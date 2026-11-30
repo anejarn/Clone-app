@@ -49,7 +49,7 @@ test("neighbourhood links: tabs and 'Voir tout'", async ({ page }) => {
   await page.goto("/");
   const grid = page.getByRole("tabpanel");
   await page.getByRole("tab", { name: "Avec un animal" }).click();
-  await expect(grid.getByRole("link", { name: /Agafay/ })).toHaveAttribute("href", "/s/agafay/homes?adults=1&pets=1");
+  await expect(grid.getByRole("link", { name: /Agafay/ })).toHaveAttribute("href", "/fr/s/agafay/homes?adults=1&pets=1");
   await page.getByRole("tab", { name: "Par quartier" }).click();
   // 20 links (two per neighbourhood), 17 shown until "Voir tout".
   await expect(grid.getByRole("link")).toHaveCount(17);
@@ -57,7 +57,7 @@ test("neighbourhood links: tabs and 'Voir tout'", async ({ page }) => {
   await page.getByRole("button", { name: /Voir tout/ }).click();
   await expect(grid.getByRole("link")).toHaveCount(20);
   const menara = grid.getByRole("link", { name: /Ménara.*4 voyageurs/ });
-  await expect(menara).toHaveAttribute("href", "/s/menara/homes?adults=4");
+  await expect(menara).toHaveAttribute("href", "/fr/s/menara/homes?adults=4");
   await menara.click();
   await expect(page).toHaveURL(/\/s\/menara\/homes\?adults=4$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Ménara");
@@ -77,7 +77,7 @@ test.describe("cookie notice", () => {
     await expect(notice).toContainText("Sans compte, vos favoris restent sur cet appareil.");
     await expect(notice).not.toContainText(/audience|personnalis|publicit/i);
     await expect(notice.getByRole("button")).toHaveText(["Fermer ce message"]);
-    await expect(notice.getByRole("link", { name: "Détail des cookies" })).toHaveAttribute("href", "/aide#cookies");
+    await expect(notice.getByRole("link", { name: "Détail des cookies" })).toHaveAttribute("href", "/fr/aide#cookies");
 
     await notice.getByRole("button", { name: "Fermer ce message" }).click();
     await expect(notice).toBeHidden();
@@ -132,15 +132,18 @@ test.describe("cookie notice", () => {
   });
 });
 
-test("the footer: Assistance, Propriétaires and Sigma, French (MA) and dirhams as text, © Sigma SARL", async ({ page }) => {
+test("the footer: Assistance, Propriétaires and Sigma, the language selector and dirhams, © Sigma SARL", async ({ page }) => {
   await page.goto("/");
   const footer = page.locator("footer");
   await expect(footer.getByRole("heading", { level: 3 })).toHaveText(["Assistance", "Propriétaires", "Sigma"]);
-  await expect(footer.getByTestId("footer-locale")).toHaveText(/^Français \(MA\)\s*MAD$/);
-  await expect(footer.getByRole("button")).toHaveCount(0);
+  await expect(footer.getByTestId("footer-locale")).toHaveText(/^Français\s*MAD$/);
+  // One button: the language selector (seven languages, tests/e2e/langues.spec.ts).
+  await expect(footer.getByRole("button")).toHaveCount(1);
+  await expect(footer.getByRole("button")).toHaveAccessibleName("Choisir la langue · Français");
+  await expect(footer.getByTestId("support-languages")).toHaveText("Notre équipe vous répond en français, en anglais, en espagnol et en arabe.");
   await expect(footer.locator('a[href="#aide"], a[href="#"], a:not([href])')).toHaveCount(0);
-  await expect(footer.getByRole("link", { name: "Aide", exact: true })).toHaveAttribute("href", "/aide");
-  await expect(footer.getByRole("link", { name: "Confier mon bien" })).toHaveAttribute("href", "/aide#proprietaires");
+  await expect(footer.getByRole("link", { name: "Aide", exact: true })).toHaveAttribute("href", "/fr/aide");
+  await expect(footer.getByRole("link", { name: "Confier mon bien" })).toHaveAttribute("href", "/fr/aide#proprietaires");
   await expect(footer).toContainText("© Sigma SARL, Marrakech");
   await expect(footer).not.toContainText(/Inc\.|€|EUR|\(FR\)/);
 });
@@ -158,7 +161,7 @@ test("'Confier mon bien', in the header and the menu, presents Sigma's offer to 
   test.skip(isMobile, "the header link and the menu are in the desktop header");
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Profil" });
-  await expect(nav.getByRole("link", { name: "Confier mon bien" })).toHaveAttribute("href", "/aide#proprietaires");
+  await expect(nav.getByRole("link", { name: "Confier mon bien" })).toHaveAttribute("href", "/fr/aide#proprietaires");
   await page.getByRole("button", { name: "Menu principal" }).click();
   await page.getByRole("menuitem", { name: "Confier mon bien" }).click();
   await expect(page).toHaveURL(/\/aide#proprietaires$/);

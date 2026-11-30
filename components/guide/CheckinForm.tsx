@@ -199,7 +199,7 @@ function FicheForm({
                   type="file"
                   accept={ACCEPT}
                   capture="environment"
-                  className="block w-full text-body file:mr-3 file:h-11 file:rounded-sm file:border file:border-ink file:bg-white file:px-4 file:font-semibold"
+                  className="block w-full text-body file:me-3 file:h-11 file:rounded-sm file:border file:border-ink file:bg-white file:px-4 file:font-semibold"
                 />
               )}
             </Field>

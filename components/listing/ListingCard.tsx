@@ -1,7 +1,6 @@
 import { Star } from "lucide-react";
-import Link from "next/link";
+import { LocaleLink as Link } from "@/components/i18n/SiteI18n";
 import type { CardData } from "@/lib/server/cards";
-import { formatRating } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { ImageCarousel } from "./ImageCarousel";
 import { SaveButton } from "./SaveButton";
@@ -36,7 +35,7 @@ export function ListingCard({
           sizes={grid ? "(max-width: 743px) calc(100vw - 48px), (max-width: 1127px) 50vw, 25vw" : "(max-width: 743px) 46vw, (max-width: 1127px) 20vw, 200px"}
         />
         {card.badge && (
-          <span className="pointer-events-none absolute left-3 top-3 z-[2] max-w-[calc(100%-64px)] rounded-[14px] bg-white px-2.5 py-1 text-micro font-semibold leading-[14px] shadow-e1">
+          <span className="pointer-events-none absolute start-3 top-3 z-[2] max-w-[calc(100%-64px)] rounded-[14px] bg-white px-2.5 py-1 text-micro font-semibold leading-[14px] shadow-e1">
             {card.badge}
           </span>
         )}
@@ -54,11 +53,11 @@ export function ListingCard({
             <Star aria-hidden className="size-2.5 fill-current" />
             {card.rating !== null ? (
               <>
-                <span className="sr-only">Note moyenne : </span>
-                {formatRating(card.rating)}
+                <span className="sr-only">{card.ratingLabel}</span>
+                {card.ratingText}
               </>
             ) : (
-              "Note à venir"
+              card.ratingSoon
             )}
           </span>
         </p>

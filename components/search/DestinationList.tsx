@@ -2,6 +2,7 @@
 
 import { MapPin } from "lucide-react";
 import { useId, useState, type KeyboardEvent } from "react";
+import { useSiteI18n } from "@/components/i18n/SiteI18n";
 import { cn } from "@/lib/cn";
 import type { Place } from "@/lib/types";
 
@@ -89,11 +90,13 @@ export function DestinationList({
   activeIndex: number;
   onPick: (p: Place) => void;
 }) {
+  const { t, fill } = useSiteI18n();
+  const s = t.search;
   return (
     <div aria-busy={loading}>
-      {!query && <p className="px-4 pb-2 text-micro font-medium">Quartiers de Marrakech</p>}
+      {!query && <p className="px-4 pb-2 text-micro font-medium">{s.suggestionsHeading}</p>}
       {!loading && places.length === 0 && (
-        <p className="px-4 py-3 text-ink-muted">Aucun quartier ne correspond. Lancez la recherche pour « {query} ».</p>
+        <p className="px-4 py-3 text-ink-muted">{fill(s.suggestionsNone, { query })}</p>
       )}
       {loading && places.length === 0 && (
         <ul aria-hidden className="space-y-2 px-4">
@@ -107,7 +110,7 @@ export function DestinationList({
       )}
       {/* Rendered only with options: the input's aria-controls may name it while the list is collapsed. */}
       {places.length > 0 && (
-        <ul id={listboxId} role="listbox" aria-label="Quartiers suggérés">
+        <ul id={listboxId} role="listbox" aria-label={s.suggestionsLabel}>
           {places.map((p, i) => (
             // Options hold text only (no nested buttons): the input keeps focus, keys move aria-activedescendant.
             <li

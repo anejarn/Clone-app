@@ -1,7 +1,7 @@
 import { formatDate } from "@/lib/format";
 import { dateTimeText, madText, priceText } from "./text";
 import { ltr } from "../bidi";
-import { OWNER_LOCALE_INFO, OWNER_LOCALES, type OwnerLocale } from "../owner";
+import { OWNER_LOCALE_INFO } from "../owner";
 import { ar } from "./ar";
 import { en } from "./en";
 import { fr } from "./fr";
@@ -15,8 +15,9 @@ import { fr } from "./fr";
  * Free-text data (listing names, notes, messages) is never translated. Arabic: « à relire par un arabophone ».
  */
 
-export const STAFF_LOCALES = OWNER_LOCALES;
-export type StaffLocale = OwnerLocale;
+/** The team space's own three languages (the owner portal also has Spanish). */
+export const STAFF_LOCALES = ["fr", "ar", "en"] as const;
+export type StaffLocale = (typeof STAFF_LOCALES)[number];
 export const DEFAULT_STAFF_LOCALE: StaffLocale = "fr";
 export const STAFF_LOCALE_INFO = OWNER_LOCALE_INFO;
 

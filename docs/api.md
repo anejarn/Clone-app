@@ -12,7 +12,8 @@ Sigma's JSON API over HTTP, served by Next.js Route Handlers in `app/api/`. Busi
 
 | Method & path | Query / body | Returns |
 |---|---|---|
-| `GET /api/autosuggest` | `q` (optional) | `{ places: Place[] }`, accent/case-insensitive, prefix matches first, popular places when `q` is empty |
+| `GET /api/autosuggest` | `q` (optional), `lang` (optional guest language: `es`, `en`, `it`, `nl`, `de`, `ar`) | `{ places: Place[] }`, accent/case-insensitive, prefix matches first, popular places when `q` is empty; with `lang`, names and taglines in that language, which the query also matches |
+| `GET /langue` | `l` (guest language), `retour` (path of this site) | 303 to `retour` (a public page: its address in that language); sets the `sigma_lang` cookie (one year). The language selector of the private guest pages (`docs/I18N_VOYAGEURS.md`) |
 | `GET /api/listings` | `place` (slug or `partout`), `checkin`, `checkout`, `adults`, `children`, `infants`, `pets`, `pinned`, `page` (past the last page: empty) | `{ place, total, page, pageCount, nights, items: CardData[] }`, 24 per page, only homes free on the dates and whose minimum stay (seasons and events included) fits them, sleeping enough guests, pet-friendly when `pets > 0`; with dates a card's price is the stay's total, as the quote |
 | `GET /api/listings/:id` | | Listing with photos, amenities, `minNights`, `houseRules` and the 6 latest reviews; never the owner, commission, address or 80-14 authorisation |
 | `GET /api/listings/:id/availability` | `from`, `to` (default: today + 1 year) | `{ booked: [{ checkIn, checkOut }] }` |

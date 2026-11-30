@@ -1,20 +1,22 @@
 "use client";
 
+import { useSiteI18n } from "@/components/i18n/SiteI18n";
 import { cn } from "@/lib/cn";
 import { useWishlist } from "@/lib/wishlist";
 
 export function SaveButton({ id, label }: { id: string; label: string }) {
   const { has, toggle } = useWishlist();
   const saved = has(id);
+  const { t, fill } = useSiteI18n();
   return (
     <button
       type="button"
       data-testid="listing-card-save-button"
-      aria-label={saved ? `Retirer ${label} des favoris` : `Enregistrer ${label} dans les favoris`}
+      aria-label={fill(saved ? t.card.unsave : t.card.save, { label })}
       aria-pressed={saved}
       onClick={() => toggle(id)}
       // 44px hit area around a 28px glyph.
-      className="absolute right-1.5 top-1.5 z-[2] grid size-11 place-items-center transition-transform active:scale-90"
+      className="absolute end-1.5 top-1.5 z-[2] grid size-11 place-items-center transition-transform active:scale-90"
     >
       <svg viewBox="0 0 32 32" aria-hidden className="size-7">
         <path

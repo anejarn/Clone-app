@@ -1,8 +1,8 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
+import { LocaleLink as Link, useSiteI18n } from "@/components/i18n/SiteI18n";
 import { cn } from "@/lib/cn";
 import type { InspirationTab } from "@/lib/types";
 
@@ -11,13 +11,14 @@ const COLLAPSED = 17;
 export function InspirationGrid({ tabs }: { tabs: InspirationTab[] }) {
   const [tab, setTab] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const { t } = useSiteI18n();
   const links = tabs[tab].links;
   const visible = expanded ? links : links.slice(0, COLLAPSED);
 
   return (
     <section className="bg-surface-2 pb-6 pt-12">
       <div className="gutter mx-auto max-w-[1760px]">
-        <h2 className="mb-3 text-title font-semibold tracking-[-0.2px]">Marrakech, quartier par quartier</h2>
+        <h2 className="mb-3 text-title font-semibold tracking-[-0.2px]">{t.inspiration.title}</h2>
         <div role="tablist" className="no-scrollbar mb-7 flex gap-8 overflow-x-auto whitespace-nowrap border-b border-line">
           {tabs.map((t, i) => (
             <button
@@ -47,7 +48,7 @@ export function InspirationGrid({ tabs }: { tabs: InspirationTab[] }) {
           ))}
           {!expanded && links.length > COLLAPSED && (
             <button type="button" onClick={() => setExpanded(true)} className="flex items-center gap-1 self-start font-medium">
-              Voir tout <ChevronDown className="size-4" />
+              {t.inspiration.showAll} <ChevronDown className="size-4" />
             </button>
           )}
         </div>

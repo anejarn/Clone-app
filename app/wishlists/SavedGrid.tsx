@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { LocaleLink as Link, useSiteI18n } from "@/components/i18n/SiteI18n";
 import { ListingCard } from "@/components/listing/ListingCard";
 import type { CardData } from "@/lib/server/cards";
 import { useWishlist } from "@/lib/wishlist";
@@ -11,24 +11,26 @@ export function SavedGrid() {
   const { ids, ready } = useWishlist();
   const [cards, setCards] = useState<{ key: string; cards: CardData[] } | null>(null);
   const key = ids.join(",");
+  const { t, locale } = useSiteI18n();
+  const w = t.wishlists;
 
   useEffect(() => {
     if (!ready) return;
     let live = true;
-    getSavedCards(key ? key.split(",") : []).then((c) => live && setCards({ key, cards: c }));
+    getSavedCards(key ? key.split(",") : [], locale).then((c) => live && setCards({ key, cards: c }));
     return () => {
       live = false;
     };
-  }, [key, ready]);
+  }, [key, ready, locale]);
 
-  if (!cards) return <p className="text-ink-muted">Chargement…</p>;
+  if (!cards) return <p className="text-ink-muted">{w.loading}</p>;
   if (cards.cards.length === 0) {
     return (
       <div className="max-w-md">
-        <p className="text-title-s font-semibold">Aucun favori pour l&apos;instant</p>
-        <p className="mt-2 text-ink-muted">Le cœur sur la photo d&apos;un logement le garde ici, pour le retrouver plus tard.</p>
+        <p className="text-title-s font-semibold">{w.emptyTitle}</p>
+        <p className="mt-2 text-ink-muted">{w.emptyBody}</p>
         <Link href="/homes" className="mt-6 inline-flex h-12 items-center rounded-sm bg-ink px-6 font-semibold text-white">
-          Voir les logements
+          {w.seeHomes}
         </Link>
       </div>
     );

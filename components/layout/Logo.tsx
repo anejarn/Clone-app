@@ -1,4 +1,6 @@
-import Link from "next/link";
+"use client";
+
+import { LocaleLink, useSiteI18n } from "@/components/i18n/SiteI18n";
 
 /**
  * The Sigma mark: a solid capital sigma (Σ) drawn as one path, so it needs no font and takes the colour of
@@ -15,10 +17,11 @@ export function LogoMark({ className }: { className?: string }) {
 
 /** Header logo: the mark plus the lowercase wordmark from lg up, the mark alone below (`markOnly` for the phone row). */
 export function Logo({ markOnly = false }: { markOnly?: boolean }) {
+  const { t } = useSiteI18n();
   return (
-    <Link href="/" aria-label="Sigma, page d'accueil" className="flex w-fit shrink-0 items-center gap-1.5 justify-self-start text-brand">
+    <LocaleLink href="/" aria-label={t.brand.home} className="flex w-fit shrink-0 items-center gap-1.5 justify-self-start text-brand">
       <LogoMark className="size-[30px]" />
       {!markOnly && <span className="hidden text-[24px] font-bold tracking-[-0.5px] lg:inline">sigma</span>}
-    </Link>
+    </LocaleLink>
   );
 }

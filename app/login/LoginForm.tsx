@@ -1,20 +1,20 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { Rich } from "@/components/i18n/Rich";
+import { LocaleLink as Link, useSiteI18n } from "@/components/i18n/SiteI18n";
 import { Button } from "@/components/ui/Button";
 import { authClient, useSession } from "@/lib/auth-client";
 import { signOut } from "@/lib/sign-out";
-import { AUTH_MESSAGES } from "@/lib/auth-messages";
 import { safeRedirectPath } from "@/lib/safe-redirect";
 import { useHydrated } from "@/lib/use-hydrated";
 
-/** The space of a signed-in account, for the « Vous êtes connecté·e » panel. */
-export function accountHome(role: unknown): { href: string; label: string } {
-  if (role === "ADMIN" || role === "AGENT") return { href: "/admin", label: "Espace équipe" };
-  if (role === "OWNER") return { href: "/proprietaire", label: "Mon espace propriétaire" };
-  return { href: "/trips", label: "Mes séjours" };
+/** The space of a signed-in account, for the « Vous êtes connecté·e » panel (`label`: a key of the sign-in texts). */
+export function accountHome(role: unknown): { href: string; label: "homeTeam" | "homeOwner" | "homeTrips" } {
+  if (role === "ADMIN" || role === "AGENT") return { href: "/admin", label: "homeTeam" };
+  if (role === "OWNER") return { href: "/proprietaire", label: "homeOwner" };
+  return { href: "/trips", label: "homeTrips" };
 }
 
 /**
@@ -23,19 +23,20 @@ export function accountHome(role: unknown): { href: string; label: string } {
  * app's own (BETTER_AUTH_URL), docs/TESTER_V1.md « Problèmes de connexion ».
  */
 function NotReadyHint({ hydrated }: { hydrated: boolean }) {
+  const { t } = useSiteI18n();
   if (hydrated) return null;
   return (
     <p className="text-center text-caption text-ink-muted" data-testid="login-not-ready">
-      Chargement de la page… Si ce message reste affiché, rechargez la page en utilisant l&apos;adresse habituelle de l&apos;application.
+      {t.login.notReady}
     </p>
   );
 }
 
-/** Team members land in the back-office unless the link said otherwise. */
-function destination(next: string | null, role: unknown): string {
+/** Team members land in the back-office unless the link said otherwise; a guest lands on the site in their language. */
+function destination(next: string | null, role: unknown, localize: (href: string) => string): string {
   if (!next && (role === "ADMIN" || role === "AGENT")) return "/admin";
   if (!next && role === "OWNER") return "/proprietaire";
-  return safeRedirectPath(next, window.location.origin);
+  return localize(safeRedirectPath(next, window.location.origin));
 }
 
 export function LoginForm() {
@@ -47,17 +48,21 @@ export function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const hydrated = useHydrated();
+  const { t, fill, href } = useSiteI18n();
+  const x = t.login;
+  const errors = x.errors as Record<string, string>;
+  const authError = (e: { code?: string; status?: number }) => (e.status === 429 ? errors.TOO_MANY_REQUESTS : (errors[e.code ?? ""] ?? errors.fallback));
 
   if (session && mode !== "twoFactor") {
     const home = accountHome((session.user as { role?: unknown }).role);
     return (
       <div className="text-center">
         <p className="text-body-l">
-          Vous êtes connecté·e en tant que <strong>{session.user.name}</strong>.
+          <Rich text={fill(x.signedInAs, { name: session.user.name })} />
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href={home.href} className="inline-flex h-12 items-center rounded-sm bg-ink px-6 font-semibold text-white" data-testid="account-home">
-            {home.label}
+            {x[home.label]}
           </Link>
           <Button
             variant="outline"
@@ -65,7 +70,7 @@ export function LoginForm() {
               if (await signOut()) router.refresh();
             }}
           >
-            Déconnexion
+            {x.signOut}
           </Button>
         </div>
       </div>
@@ -74,7 +79,7 @@ export function LoginForm() {
 
   function done(role: unknown) {
     // Same-origin paths only, so a crafted login link can't send people to another site.
-    router.replace(destination(next, role));
+    router.replace(destination(next, role, href));
     router.refresh();
   }
 
@@ -91,7 +96,7 @@ export function LoginForm() {
         : await authClient.signUp.email({ email, password, name: String(f.get("name") ?? "").trim() });
     setBusy(false);
     if (error) {
-      setError(AUTH_MESSAGES[error.code ?? ""] ?? error.message ?? "Une erreur est survenue. Réessayez.");
+      setError(authError(error));
       return;
     }
     // Double authentification on: no session yet, the code comes next.
@@ -112,8 +117,7 @@ export function LoginForm() {
       : await authClient.twoFactor.verifyTotp({ code });
     setBusy(false);
     if (error) {
-      const message = AUTH_MESSAGES[error.code ?? ""] ?? "Une erreur est survenue. Réessayez.";
-      setError(message);
+      setError(authError(error));
       // The challenge is over (expired or too many attempts): start again from the password.
       if (error.code === "INVALID_TWO_FACTOR_COOKIE" || error.code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE") setMode("signin");
       return;
@@ -126,14 +130,14 @@ export function LoginForm() {
   if (mode === "twoFactor") {
     return (
       <form method="post" onSubmit={onCode} className="space-y-3 text-left">
-        <h1 className="mb-2 text-center text-title-l font-semibold">Double authentification</h1>
+        <h1 className="mb-2 text-center text-title-l font-semibold">{x.twoFactorTitle}</h1>
         <p className="mb-6 text-center text-ink-muted">
           {useBackupCode
-            ? "Saisissez l'un de vos codes de secours. Chaque code ne sert qu'une fois."
-            : "Saisissez le code à 6 chiffres affiché par votre application d'authentification."}
+            ? x.backupHint
+            : x.totpHint}
         </p>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">{useBackupCode ? "Code de secours" : "Code à 6 chiffres"}</span>
+          <span className="mb-1 block text-micro font-medium">{useBackupCode ? x.backupCode : x.totpCode}</span>
           <input
             key={useBackupCode ? "backup" : "totp"}
             name="code"
@@ -150,20 +154,21 @@ export function LoginForm() {
             {error}
           </p>
         )}
-        <Button type="submit" variant="primary" className="w-full" disabled={busy || !hydrated}>
-          {busy ? "Vérification…" : "Valider"}
+        <Button type="submit" variant="primary" className="w-full transition-none" disabled={busy || !hydrated}>
+          {busy ? x.verifying : x.verify}
         </Button>
         <NotReadyHint hydrated={hydrated} />
         <p className="pt-2 text-center">
           <button
             type="button"
+            disabled={!hydrated}
             className="font-semibold text-ink underline"
             onClick={() => {
               setUseBackupCode(!useBackupCode);
               setError(null);
             }}
           >
-            {useBackupCode ? "Utiliser l'application d'authentification" : "Utiliser un code de secours"}
+            {useBackupCode ? x.useApp : x.useBackup}
           </button>
         </p>
       </form>
@@ -173,19 +178,19 @@ export function LoginForm() {
   return (
     // POST, never GET: even a submit without JavaScript can't put the e-mail and password in the address.
     <form method="post" onSubmit={onSubmit} className="space-y-3 text-left" noValidate={false}>
-      <h1 className="mb-6 text-center text-title-l font-semibold">{mode === "signin" ? "Connexion" : "Inscription"}</h1>
+      <h1 className="mb-6 text-center text-title-l font-semibold">{mode === "signin" ? x.signInTitle : x.signUpTitle}</h1>
       {mode === "signup" && (
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Prénom</span>
+          <span className="mb-1 block text-micro font-medium">{x.firstName}</span>
           <input name="name" required maxLength={80} autoComplete="given-name" className={field} />
         </label>
       )}
       <label className="block">
-        <span className="mb-1 block text-micro font-medium">Adresse e-mail</span>
+        <span className="mb-1 block text-micro font-medium">{x.email}</span>
         <input name="email" type="email" required autoComplete="email" className={field} />
       </label>
       <label className="block">
-        <span className="mb-1 block text-micro font-medium">Mot de passe</span>
+        <span className="mb-1 block text-micro font-medium">{x.password}</span>
         <input
           name="password"
           type="password"
@@ -201,21 +206,23 @@ export function LoginForm() {
           {error}
         </p>
       )}
-      <Button type="submit" variant="primary" className="w-full" disabled={busy || !hydrated}>
-        {busy ? "Un instant…" : mode === "signin" ? "Se connecter" : "Créer mon compte"}
+      <Button type="submit" variant="primary" className="w-full transition-none" disabled={busy || !hydrated}>
+        {busy ? x.busy : mode === "signin" ? x.signIn : x.signUp}
       </Button>
       <NotReadyHint hydrated={hydrated} />
       <p className="pt-2 text-center text-ink-muted">
-        {mode === "signin" ? "Pas encore de compte ?" : "Déjà inscrit·e ?"}{" "}
+        {mode === "signin" ? x.noAccount : x.hasAccount}{" "}
         <button
           type="button"
+          // The form is in the page before its script: a click must wait for it rather than be lost.
+          disabled={!hydrated}
           className="font-semibold text-ink underline"
           onClick={() => {
             setMode(mode === "signin" ? "signup" : "signin");
             setError(null);
           }}
         >
-          {mode === "signin" ? "Inscrivez-vous" : "Connectez-vous"}
+          {mode === "signin" ? x.goSignUp : x.goSignIn}
         </button>
       </p>
     </form>

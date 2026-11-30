@@ -4,7 +4,7 @@ import { Clock, Info, Sparkles } from "lucide-react";
 import { useActionState, useEffect, useId, useState, type ReactNode } from "react";
 import { requestServiceAction, type GuestRequestState } from "@/app/guide/[token]/actions";
 import { lineTotals } from "@/lib/concierge/pricing";
-import { formatMad } from "@/lib/format";
+import { guestMad } from "@/lib/i18n/format";
 import type { ServiceCategory } from "@/lib/generated/prisma/enums";
 import type { GuestLocale } from "@/lib/i18n/locales";
 import type { GuestMessages } from "@/lib/i18n/messages";
@@ -36,8 +36,8 @@ const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w
 const jjmmaaaa = (iso: string) => iso.split("-").reverse().join("/");
 const input = "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-[invalid=true]:border-error";
 
-export function priceLine(s: Pick<GuestService, "pricingModel" | "unitPriceCents">, m: M): string {
-  return s.pricingModel === "ON_QUOTE" || s.unitPriceCents === null ? m.pricing.ON_QUOTE : fill(m.pricing[s.pricingModel], { price: formatMad(s.unitPriceCents) });
+export function priceLine(s: Pick<GuestService, "pricingModel" | "unitPriceCents">, m: M, locale: GuestLocale): string {
+  return s.pricingModel === "ON_QUOTE" || s.unitPriceCents === null ? m.pricing.ON_QUOTE : fill(m.pricing[s.pricingModel], { price: guestMad(s.unitPriceCents, locale) });
 }
 
 function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: (p: { id: string; "aria-invalid"?: boolean; "aria-describedby"?: string }) => ReactNode }) {
@@ -156,7 +156,7 @@ function RequestForm({ token, locale, service, stay, m, onClose, from }: { token
                   />
                   <span>
                     {o.label}
-                    {o.priceCents > 0 && <span className="text-ink-muted"> (+{formatMad(o.priceCents)}{o.perUnit && !quote ? ` × ${perPerson ? persons : quantity}` : ""})</span>}
+                    {o.priceCents > 0 && <span className="text-ink-muted"> (+{guestMad(o.priceCents, locale)}{o.perUnit && !quote ? ` × ${perPerson ? persons : quantity}` : ""})</span>}
                   </span>
                 </label>
               </li>
@@ -177,7 +177,7 @@ function RequestForm({ token, locale, service, stay, m, onClose, from }: { token
         ) : (
           <p className="flex items-baseline justify-between gap-3">
             <span className="font-medium">{m.form.estimate}</span>
-            <span className="text-title-s font-semibold tabular-nums">{estimate === null ? "—" : formatMad(estimate)}</span>
+            <span className="text-title-s font-semibold tabular-nums">{estimate === null ? "—" : guestMad(estimate, locale)}</span>
           </p>
         )}
         <p className="mt-1 flex items-start gap-1.5 text-caption text-ink-muted">
@@ -276,7 +276,7 @@ export function ServiceCatalog({
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{s.title}</p>
                     <p className="text-body font-medium text-brand-deep" data-testid="service-price">
-                      {priceLine(s, m)}
+                      {priceLine(s, m, locale)}
                     </p>
                     {s.adjustment && (
                       <p className="text-caption font-semibold">{fill(s.adjustment.kind === "EARLY_CHECKIN" ? m.form.adjustEarly : m.form.adjustLate, { date: s.adjustment.dateLabel, time: s.adjustment.time })}</p>

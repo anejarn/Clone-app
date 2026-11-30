@@ -1,3 +1,4 @@
+import { matchLocale, type GuestLocale } from "@/lib/i18n/locales";
 import "server-only";
 import { z } from "zod";
 import { Prisma } from "@/lib/generated/prisma/client";
@@ -25,10 +26,21 @@ export const stayInputSchema = z.object({
   infants: z.coerce.number().int().min(0).max(5).default(0),
   pets: z.coerce.number().int().min(0).max(5).default(0),
 });
-export const bookingInputSchema = stayInputSchema.extend({ listingId: idSchema });
+/**
+ * `locale`: the language of the page the guest booked from (a guest locale code; anything else is ignored). It
+ * becomes the booking's guest language: the welcome guide and the stay's messages are written in it.
+ */
+export const bookingInputSchema = stayInputSchema.extend({
+  listingId: idSchema,
+  locale: z
+    .string()
+    .max(20)
+    .nullish()
+    .transform((v) => matchLocale(v) ?? undefined),
+});
 
 export type StayInput = z.infer<typeof stayInputSchema>;
-export type BookingInput = z.infer<typeof bookingInputSchema>;
+export type BookingInput = Omit<z.infer<typeof bookingInputSchema>, "locale"> & { locale?: GuestLocale };
 
 export function utcToday(now = Date.now()): Date {
   const d = new Date(now);
@@ -182,6 +194,7 @@ export async function createBooking(orgId: string, guestId: string, input: Booki
           listingId: input.listingId,
           source: "DIRECT",
           guestId,
+          ...(input.locale && { guestLocale: input.locale }),
           checkIn: fromISODate(input.checkIn),
           checkOut: fromISODate(input.checkOut),
           adults: input.adults,

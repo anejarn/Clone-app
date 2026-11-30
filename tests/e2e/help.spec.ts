@@ -108,18 +108,19 @@ test("every footer link works and goes where its column says", async ({ page }) 
   const hrefs = await checkLinks(page, "footer");
   expect(hrefs.sort()).toEqual(
     [
-      "/aide",
-      "/aide#rechercher",
-      "/aide#sejours",
-      "/aide#favoris",
-      "/aide#compte",
-      "/aide#cookies",
-      "/aide#proprietaires",
-      "/aide#gestion",
-      "/aide#autorisation",
-      "/homes",
-      "/experiences",
-      "/services",
+      // Public pages at their French address (the test browser asks for French); private pages keep theirs.
+      "/fr/aide",
+      "/fr/aide#rechercher",
+      "/fr/aide#sejours",
+      "/fr/aide#favoris",
+      "/fr/aide#compte",
+      "/fr/aide#cookies",
+      "/fr/aide#proprietaires",
+      "/fr/aide#gestion",
+      "/fr/aide#autorisation",
+      "/fr/homes",
+      "/fr/experiences",
+      "/fr/services",
       "/wishlists",
       "/trips",
       "/login",
@@ -128,9 +129,9 @@ test("every footer link works and goes where its column says", async ({ page }) 
   // Each column's links stay in their column.
   const column = (title: string) => page.locator("footer section").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
   expect(await column("Propriétaires").locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([
-    "/aide#proprietaires",
-    "/aide#gestion",
-    "/aide#autorisation",
+    "/fr/aide#proprietaires",
+    "/fr/aide#gestion",
+    "/fr/aide#autorisation",
   ]);
   await page.locator("footer").getByRole("link", { name: "Séjours et annulation" }).click();
   await expect(page).toHaveURL(/\/aide#sejours$/);
@@ -143,7 +144,8 @@ test.describe("the storage list matches what the site really stores", () => {
     test.skip(isMobile, "browser storage doesn't depend on the viewport");
     await page.goto("/aide");
     const listed = (await page.getByTestId("storage-list").locator("code").allTextContents()).map((s) => s.trim());
-    expect(listed).toEqual(["better-auth.session_token", "better-auth.session_data", "sigma_consent", "sigma:wishlist", "better-auth.message", "sigma-journee"]);
+    // sigma_lang is only set when a language is chosen with the selector (tests/e2e/langues.spec.ts): never below.
+    expect(listed).toEqual(["better-auth.session_token", "better-auth.session_data", "sigma_consent", "sigma_lang", "sigma:wishlist", "better-auth.message", "sigma-journee"]);
     await expect(page.getByTestId("storage-list")).toContainText(/180\sjours/);
     await expect(page.getByTestId("storage-list")).toContainText(/30\sjours/);
 

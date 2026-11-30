@@ -1,8 +1,8 @@
-/** The languages the AI writes listing texts in (Lot 13): V1's, then the Asian platforms' clientèle (Agoda, Trip.com). */
-export const AI_LANGUAGES = ["fr", "en", "es", "ar", "zh", "ko", "ja"] as const;
+/** The languages the AI writes listing texts in (Lot 13): the seven guest languages, then the Asian platforms' clientèle (Agoda, Trip.com). */
+export const AI_LANGUAGES = ["fr", "en", "es", "it", "nl", "de", "ar", "zh", "ko", "ja"] as const;
 export type AiLanguage = (typeof AI_LANGUAGES)[number];
 
-export const AI_LANGUAGE_LABEL: Record<AiLanguage, string> = { fr: "Français", en: "Anglais", es: "Espagnol", ar: "Arabe", zh: "Chinois simplifié", ko: "Coréen", ja: "Japonais" };
+export const AI_LANGUAGE_LABEL: Record<AiLanguage, string> = { fr: "Français", en: "Anglais", es: "Espagnol", it: "Italien", nl: "Néerlandais", de: "Allemand", ar: "Arabe", zh: "Chinois simplifié", ko: "Coréen", ja: "Japonais" };
 
 /** The language's name in English, for the prompts. */
 export const AI_LANGUAGE_PROMPT: Record<string, string> = {

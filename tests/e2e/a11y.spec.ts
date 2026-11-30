@@ -78,7 +78,7 @@ test("signed-in screens: account menu and trips", async ({ page, baseURL, isMobi
   await page.getByLabel("Adresse e-mail").fill(`axe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@test.sigma.test`);
   await page.getByLabel("Mot de passe").fill("motdepasse-e2e");
   await page.getByRole("button", { name: "Créer mon compte" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/fr$/);
   const listingId = isMobile ? "1020" : "1021";
   const day = stayDays(testInfo, 300);
   expect((await page.request.post("/api/bookings", { headers: { Origin: baseURL! }, data: { listingId, checkIn: day(0), checkOut: day(2), adults: 1 } })).status()).toBe(201);

@@ -4,19 +4,27 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { CONSENT_COOKIE, CONSENT_MAX_AGE_DAYS } from "@/lib/browser-storage";
+import { DEFAULT_GUEST_LOCALE, isGuestLocale, type GuestLocale } from "@/lib/i18n/locales";
+import { localizeHref } from "@/lib/i18n/paths";
+import type { SiteUi } from "@/lib/i18n/site";
 
 /**
  * Cookie notice. Sigma sets no optional cookies (no audience measurement, no advertising), so there is nothing
  * to accept or refuse: this only says what is stored and is dismissed once. Non-modal: a labelled region that
- * never takes focus. The cookie's value doesn't matter, only its presence.
+ * never takes focus. The cookie's value doesn't matter, only its presence. It is rendered by the root layout, which
+ * doesn't know the page's language: it gets the notice in every guest language and reads the document's (<html lang>,
+ * set before first paint from the address or the visitor's language cookie).
  */
-export function CookieConsent() {
+export function CookieConsent({ notices }: { notices: Record<GuestLocale, SiteUi["cookies"]> }) {
   const [show, setShow] = useState(false);
+  const [locale, setLocale] = useState<GuestLocale>(DEFAULT_GUEST_LOCALE);
 
   useEffect(() => {
     // Read after mount so the server render never depends on cookies.
     // The guest welcome guide (/guide/…) sets no cookie and is in the guest's language: no notice there.
+    const lang = document.documentElement.lang;
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isGuestLocale(lang)) setLocale(lang);
     setShow(!window.location.pathname.startsWith("/guide/") && !document.cookie.split("; ").some((c) => c.startsWith(`${CONSENT_COOKIE}=`)));
   }, []);
 
@@ -49,24 +57,24 @@ export function CookieConsent() {
     setShow(false);
   };
 
+  const t = notices[locale] ?? notices[DEFAULT_GUEST_LOCALE];
   return (
     <section
       ref={ref}
+      lang={locale}
+      dir={locale === "ar" ? "rtl" : "ltr"}
       aria-labelledby="cookie-title"
       data-testid="cookie-notice"
       className="fixed bottom-20 left-1/2 z-50 w-[min(720px,calc(100%-32px))] -translate-x-1/2 animate-pop-in rounded-lg bg-white p-6 shadow-modal md:bottom-6"
     >
       <h2 id="cookie-title" className="mb-2 text-title-s font-semibold">
-        Cookies
+        {t.title}
       </h2>
-      <p>
-        Sigma ne dépose que les cookies qui vous gardent connecté et celui qui retient que ce message a été fermé. Sans compte, vos favoris
-        restent sur cet appareil.
-      </p>
+      <p>{t.body}</p>
       <div className="mt-4 flex flex-wrap items-center gap-4">
-        <Button onClick={dismiss}>Fermer ce message</Button>
-        <Link href="/aide#cookies" className="font-semibold underline underline-offset-2">
-          Détail des cookies
+        <Button onClick={dismiss}>{t.close}</Button>
+        <Link href={localizeHref("/aide#cookies", locale)} className="font-semibold underline underline-offset-2">
+          {t.details}
         </Link>
       </div>
     </section>

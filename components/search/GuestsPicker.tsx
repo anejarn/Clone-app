@@ -1,13 +1,14 @@
 "use client";
 
 import { Minus, Plus } from "lucide-react";
+import { useSiteI18n } from "@/components/i18n/SiteI18n";
 import { MAX_GUESTS, type GuestCounts } from "@/lib/search/params";
 
-const ROWS: { key: keyof GuestCounts; label: string; hint: string; max: number }[] = [
-  { key: "adults", label: "Adultes", hint: "18 ans et plus", max: 16 },
-  { key: "children", label: "Enfants", hint: "De 2 à 17 ans", max: 15 },
-  { key: "infants", label: "Bébés", hint: "Moins de 2 ans", max: 5 },
-  { key: "pets", label: "Animaux domestiques", hint: "Seuls les logements qui les acceptent", max: 5 },
+const ROWS: { key: keyof GuestCounts; hint: "adultsHint" | "childrenHint" | "infantsHint" | "petsHint"; max: number }[] = [
+  { key: "adults", hint: "adultsHint", max: 16 },
+  { key: "children", hint: "childrenHint", max: 15 },
+  { key: "infants", hint: "infantsHint", max: 5 },
+  { key: "pets", hint: "petsHint", max: 5 },
 ];
 
 /** Applies the stepper rules: guests (adults + children) ≤ MAX_GUESTS, and anyone else implies an adult. */
@@ -25,9 +26,15 @@ export function minFor(g: GuestCounts, key: keyof GuestCounts): number {
 export function GuestsPicker({ value, onChange }: { value: GuestCounts; onChange: (g: GuestCounts) => void }) {
   // A full party disables "+" for adults and children instead of letting it ignore clicks (diff search-39).
   const full = value.adults + value.children >= MAX_GUESTS;
+  const { t, fill, locale } = useSiteI18n();
+  const s = t.search;
   return (
     <div className="divide-y divide-line">
-      {ROWS.map(({ key, label, hint, max }) => {
+      {ROWS.map(({ key, hint: hintKey, max }) => {
+        const label = s[key];
+        const hint = s[hintKey];
+        // « Diminuer adultes »: lower case inside the sentence, except where nouns keep their capital (German).
+        const inSentence = locale === "de" ? label : label.toLocaleLowerCase(locale);
         const n = value[key];
         const atMax = n >= max || ((key === "adults" || key === "children") && full);
         return (
@@ -37,13 +44,13 @@ export function GuestsPicker({ value, onChange }: { value: GuestCounts; onChange
               <p className="text-ink-muted">{hint}</p>
             </div>
             <div className="flex items-center gap-4">
-              <Stepper label={`Diminuer ${label.toLowerCase()}`} disabled={n <= minFor(value, key)} onClick={() => onChange(stepGuests(value, key, -1))}>
+              <Stepper label={fill(s.decrease, { label: inSentence })} disabled={n <= minFor(value, key)} onClick={() => onChange(stepGuests(value, key, -1))}>
                 <Minus className="size-3.5" strokeWidth={2.5} />
               </Stepper>
               <span className="w-4 text-center text-body-l tabular-nums" aria-live="polite">
                 {n}
               </span>
-              <Stepper label={`Augmenter ${label.toLowerCase()}`} disabled={atMax} onClick={() => onChange(stepGuests(value, key, 1))}>
+              <Stepper label={fill(s.increase, { label: inSentence })} disabled={atMax} onClick={() => onChange(stepGuests(value, key, 1))}>
                 <Plus className="size-3.5" strokeWidth={2.5} />
               </Stepper>
             </div>

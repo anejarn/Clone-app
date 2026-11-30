@@ -2,6 +2,7 @@
 
 import { Search } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { useSiteI18n } from "@/components/i18n/SiteI18n";
 import { cn } from "@/lib/cn";
 import type { SearchDraft } from "@/lib/search/useSearchDraft";
 import { useSuggestions } from "@/lib/search/useSuggestions";
@@ -22,7 +23,9 @@ export function BigSearch({
   onActiveChange: (s: Segment | null) => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const suggestions = useSuggestions(draft.where, active === "where");
+  const { t, locale } = useSiteI18n();
+  const s = t.search;
+  const suggestions = useSuggestions(draft.where, active === "where", locale);
   const whereRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   // A pointer press inside the form is in progress (see the destination input's onBlur).
@@ -74,8 +77,8 @@ export function BigSearch({
     }
   }, [active]);
 
-  const dates = datesLabel(draft.range);
-  const guests = guestsLabel(draft.guests);
+  const dates = datesLabel(draft.range, locale);
+  const guests = guestsLabel(draft.guests, t.counts, locale);
 
   return (
     <form
@@ -97,7 +100,7 @@ export function BigSearch({
     >
       <SegmentShell id="where" active={active} className="flex-[1.15]" onActivate={() => onActiveChange("where")}>
         <label htmlFor="search-where" className="block text-micro font-medium">
-          Quartier
+          {s.where}
         </label>
         <input
           ref={whereRef}
@@ -119,32 +122,32 @@ export function BigSearch({
             const next = e.relatedTarget;
             if (active === "where" && next && !pressing.current && !panelRef.current?.contains(next)) onActiveChange(null);
           }}
-          placeholder="Tout Marrakech"
+          placeholder={s.anywhere}
           autoComplete="off"
           className="w-full truncate bg-transparent text-body text-ink outline-none placeholder:text-ink-muted"
         />
       </SegmentShell>
       <SegmentShell id="when" active={active} onActivate={() => onActiveChange("when")} asButton>
-        <span className="block text-micro font-medium">Dates</span>
-        <span className={cn("block truncate", dates ? "text-ink" : "text-ink-muted")}>{dates ?? "Arrivée – départ"}</span>
+        <span className="block text-micro font-medium">{s.dates}</span>
+        <span className={cn("block truncate", dates ? "text-ink" : "text-ink-muted")}>{dates ?? s.datesPlaceholder}</span>
       </SegmentShell>
       {/* Right padding keeps the label clear of the search button, which widens while a segment is open. */}
-      <SegmentShell id="who" active={active} className={cn("flex-[1.35]", active ? "pr-[164px]" : "pr-[72px]")} onActivate={() => onActiveChange("who")} asButton>
-        <span className="block text-micro font-medium">Voyageurs</span>
-        <span className={cn("block truncate", guests ? "text-ink" : "text-ink-muted")}>{guests ?? "Combien de voyageurs ?"}</span>
+      <SegmentShell id="who" active={active} className={cn("flex-[1.35]", active ? "pe-[164px]" : "pe-[72px]")} onActivate={() => onActiveChange("who")} asButton>
+        <span className="block text-micro font-medium">{s.guests}</span>
+        <span className={cn("block truncate", guests ? "text-ink" : "text-ink-muted")}>{guests ?? s.guestsPlaceholder}</span>
       </SegmentShell>
 
       <button
         type="submit"
         data-testid="structured-search-input-search-button"
-        aria-label="Rechercher"
+        aria-label={s.submit}
         className={cn(
-          "absolute right-[9px] z-10 flex h-12 items-center justify-center gap-2 rounded-pill bg-brand font-semibold text-white transition-all duration-300 ease-standard hover:bg-brand-strong",
+          "absolute end-[9px] z-10 flex h-12 items-center justify-center gap-2 rounded-pill bg-brand font-semibold text-white transition-all duration-300 ease-standard hover:bg-brand-strong",
           active ? "px-4" : "w-12",
         )}
       >
         <Search className="size-4" strokeWidth={3} />
-        {active && <span className="text-body-l">Rechercher</span>}
+        {active && <span className="text-body-l">{s.submit}</span>}
       </button>
 
       {active && (
@@ -152,9 +155,9 @@ export function BigSearch({
           ref={panelRef}
           className={cn(
             "absolute top-[calc(100%+12px)] z-20 animate-pop-in rounded-[32px] bg-white shadow-modal",
-            active === "where" && "left-0 w-[425px] py-6",
+            active === "where" && "start-0 w-[425px] py-6",
             active === "when" && "inset-x-0 flex justify-center p-8",
-            active === "who" && "right-0 w-[400px] px-8 py-6",
+            active === "who" && "end-0 w-[400px] px-8 py-6",
           )}
         >
           {active === "where" && (
@@ -165,7 +168,7 @@ export function BigSearch({
               <LazyCalendar value={draft.range} onChange={draft.setRange} />
               <div className="mt-4 flex justify-end">
                 <button type="button" className="font-semibold underline" onClick={() => draft.setRange(undefined)}>
-                  Effacer les dates
+                  {s.clearDates}
                 </button>
               </div>
             </div>
@@ -194,7 +197,7 @@ function SegmentShell({
 }) {
   const isActive = active === id;
   const cls = cn(
-    "search-seg relative flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-pill px-8 text-left transition-colors duration-200",
+    "search-seg relative flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-center rounded-pill px-8 text-start transition-colors duration-200",
     isActive ? "bg-white shadow-popover" : active ? "hover:bg-line" : "hover:bg-line-soft",
     className,
   );

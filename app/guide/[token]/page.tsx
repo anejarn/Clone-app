@@ -36,7 +36,7 @@ import { Countdown } from "@/components/guide/Countdown";
 import { DocumentLang } from "@/components/guide/DocumentLang";
 import { LogoMark } from "@/components/layout/Logo";
 import { whatsappNumber } from "@/lib/admin/users";
-import { formatMad } from "@/lib/format";
+import { guestMad } from "@/lib/i18n/format";
 import { MOROCCO_EMERGENCY_NUMBERS } from "@/lib/guide/contacts";
 import type { GuideRecommendationCategory, ServiceRequestStatus } from "@/lib/generated/prisma/enums";
 import { GUEST_LOCALES, LOCALE_INFO, matchLocale, type GuestLocale } from "@/lib/i18n/locales";
@@ -125,7 +125,7 @@ function Locked({ children }: { children: ReactNode }) {
 
 function LanguageSwitcher({ locale, token, m }: { locale: GuestLocale; token: string; m: GuestMessages }) {
   return (
-    <nav aria-label={m.language} className="flex gap-1 rounded-pill bg-white/15 p-1">
+    <nav aria-label={m.language} className="flex flex-wrap justify-end gap-0.5 rounded-[22px] bg-white/15 p-1">
       {GUEST_LOCALES.map((l) => (
         // Plain links (no prefetch): each language is its own request, never cached.
         <a
@@ -135,7 +135,7 @@ function LanguageSwitcher({ locale, token, m }: { locale: GuestLocale; token: st
           lang={l}
           aria-current={l === locale ? "true" : undefined}
           title={LOCALE_INFO[l].nativeName}
-          className={`rounded-pill px-3 py-1.5 text-caption font-semibold uppercase ${l === locale ? "bg-white text-brand-deep" : "text-white hover:bg-white/20"}`}
+          className={`rounded-pill px-2.5 py-1.5 text-caption font-semibold uppercase ${l === locale ? "bg-white text-brand-deep" : "text-white hover:bg-white/20"}`}
         >
           <span aria-hidden="true">{l}</span>
           <span className="sr-only">{LOCALE_INFO[l].nativeName}</span>
@@ -458,7 +458,7 @@ function GuideView({ guide: g, token, preselect }: { guide: GuestGuide; token: s
                       </p>
                       {r.status !== "CANCELLED" && r.status !== "REFUSED" && (
                         <p className="mt-1 text-caption">
-                          {r.totalCents === null ? m.services.quotePending : fill(m.services.total, { price: formatMad(r.totalCents) })}
+                          {r.totalCents === null ? m.services.quotePending : fill(m.services.total, { price: guestMad(r.totalCents, g.locale) })}
                           {" · "}
                           {r.paid ? m.services.paid : m.services.toPay}
                         </p>

@@ -68,7 +68,7 @@ describe("the proposal in the message", () => {
 
   it("prices in the guest's language, to the centime, with the new time of an adjustment", () => {
     expect(proposalPriceText(services[0], "fr")).toBe(`250${S}MAD le trajet`);
-    expect(proposalPriceText(services[1], "en")).toBe(`Arrival from 13:00 · 300,50${S}MAD each`);
+    expect(proposalPriceText(services[1], "en")).toBe(`Arrival from 13:00 · MAD${S}300.50 each`);
     expect(proposalPriceText(services[2], "es")).toBe("Precio a presupuestar");
     const text = proposalBlock(services, { locale: "fr", origin: "https://sigma.ma", token: "T".repeat(43), trigger: "BEFORE_ARRIVAL_1D" });
     expect(text.split("\n")[0]).toBe("Pour profiter pleinement de votre séjour, la conciergerie vous propose :");

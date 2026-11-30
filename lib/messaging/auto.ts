@@ -1,4 +1,5 @@
-import { formatDate } from "../format";
+import { guestDate } from "../i18n/format";
+import { matchLocale } from "../i18n/locales";
 import type { Prisma } from "../generated/prisma/client";
 import type { BookingSource, MessageChannel, TemplateChannel } from "../generated/prisma/enums";
 import { checkinUrl, generateGuideToken, guideUrl, hashGuideToken } from "../guide/token";
@@ -105,8 +106,9 @@ export async function stayValues(
       prenom: firstName(g.name),
       nom: g.name,
       logement: b.listing.title,
-      date_arrivee: formatDate(b.checkIn),
-      date_depart: formatDate(b.checkOut),
+      // In the guest's language's date format (« 24/11/2026 », "24.11.2026").
+      date_arrivee: guestDate(b.checkIn, matchLocale(g.locale) ?? "fr"),
+      date_depart: guestDate(b.checkOut, matchLocale(g.locale) ?? "fr"),
       heure_arrivee: formatTimeOfDay(times.checkInMinutes),
       heure_depart: formatTimeOfDay(times.checkOutMinutes),
       nuits: nights,

@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import { LocaleLink as Link } from "@/components/i18n/SiteI18n";
 import type { Place, Service } from "@/lib/types";
 
 export function DestinationTile({ place }: { place: Place }) {

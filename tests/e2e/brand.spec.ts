@@ -114,7 +114,7 @@ test("phones show the mark alone, left of the search pill", async ({ page, isMob
   await page.goto("/");
   const logo = page.getByRole("link", { name: "Sigma, page d'accueil" });
   await expect(logo).toBeVisible();
-  await expect(logo).toHaveAttribute("href", "/");
+  await expect(logo).toHaveAttribute("href", "/fr");
   const mark = logo.locator("svg");
   expect(await mark.boundingBox()).toMatchObject({ width: 30, height: 30 });
   await expect(logo.getByText("sigma", { exact: true })).toHaveCount(0);
@@ -132,7 +132,7 @@ test("the header shows the Sigma mark, with the wordmark from lg up", async ({ p
   test.skip(isMobile, "desktop header; the phone header is checked above");
   await page.goto("/");
   const logo = page.getByRole("link", { name: "Sigma, page d'accueil" });
-  await expect(logo).toHaveAttribute("href", "/");
+  await expect(logo).toHaveAttribute("href", "/fr");
   const mark = logo.locator("svg");
   await expect(mark).toBeVisible();
   expect(await mark.boundingBox()).toMatchObject({ width: 30, height: 30 });

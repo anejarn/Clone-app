@@ -97,8 +97,8 @@ La V1 est livrée en trois étapes : V1.0 en janvier 2027 (louer sans double ré
 - Pièces d'identité et codes d'accès chiffrés ; isolation des organisations aussi au niveau de la base.
 
 ## Langues
-- Équipe et propriétaires : français, arabe (droite à gauche dès le départ), anglais
-- Voyageurs V1 : français, espagnol, anglais ; ensuite néerlandais, allemand, italien, arabe ; puis chinois simplifié, coréen, japonais (clientèle Agoda / Trip.com)
+- Équipe et propriétaires : français, arabe (droite à gauche dès le départ), anglais ; portail propriétaire aussi en espagnol
+- Voyageurs : français, espagnol, anglais, italien, néerlandais, allemand, arabe (en place, `docs/I18N_VOYAGEURS.md`) ; puis chinois simplifié, coréen, japonais (clientèle Agoda / Trip.com)
 
 ## Conformité
 - Données personnelles : loi 09-08 (déclaration CNDP avant mise en service) + principes RGPD pour les voyageurs européens

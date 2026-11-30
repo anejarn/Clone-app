@@ -1,3 +1,5 @@
+import type { GuestLocale } from "@/lib/i18n/locales";
+import { placeName } from "@/lib/i18n/site/places";
 import { NEIGHBOURHOODS } from "@/lib/neighbourhoods";
 
 const W = 640;
@@ -10,7 +12,17 @@ const PAD = 48;
  * map provider: nothing about the visitor leaves the site (loi 09-08). The link opens the neighbourhood's centre on
  * OpenStreetMap, without a referrer.
  */
-export function NeighbourhoodMap({ place }: { place: { slug: string; name: string; lat: number; lng: number } }) {
+export function NeighbourhoodMap({
+  place,
+  locale,
+  texts,
+}: {
+  /** `name` in the page's language. */
+  place: { slug: string; name: string; lat: number; lng: number };
+  locale: GuestLocale;
+  /** `title` names the home's neighbourhood (read by screen readers). */
+  texts: { title: string; caption: string; link: string };
+}) {
   const points = NEIGHBOURHOODS.some((n) => n.slug === place.slug) ? NEIGHBOURHOODS : [...NEIGHBOURHOODS, { ...place, tagline: "" }];
   const lats = points.map((p) => p.lat);
   const lngs = points.map((p) => p.lng);
@@ -26,7 +38,7 @@ export function NeighbourhoodMap({ place }: { place: { slug: string; name: strin
   return (
     <figure className="overflow-hidden rounded-lg border border-line bg-brand-tint">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="zone-title" className="block h-auto w-full" data-testid="neighbourhood-map">
-        <title id="zone-title">{`Plan schématique des quartiers de Marrakech : le logement se trouve à ${place.name}`}</title>
+        <title id="zone-title">{texts.title}</title>
         <circle cx={here.x} cy={here.y} r={46} className="fill-brand/15 stroke-brand" strokeWidth={2} strokeDasharray="6 6" />
         {points.map((p) => {
           const { x, y } = xy(p);
@@ -40,16 +52,16 @@ export function NeighbourhoodMap({ place }: { place: { slug: string; name: strin
                 textAnchor="middle"
                 className={current ? "fill-brand-deep text-[18px] font-semibold" : "fill-ink-muted text-[13px]"}
               >
-                {p.name}
+                {current ? place.name : placeName(p, locale)}
               </text>
             </g>
           );
         })}
       </svg>
       <figcaption className="flex flex-col gap-1 border-t border-line bg-surface px-4 py-3 text-caption text-ink-muted sm:flex-row sm:items-center sm:justify-between">
-        <span>Emplacement approximatif. L&apos;adresse exacte figure dans votre guide d&apos;accueil, après la réservation.</span>
+        <span>{texts.caption}</span>
         <a href={osm} target="_blank" rel="noopener noreferrer" className="shrink-0 font-semibold text-link underline underline-offset-2">
-          Le quartier sur OpenStreetMap
+          {texts.link}
         </a>
       </figcaption>
     </figure>

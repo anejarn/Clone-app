@@ -1,13 +1,13 @@
 import "server-only";
 import { checkinStatus, type CheckinStatus } from "@/lib/checkin/status";
 import { checkinClosesAt, checkinPhase, type CheckinPhase } from "@/lib/checkin/window";
-import { formatDate } from "@/lib/format";
+import { guestDate } from "@/lib/i18n/format";
 import { defaultMapsUrl, lines } from "@/lib/guide/form";
 import { GUIDE_TOKEN_RE, hashGuideToken } from "@/lib/guide/token";
 import { accessState, accessWindow, guideLinkAlive, type AccessState } from "@/lib/guide/window";
 import type { GuideAccessCodeKind, GuideRecommendationCategory } from "@/lib/generated/prisma/enums";
 import { localeDir, negotiateLocale, type GuestLocale } from "@/lib/i18n/locales";
-import { pickLocalized, readLocalized } from "@/lib/i18n/localized";
+import { pickLocalized, pickTranslated } from "@/lib/i18n/localized";
 import { formatTimeOfDay, localDayAndMinutes, stayTimes } from "@/lib/operations/schedule";
 import { decryptSecret, SecretDecryptError, type SecretContext } from "@/lib/secrets/access-codes";
 import { adjustedTimes, CONFIRMED_ADJUSTMENT } from "@/lib/upsell/apply";
@@ -180,7 +180,7 @@ export async function getGuestGuide(token: unknown, req: GuideRequest = {}): Pro
 
   const ctx = (purpose: "access-code" | "wifi"): SecretContext => ({ organizationId, listingId: l.id, purpose });
   const isOpen = state === "OPEN";
-  const rulesText = locale === "fr" ? l.houseRules : (readLocalized(guide?.houseRulesTranslations)[locale] ?? l.houseRules);
+  const rulesText = pickTranslated(l.houseRules, guide?.houseRulesTranslations, locale).text;
   const opens = localDayAndMinutes(window.opensAt, l.place.timezone);
 
   return {
@@ -189,8 +189,8 @@ export async function getGuestGuide(token: unknown, req: GuideRequest = {}): Pro
     guestFirstName: firstName(b),
     listing: { title: l.title, placeName: l.place.name, address: l.address, city: l.city, mapsUrl: guide?.mapsUrl ?? defaultMapsUrl(l.lat, l.lng) },
     stay: {
-      checkIn: formatDate(b.checkIn),
-      checkOut: formatDate(b.checkOut),
+      checkIn: guestDate(b.checkIn, locale),
+      checkOut: guestDate(b.checkOut, locale),
       arrivalTime: formatTimeOfDay(times.checkInMinutes),
       departureTime: formatTimeOfDay(times.checkOutMinutes),
     },
@@ -198,7 +198,7 @@ export async function getGuestGuide(token: unknown, req: GuideRequest = {}): Pro
       state,
       opensAt: window.opensAt.toISOString(),
       closesAt: window.closesAt.toISOString(),
-      opensDate: formatDate(opens.day),
+      opensDate: guestDate(opens.day, locale),
       opensTime: formatTimeOfDay(opens.minutes),
     },
     directions: pickLocalized(guide?.directions, locale)?.text ?? null,
@@ -228,7 +228,7 @@ export async function getGuestGuide(token: unknown, req: GuideRequest = {}): Pro
     checkin: {
       status: checkinStatus(checkinRow),
       phase: checkinPhase({ validated: !!checkinRow?.validatedAt, cancelled: false, closesAt: checkinClosesAt(b.checkIn, l.place.timezone), now }),
-      closesOn: formatDate(b.checkIn),
+      closesOn: guestDate(b.checkIn, locale),
     },
     proposals,
     review,
