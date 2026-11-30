@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { InviteForm } from "@/components/admin/users/InviteForm";
 import { INVITATION_DAYS } from "@/lib/admin/users";
+import { fill, staffMessages } from "@/lib/i18n/staff";
 import { requireAdminPage } from "@/lib/server/authz";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
@@ -17,20 +18,23 @@ export default function Page() {
 }
 
 async function Content() {
-  await requireAdminPage("/admin/utilisateurs");
+  const { user } = await requireAdminPage("/admin/utilisateurs");
+  const locale = user.locale ?? "fr";
+  const st = staffMessages(locale);
   return (
     <AdminPage
-      title="Inviter"
+      title={st.users.invitePage.title}
+      locale={locale}
       intro={
         <>
           <Link href="/admin/utilisateurs" className="underline underline-offset-2">
-            Utilisateurs
-          </Link>{" "}
-          · Un lien personnel, valable {INVITATION_DAYS} jours et une seule fois, permet à la personne de créer son accès avec ce rôle.
+            {st.titles["Utilisateurs"]}
+          </Link>
+          {fill(st.users.invitePage.intro, { days: INVITATION_DAYS })}
         </>
       }
     >
-      <InviteForm />
+      <InviteForm t={st.users.forms} roles={st.audit.roles} />
     </AdminPage>
   );
 }

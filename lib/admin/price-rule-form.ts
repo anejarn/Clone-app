@@ -3,6 +3,8 @@ import { formatDate, formatPrice, pluralize } from "@/lib/format";
 import { centimesToDirhams, dirhamsToCentimes } from "@/lib/money";
 import { PERCENT_BPS_MAX, PERCENT_BPS_MIN, type PriceAdjustment, type PriceRuleKind } from "@/lib/pricing";
 import { CONTROL_RE, ID_RE } from "@/lib/server/schemas";
+import type { StaffLocale, StaffMessages } from "@/lib/i18n/staff";
+import { dateText, fill, isolate, plural, priceText } from "@/lib/i18n/staff/text";
 import { daysBetween, parseDay } from "./calendar";
 
 /**
@@ -111,6 +113,25 @@ export function ruleScopeLabel(r: { allListings: boolean; listings: { title: str
   if (r.allListings) return "Tous les biens";
   if (r.listings.length === 1) return r.listings[0].title;
   return r.listings.length === 0 ? "Aucun bien" : pluralize(r.listings.length, "bien", "biens");
+}
+
+/** The three labels above in the member's language (lib/i18n/staff `prices`); French gives the same text. */
+export function adjustmentText(a: PriceAdjustment, t: StaffMessages["prices"], locale: StaffLocale): string {
+  if (a.type === "FIXED") return fill(t.perNight, { price: priceText(a.cents, locale) });
+  if (a.bps === 0) return t.unchanged;
+  const v = bpsToSignedPercent(a.bps).replace("-", "−");
+  return isolate(fill(t.percent, { value: locale === "en" ? v.replace(",", ".") : v }), locale);
+}
+
+export function ruleDatesText(r: { startDate: Date; endDate: Date; recurring: boolean }, t: StaffMessages["prices"], locale: StaffLocale): string {
+  if (r.recurring) return fill(t.yearly, { from: isolate(dayMonth(r.startDate), locale), to: isolate(dayMonth(r.endDate), locale) });
+  return fill(t.dates, { from: dateText(r.startDate, locale), to: dateText(r.endDate, locale) });
+}
+
+export function ruleScopeText(r: { allListings: boolean; listings: { title: string }[] }, t: StaffMessages["prices"], locale: StaffLocale): string {
+  if (r.allListings) return t.allListings;
+  if (r.listings.length === 1) return r.listings[0].title;
+  return r.listings.length === 0 ? t.noListing : plural(t.listings, r.listings.length, locale);
 }
 
 // ---------- Form ----------

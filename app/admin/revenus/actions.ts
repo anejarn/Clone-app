@@ -1,5 +1,6 @@
 "use server";
 
+import { fill, plural, staffMessages } from "@/lib/i18n/staff";
 import { refresh, updateTag } from "next/cache";
 import { REVENUE_PATH } from "@/lib/admin/sections";
 import { TAGS } from "@/lib/data/repo";
@@ -27,6 +28,8 @@ const bad = (e: unknown): { error: string } => {
   if (e instanceof AppError) return { error: e.message };
   throw e;
 };
+/** The flash messages in the member's language (lib/i18n/staff `revenue.act`). */
+const texts = (a: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(a.user.locale).revenue.act;
 const okId = (id: unknown): id is string => typeof id === "string" && ID_RE.test(id);
 const UUID_RE = /^[0-9a-f-]{36}$/;
 const today = () => isoNight(staffToday());
@@ -40,42 +43,45 @@ const done = (prev: FormState, message: string, prices = false): FormState => {
 export async function saveRevenueParamsAction(prev: FormState, form: FormData): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
+  const t = texts(a);
   const parsed = parseParamsForm((k) => str(form.get(k)));
-  if (!parsed.ok) return { error: "Corrigez les valeurs signalées (pourcentages entre −90 et +500, jours entiers)." };
+  if (!parsed.ok) return { error: t.badParams };
   try {
     await saveRevenueParams(a, parsed.params);
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Paramètres enregistrés. Recalculez les suggestions pour les appliquer.");
+  return done(prev, t.paramsSaved);
 }
 
 export async function saveRevenueHomeAction(listingId: string, prev: FormState, form: FormData): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
-  if (!okId(listingId)) return { error: "Logement introuvable." };
+  const t = texts(a);
+  if (!okId(listingId)) return { error: t.listingNotFound };
   const floorCents = dirhamsToCentimes(str(form.get("floor")));
   const ceilingCents = dirhamsToCentimes(str(form.get("ceiling")));
   const cap = percentToBps(str(form.get("cap")));
   const mode = str(form.get("mode"));
-  if (floorCents === null || ceilingCents === null) return { error: "Indiquez le prix plancher et le prix plafond en MAD." };
-  if (cap === null) return { error: "Indiquez la variation maximale par jour en %." };
-  if (mode !== "SUGGEST" && mode !== "AUTO") return { error: "Choisissez le mode." };
+  if (floorCents === null || ceilingCents === null) return { error: t.bounds };
+  if (cap === null) return { error: t.cap };
+  if (mode !== "SUGGEST" && mode !== "AUTO") return { error: t.mode };
   try {
     await saveRevenueListing(a, listingId, { floorCents, ceilingCents, mode, maxDailyChangeBps: cap });
   } catch (e) {
     return bad(e);
   }
-  return done(prev, mode === "AUTO" ? "Réglages enregistrés : mode automatique." : "Réglages enregistrés.");
+  return done(prev, mode === "AUTO" ? t.savedAuto : t.saved);
 }
 
 export async function removeRevenueHomeAction(listingId: string, prev: FormState): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
-  if (!okId(listingId)) return { error: "Logement introuvable." };
+  const t = texts(a);
+  if (!okId(listingId)) return { error: t.listingNotFound };
   try {
     const r = await removeRevenueListing(a, listingId, today());
-    return done(prev, `Logement retiré de la gestion des revenus (${r.nights} prix de nuit retirés).`, r.nights > 0);
+    return done(prev, fill(t.removed, { n: r.nights }), r.nights > 0);
   } catch (e) {
     return bad(e);
   }
@@ -84,10 +90,11 @@ export async function removeRevenueHomeAction(listingId: string, prev: FormState
 export async function refreshSuggestionsAction(listingId: string, prev: FormState): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
-  if (listingId && !okId(listingId)) return { error: "Logement introuvable." };
+  const t = texts(a);
+  if (listingId && !okId(listingId)) return { error: t.listingNotFound };
   try {
     const r = await refreshSuggestionsAs(a, today(), listingId || undefined);
-    return done(prev, `Suggestions recalculées : ${r.suggestions} nuit${r.suggestions > 1 ? "s" : ""} à valider.`);
+    return done(prev, plural(t.refreshed, r.suggestions, a.user.locale));
   } catch (e) {
     return bad(e);
   }
@@ -97,23 +104,24 @@ export async function refreshSuggestionsAction(listingId: string, prev: FormStat
 export async function decideSuggestionsAction(listingId: string, prev: FormState, form: FormData): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
-  if (!okId(listingId)) return { error: "Logement introuvable." };
+  const t = texts(a);
+  if (!okId(listingId)) return { error: t.listingNotFound };
   const decision = str(form.get("decision"));
   const ids = form.getAll("ids").filter(okId);
   try {
     if (decision === "accept-all") {
       const r = await acceptAllSuggestions(a, listingId, today());
-      return done(prev, `${r.accepted} suggestion${r.accepted > 1 ? "s" : ""} acceptée${r.accepted > 1 ? "s" : ""}.`, true);
+      return done(prev, plural(t.accepted, r.accepted, a.user.locale), true);
     }
     if (decision === "accept") {
       const r = await acceptSuggestions(a, ids, today());
-      return done(prev, `${r.accepted} suggestion${r.accepted > 1 ? "s" : ""} acceptée${r.accepted > 1 ? "s" : ""}.`, true);
+      return done(prev, plural(t.accepted, r.accepted, a.user.locale), true);
     }
     if (decision === "reject") {
       const r = await rejectSuggestions(a, ids);
-      return done(prev, `${r.rejected} suggestion${r.rejected > 1 ? "s" : ""} refusée${r.rejected > 1 ? "s" : ""}.`);
+      return done(prev, plural(t.rejected, r.rejected, a.user.locale));
     }
-    return { error: "Action inconnue." };
+    return { error: t.unknown };
   } catch (e) {
     return bad(e);
   }
@@ -123,17 +131,19 @@ export async function decideSuggestionsAction(listingId: string, prev: FormState
 export async function runAutoNowAction(prev: FormState): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
+  const t = texts(a);
   const r = await runAutoPricing(today(), { organizationId: a.organizationId });
-  return done(prev, r.homes ? `Mode automatique appliqué : ${r.nights} nuit${r.nights > 1 ? "s" : ""} modifiée${r.nights > 1 ? "s" : ""}.` : "Rien à appliquer : le mode automatique a déjà tourné aujourd'hui.", r.nights > 0);
+  return done(prev, r.homes ? plural(t.autoApplied, r.nights, a.user.locale) : t.autoNothing, r.nights > 0);
 }
 
 export async function undoBatchAction(batchId: string, prev: FormState): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
-  if (typeof batchId !== "string" || !UUID_RE.test(batchId)) return { error: "Modification introuvable." };
+  const t = texts(a);
+  if (typeof batchId !== "string" || !UUID_RE.test(batchId)) return { error: t.batchNotFound };
   try {
     const r = await undoBatch(a, batchId, today());
-    return done(prev, `Modification annulée (${r.undone} nuit${r.undone > 1 ? "s" : ""}).`, true);
+    return done(prev, plural(t.undone, r.undone, a.user.locale), true);
   } catch (e) {
     return bad(e);
   }
@@ -141,66 +151,70 @@ export async function undoBatchAction(batchId: string, prev: FormState): Promise
 
 // ---------- Events ----------
 
-function eventForm(form: FormData): RevenueEventInputForm | { error: string } {
+function eventForm(form: FormData, t: ReturnType<typeof texts>): RevenueEventInputForm | { error: string } {
   const category = str(form.get("category")) as RevenueEventCategory;
-  if (!Object.hasOwn(EVENT_CATEGORY_LABEL, category)) return { error: "Choisissez une catégorie." };
+  if (!Object.hasOwn(EVENT_CATEGORY_LABEL, category)) return { error: t.category };
   const type = str(form.get("type"));
   const value = str(form.get("value"));
   let adjustment: RevenueEventInputForm["adjustment"];
   if (type === "PERCENT") {
     const bps = signedPercentToBps(value);
-    if (bps === null) return { error: "Indiquez l'ajustement en % (par exemple 15 ou -10)." };
+    if (bps === null) return { error: t.percent };
     adjustment = { type, bps };
   } else if (type === "FIXED") {
     const cents = signedDirhamsToCentimes(value);
-    if (cents === null) return { error: "Indiquez le montant par nuit en MAD (par exemple 300 ou -200)." };
+    if (cents === null) return { error: t.amount };
     adjustment = { type, cents };
-  } else return { error: "Choisissez le type d'ajustement." };
+  } else return { error: t.type };
   return { name: str(form.get("name")), category, startDate: str(form.get("startDate")), endDate: str(form.get("endDate")), adjustment, toVerify: form.get("toVerify") === "on", notes: str(form.get("notes")) };
 }
 
 export async function createRevenueEventAction(prev: FormState, form: FormData): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
-  const input = eventForm(form);
+  const t = texts(a);
+  const input = eventForm(form, t);
   if ("error" in input) return input;
   try {
     await createRevenueEvent(a, input);
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Événement ajouté.");
+  return done(prev, t.eventAdded);
 }
 
 export async function updateRevenueEventAction(id: string, prev: FormState, form: FormData): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
-  if (!okId(id)) return { error: "Événement introuvable." };
-  const input = eventForm(form);
+  const t = texts(a);
+  if (!okId(id)) return { error: t.eventNotFound };
+  const input = eventForm(form, t);
   if ("error" in input) return input;
   try {
     await updateRevenueEvent(a, id, input);
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Événement modifié.");
+  return done(prev, t.eventChanged);
 }
 
 export async function deleteRevenueEventAction(id: string, prev: FormState): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
-  if (!okId(id)) return { error: "Événement introuvable." };
+  const t = texts(a);
+  if (!okId(id)) return { error: t.eventNotFound };
   try {
     await deleteRevenueEvent(a, id);
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Événement supprimé.");
+  return done(prev, t.eventDeleted);
 }
 
 export async function addProvisionalEventsAction(prev: FormState): Promise<FormState> {
   const a = await requireAdminAction(REVENUE_PATH).catch(bad);
   if ("error" in a) return a;
+  const t = texts(a);
   const r = await addProvisionalEvents(a.organizationId, a.user.id);
-  return done(prev, r.added ? `${r.added} événements ajoutés (liste provisoire, dates à vérifier).` : "La liste provisoire est déjà là.");
+  return done(prev, r.added ? fill(t.provisionalAdded, { n: r.added }) : t.provisionalExists);
 }

@@ -5,6 +5,8 @@ import { useActionState, useId, useState, useTransition } from "react";
 import { saveListingMappingAction, setSetupTickAction, type ChannelFormState } from "@/app/admin/biens/channel-actions";
 import { Button } from "@/components/ui/Button";
 import type { ChecklistItem, PlatformGuide } from "@/lib/channels/guides";
+import type { StaffMessages } from "@/lib/i18n/staff";
+import { fill } from "@/lib/i18n/staff/text";
 
 /**
  * Biens → a home → Plateformes, per platform (Lot 7b): the step-by-step connection guide (generic wording, « à
@@ -20,7 +22,7 @@ function Steps({ title, steps }: { title: string; steps: string[] }) {
   return (
     <div>
       <h4 className="font-semibold">{title}</h4>
-      <ol className="mt-1 list-decimal space-y-1 pl-5">
+      <ol className="mt-1 list-decimal space-y-1 ps-5">
         {steps.map((s) => (
           <li key={s}>{s}</li>
         ))}
@@ -39,7 +41,9 @@ export function SetupGuide(p: {
   checklist: ChecklistItem[];
   platformListingId: string | null;
   platformListingName: string | null;
+  t: StaffMessages["sync"]["guide"];
 }) {
+  const t = p.t;
   const id = useId();
   const [pending, start] = useTransition();
   const [tickState, setTickState] = useState<ChannelFormState>({});
@@ -48,10 +52,8 @@ export function SetupGuide(p: {
   return (
     <details className="mt-4 rounded-sm border border-line p-3 md:p-4" data-testid="setup-guide">
       <summary className="cursor-pointer font-semibold">
-        Guide pas à pas : connecter ce bien à {p.label}{" "}
-        <span className="font-normal text-ink-muted">
-          ({done}/{p.checklist.length} étapes faites)
-        </span>
+        {fill(t.summary, { label: p.label })}
+        <span className="font-normal text-ink-muted">{fill(t.progress, { done, total: p.checklist.length })}</span>
       </summary>
       <div className="mt-3 space-y-4">
         <p className="rounded-sm border border-[#8a5a00] bg-[#fff6e0] p-3 text-[#5c3c00]" role="note">
@@ -59,16 +61,16 @@ export function SetupGuide(p: {
         </p>
         <p>{p.guide.where}</p>
         <div className="grid gap-4 lg:grid-cols-2">
-          <Steps title={`1. Donner le lien Sigma à ${p.label} (export)`} steps={p.guide.exportSteps} />
-          <Steps title={`2. Donner le lien ${p.label} à Sigma (import)`} steps={p.guide.importSteps} />
-          <Steps title="3. Régler les mêmes règles sur la plateforme" steps={p.guide.rulesSteps} />
+          <Steps title={fill(t.step1, { label: p.label })} steps={p.guide.exportSteps} />
+          <Steps title={fill(t.step2, { label: p.label })} steps={p.guide.importSteps} />
+          <Steps title={t.step3} steps={p.guide.rulesSteps} />
           <div>
-            <h4 className="font-semibold">4. Tester</h4>
+            <h4 className="font-semibold">{t.step4}</h4>
             <p className="mt-1">{p.test}</p>
           </div>
         </div>
         {p.guide.notes.length > 0 && (
-          <ul className="list-disc space-y-1 pl-5 text-caption text-ink-muted">
+          <ul className="list-disc space-y-1 ps-5 text-caption text-ink-muted">
             {p.guide.notes.map((n) => (
               <li key={n}>{n}</li>
             ))}
@@ -76,14 +78,14 @@ export function SetupGuide(p: {
         )}
 
         <div>
-          <h4 className="font-semibold">Liste de vérification</h4>
-          <ul className="mt-2 space-y-2" aria-label={`Liste de vérification ${p.label}`}>
+          <h4 className="font-semibold">{t.checklist}</h4>
+          <ul className="mt-2 space-y-2" aria-label={fill(t.checklistOf, { label: p.label })}>
             {p.checklist.map((c) => (
               <li key={c.key} className="flex flex-wrap items-center gap-2" data-testid={`check-${c.key}`} data-done={c.done ? "1" : "0"}>
                 {c.done ? <CheckCircle2 className="size-5 text-success" aria-hidden="true" /> : <Circle className="size-5 text-ink-faint" aria-hidden="true" />}
                 <span className={c.done ? "font-medium" : ""}>
                   {c.label}
-                  <span className="sr-only">{c.done ? " : fait" : " : à faire"}</span>
+                  <span className="sr-only">{c.done ? t.done : t.todo}</span>
                 </span>
                 {c.detail && <span className="text-caption text-ink-muted">({c.detail})</span>}
                 {c.manual && c.how !== "auto" && (
@@ -95,7 +97,7 @@ export function SetupGuide(p: {
                     disabled={pending}
                     onClick={() => start(async () => setTickState(await setSetupTickAction(p.listingId, p.source, c.key, !c.done)))}
                   >
-                    {c.done ? "Décocher" : "Marquer comme fait"}
+                    {c.done ? t.untick : t.tick}
                   </Button>
                 )}
               </li>
@@ -112,21 +114,21 @@ export function SetupGuide(p: {
 
         <form action={saveMapping} className="space-y-2" aria-labelledby={`${id}-map`}>
           <h4 id={`${id}-map`} className="font-semibold">
-            Nom de ce bien sur la plateforme
+            {t.mapping}
           </h4>
-          <p className="text-caption text-ink-muted">Sert à rattacher les e-mails de réservation de {p.label} à ce bien (identifiant de l&apos;annonce ou de l&apos;établissement, et/ou son titre sur la plateforme).</p>
+          <p className="text-caption text-ink-muted">{fill(t.mappingHelp, { label: p.label })}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
-              <span className="block text-caption font-semibold">Identifiant sur {p.label}</span>
+              <span className="block text-caption font-semibold">{fill(t.platformId, { label: p.label })}</span>
               <input name="platformListingId" maxLength={200} defaultValue={p.platformListingId ?? ""} className={`${input} mt-1`} autoComplete="off" />
             </label>
             <label className="block">
-              <span className="block text-caption font-semibold">Titre sur {p.label}</span>
+              <span className="block text-caption font-semibold">{fill(t.platformTitle, { label: p.label })}</span>
               <input name="platformListingName" maxLength={200} defaultValue={p.platformListingName ?? ""} className={`${input} mt-1`} autoComplete="off" />
             </label>
           </div>
           <Button type="submit" size="sm" variant="outline" disabled={saving}>
-            Enregistrer la correspondance
+            {t.saveMapping}
           </Button>
           <div aria-live="polite">
             {mapState.error && (

@@ -105,10 +105,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           <h2 id="guide-history" className="mb-3 text-title-s font-semibold">
             {g.page.history}
           </h2>
-          {/* The audit trail is written in French (components/admin/users/AuditList.tsx). */}
-          <div lang="fr" dir="ltr">
-            <AuditList entries={history} />
-          </div>
+          <AuditList entries={history} locale={locale} />
         </section>
       </div>
     </AdminPage>

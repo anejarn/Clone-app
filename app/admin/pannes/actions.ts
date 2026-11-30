@@ -1,5 +1,8 @@
 "use server";
 
+import { localizeFieldErrors } from "@/lib/i18n/staff/fields";
+import { requestStaffLocale } from "@/lib/server/request-locale";
+
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { TICKETS_PATH } from "@/lib/admin/sections";
@@ -52,7 +55,7 @@ export async function createTicketAction(_prev: TicketActionState, form: FormDat
   const t = texts(access);
   const values = ticketFormValues(form, NEW_FIELDS);
   const parsed = parseNewTicketForm(values);
-  if (!parsed.ok) return { error: t.act.fixFields, fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: t.act.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   const photo = await photoOf(form, t.form.photoTooLarge);
   if (photo.error) return { error: photo.error, values };
   let id: string;
@@ -86,7 +89,7 @@ export async function setTicketStatusAction(ticketId: string, _prev: TicketActio
   const t = texts(access);
   if (!validId(ticketId)) return { error: t.act.notFound };
   const parsed = parseStatusForm(ticketFormValues(form, ["status", "waitingFor", "note"]));
-  if (!parsed.ok) return { error: t.act.fixFields, fieldErrors: parsed.fieldErrors };
+  if (!parsed.ok) return { error: t.act.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()) };
   try {
     await setTicketStatus(access, ticketId, parsed.input);
   } catch (e) {
@@ -135,7 +138,7 @@ export async function setTicketCostAction(ticketId: string, _prev: TicketActionS
   const t = texts(access);
   if (!validId(ticketId)) return { error: t.act.notFound };
   const parsed = parseCostForm(ticketFormValues(form, ["cost", "rechargeOwner"]));
-  if (!parsed.ok) return { error: t.act.fixFields, fieldErrors: parsed.fieldErrors };
+  if (!parsed.ok) return { error: t.act.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()) };
   try {
     await setTicketCost(access, ticketId, parsed.input);
   } catch (e) {

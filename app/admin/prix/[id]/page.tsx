@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { DeleteRuleForm, RuleForm } from "@/components/admin/prices/RuleForm";
-import { RULE_KIND_LABEL, ruleToValues } from "@/lib/admin/price-rule-form";
-import { formatDateTime } from "@/lib/format";
+import { ruleToValues } from "@/lib/admin/price-rule-form";
+import { fill, staffDateTime, staffMessages } from "@/lib/i18n/staff";
 import { getPriceRule, ruleListingOptions } from "@/lib/server/admin/prices";
 import { requireAdminPage } from "@/lib/server/authz";
 import { ID_RE } from "@/lib/server/schemas";
@@ -22,7 +22,10 @@ export default function Page({ params }: PageProps<"/admin/prix/[id]">) {
 }
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
-  const { organizationId } = await requireAdminPage("/admin/prix");
+  const { organizationId, user } = await requireAdminPage("/admin/prix");
+  const locale = user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const p = st.prices;
   const { id } = await params;
   // Another organization's rule is "not found", as an unknown one.
   const rule = ID_RE.test(id) ? await getPriceRule(organizationId, id) : null;
@@ -31,18 +34,26 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   return (
     <AdminPage
       title={rule.name}
+      locale={locale}
       intro={
         <>
           <Link href="/admin/prix" className="underline underline-offset-2">
-            Prix
-          </Link>{" "}
-          · {RULE_KIND_LABEL[rule.kind]} · modifiée le {formatDateTime(rule.updatedAt)}
+            {st.titles["Prix"]}
+          </Link>
+          {fill(p.rule.changedOn, { kind: p.kind[rule.kind], date: staffDateTime(rule.updatedAt, locale) })}
         </>
       }
     >
       <div className="space-y-6">
-        <RuleForm action={updateRuleAction.bind(null, rule.id)} listings={listings} initial={ruleToValues({ ...rule, listingIds: rule.listings.map((l) => l.id) })} submitLabel="Enregistrer" />
-        <DeleteRuleForm action={deleteRuleAction.bind(null, rule.id)} />
+        <RuleForm
+          action={updateRuleAction.bind(null, rule.id)}
+          listings={listings}
+          initial={ruleToValues({ ...rule, listingIds: rule.listings.map((l) => l.id) })}
+          submitLabel={p.rule.save}
+          t={p}
+          locale={locale}
+        />
+        <DeleteRuleForm action={deleteRuleAction.bind(null, rule.id)} t={p.form} />
       </div>
     </AdminPage>
   );

@@ -32,40 +32,43 @@ vocabulaire métier : « associé », « agent terrain », « autorisation 80-14
   (`lib/server/request-locale.ts`, comme l'organisation) et `AppError` écrit alors son message dans cette langue
   (`lib/i18n/staff/errors/{fr,ar,en}.ts`, la clé est le message français). Voyageurs, propriétaires, worker et tests :
   toujours en français. Le test unitaire vérifie que chaque message fixe levé dans `lib/server` est traduit. Les
-  messages construits avec des valeurs (`${…}`, une trentaine) restent en français.
+  messages construits avec des valeurs (`${…}`) sont reconnus par leur modèle (`lib/i18n/staff/errors/templates.ts` :
+  le message français avec ses valeurs en `{…}`, et ses traductions) ; les valeurs restent telles qu'elles ont été
+  levées. Un message sans modèle reste en français.
+- **Validation champ par champ** (`lib/admin/*-form.ts`, écrite en français et partagée avec le worker et les tests) :
+  l'action passe ses `fieldErrors` par `localizeFieldErrors` (`lib/i18n/staff/fields.ts` : libellé du champ, puis la
+  suite du message, valeurs gardées).
+- **Titres de tâche** : le titre par défaut d'un type et les titres écrits par le système (« Réapprovisionner : … »,
+  « Maintenance : … ») s'affichent dans la langue du membre (`taskTitleText`, `lib/operations/labels.ts`) ; un titre
+  tapé par l'équipe reste tel quel.
+- Les actions dont le contrôle d'accès est dans un `try` lisent la langue avec `requestStaffLocale()`.
 - Les messages de succès et d'erreur propres aux actions (`app/admin/**/actions.ts`) sont dans la section de la page.
 
 ## Déjà traduit
 
-Cadre et navigation (toutes les rubriques), rôle, déconnexion ; tableau de bord (cartes, alertes, résumé IA,
-indicateurs, filtres et leurs erreurs de dates, badges des pannes) ; agent : **Ma journée** (statuts réseau, file
-d'attente, check-list, photos, remarques, messages), **Mes tâches** et la page d'une tâche ; **Opérations** (liste,
-filtres, page d'une tâche, nouvelle tâche, formulaires et messages des actions) ; **Pannes** (liste, filtres, page d'une
-panne et son suivi, signalement, formulaires, badges, messages) ; **Inspections** (liste, inspection d'un logement) ;
-**Stocks** ; **Sécurité du compte** (double authentification ; le portail propriétaire garde ces écrans en français) ;
-**Réservations** (liste, filtres, page d'une réservation avec voyageur signalé, fiches et taxe, messages automatiques,
-lien du guide d'accueil, changement de dates et annulation, nouvelle saisie et son aperçu de prix, messages des actions) ;
-**Calendrier** (frise, agenda sur téléphone, panneau d'une réservation, légende ; la frise se lit de gauche à droite
-dans les trois langues, les noms des biens suivent la langue) ; **Biens** (liste, fiche, badges et autorisation 80-14,
-photos, nouveau bien et modification, guide d'accueil du bien et réglages communs, textes proposés par l'IA, en-tête
-de l'onglet Plateformes) ; **Déclarations** (liste, fiches voyageurs d'un séjour, enregistrement en ligne, saisie des
-fiches — aussi depuis « Mes tâches » —, taxe de séjour d'un séjour et du mois, boutons et messages ; noms des pays
-dans la langue du membre, les exports DGSN restent en français).
+Tout l'espace équipe : cadre et navigation, bandeau des alertes de synchronisation, tableau de bord, Ma journée, Mes
+tâches (codes d'accès compris), Opérations, Pannes, Inspections, Stocks, Sécurité du compte (et ses erreurs de
+connexion), Réservations (avec le partage des revenus, le bouton de conversation et « Signaler ce voyageur »),
+Calendrier, Biens (Plateformes compris : règles anti-double réservation, cartes, guides pas à pas, liste de vérification,
+journal), Déclarations, Messagerie (boîte, conversation, à envoyer, modèles), Finances (vue mensuelle, dépenses,
+relevés, journal, paramètres), Conciergerie (catalogue, partenaires, services, demandes, ventes au bon moment),
+Synchronisation (vue d'ensemble, conflits, e-mails, prix à reporter), Prix, Revenus, Qualité, Avis, Voyageurs
+signalés, Utilisateurs, Paramètres (et IA), l'historique (`AuditList`, `audit` des catalogues).
 Le test e2e `langue-equipe` parcourt en arabe le tableau de bord, Mes tâches, Opérations, Pannes, Inspections,
-Réservations, Calendrier, Biens, Déclarations (bureau) et Ma journée, Signaler une panne (téléphone), avec axe.
+Réservations, Calendrier, Biens, Déclarations, Messagerie, Synchronisation, Prix, Conciergerie, Avis, Utilisateurs,
+Paramètres (bureau) et Ma journée, Signaler une panne (téléphone), avec axe.
 
 ## Reste à traduire
 
-Ces pages gardent le français (et `lang="fr"`, de gauche à droite, même dans un cadre arabe) : synchronisation (et,
-dans Biens → Plateformes, les règles anti-double réservation, les cartes et guides pas à pas de chaque plateforme, le
-journal), qualité, prix, revenus, conciergerie, messagerie, avis, voyageurs signalés, finances, utilisateurs,
-paramètres. Dans une page traduite, les cartes de ces sections restent en français dans un bloc `lang="fr"` (page
-d'une réservation : partage des revenus, bouton de conversation, formulaire « Signaler ce voyageur »). Les codes
-d'accès de « Mes tâches » (`TaskCodes`) restent aussi en français. Restent aussi en français :
-l'historique (`components/admin/users/AuditList.tsx`, marqué `lang="fr"`), les messages de validation champ par champ
-de `lib/admin/*-form.ts`, les messages d'erreur de connexion (`lib/auth-messages.ts`), les messages `AppError`
-construits avec des valeurs, et les titres de tâche par défaut enregistrés sur les tâches. Pour une page :
-`const t = staffMessages(access.user.locale)`, ajouter ses clés dans `fr.ts` puis `ar.ts` et `en.ts`, passer `locale` à
-`AdminPage`, et aux composants client leurs textes en propriétés (le guide d'accueil, formulaires imbriqués, les
-reçoit par un contexte : `<GuideTexts>` de `components/admin/guide/GuideForms.tsx`). `lib/i18n/staff/text.ts` a les
-formats sans catalogue pour le navigateur (`dateText`, `dateTimeText`, `priceText`, `madText`, `staffIntl`).
+Restent en français, parce qu'ils sont calculés ou enregistrés en français côté serveur (à traduire en structurant ces
+données, codes et valeurs au lieu de phrases) :
+- les raisons des suggestions de prix (`lib/revenue/rules.ts`, enregistrées avec la suggestion) ;
+- le détail de chaque contrôle de conformité (`lib/quality/compliance.ts`, aussi imprimé sur le certificat) ;
+- les valeurs des rappels de prix (« du 12/02 au 15/02 (nuits incluses) », « +10 % sur le prix de base ») ; les
+  libellés et l'objet sont traduits à l'affichage ;
+- les libellés des écritures du journal financier et le message d'invitation envoyé à la personne invitée.
+La page de connexion reste en français : la langue du membre n'est pas connue avant la connexion (page commune avec
+les voyageurs et les propriétaires). Pour ajouter une page : `const t = staffMessages(access.user.locale)`, ses clés
+dans `fr.ts` puis `ar.ts` et `en.ts`, `locale` à `AdminPage`, les textes en propriétés aux composants client.
+`lib/i18n/staff/text.ts` a les formats sans catalogue pour le navigateur (`dateText`, `dateTimeText`, `priceText`,
+`madText`, `staffIntl`).

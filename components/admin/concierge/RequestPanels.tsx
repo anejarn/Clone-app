@@ -12,7 +12,9 @@ import {
   type RequestActionState,
 } from "@/app/admin/conciergerie/demandes/actions";
 import { Feedback } from "@/components/admin/guide/GuideForms";
-import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, REQUEST_STATUS_LABEL } from "@/lib/concierge/catalog";
+import { PAYMENT_METHODS } from "@/lib/concierge/catalog";
+import type { StaffMessages } from "@/lib/i18n/staff";
+import { fill } from "@/lib/i18n/staff/text";
 import { CONCIERGE_LIMITS } from "@/lib/concierge/form";
 import type { PartnerChannel, ServiceRequestStatus } from "@/lib/generated/prisma/enums";
 import { centimesToDirhams } from "@/lib/money";
@@ -22,6 +24,9 @@ import { centimesToDirhams } from "@/lib/money";
 const input =
   "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-[invalid=true]:border-error";
 const card = "rounded-lg border border-line bg-white p-4 md:p-6";
+/** Texts in the member's language, from the page (lib/i18n/staff `concierge.panels`). */
+type T = StaffMessages["concierge"]["panels"];
+type C = StaffMessages["concierge"];
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -43,30 +48,30 @@ export function SendToPartner(props: {
   tel: string | null;
   canSend: boolean;
   sentVia: PartnerChannel | null;
+  t: T;
 }) {
+  const t = props.t;
   const { pending, state, run } = useRun();
   const textId = useId();
   const links: { via: PartnerChannel; href: string | null; label: string; icon: typeof Mail }[] = [
-    { via: "WHATSAPP", href: props.whatsapp, label: "Ouvrir WhatsApp", icon: MessageCircle },
-    { via: "EMAIL", href: props.mailto, label: "Ouvrir l'e-mail", icon: Mail },
-    { via: "PHONE", href: props.tel, label: "Appeler", icon: Phone },
+    { via: "WHATSAPP", href: props.whatsapp, label: t.openWhatsapp, icon: MessageCircle },
+    { via: "EMAIL", href: props.mailto, label: t.openEmail, icon: Mail },
+    { via: "PHONE", href: props.tel, label: t.call, icon: Phone },
   ];
   const available = links.filter((l) => l.href).sort((a, b) => Number(b.via === props.preferred) - Number(a.via === props.preferred));
   return (
     <section className={`${card} space-y-3`} aria-labelledby="send-title" data-testid="send-to-partner">
       <h2 id="send-title" className="text-title-s font-semibold">
-        Envoyer au partenaire : {props.partnerName}
+        {fill(t.sendTitle, { name: props.partnerName })}
       </h2>
       <Feedback state={state} />
       {!props.canSend ? (
-        <p className="text-ink-muted">Cette demande n&apos;est plus à transmettre.</p>
+        <p className="text-ink-muted">{t.noLonger}</p>
       ) : (
         <>
-          <p className="text-caption text-ink-muted">
-            Aucun fournisseur WhatsApp ou e-mail n&apos;est encore branché : ouvrez le lien, envoyez le message depuis votre téléphone ou votre messagerie, puis marquez la demande comme transmise.
-          </p>
+          <p className="text-caption text-ink-muted">{t.sendHelp}</p>
           <label htmlFor={textId} className="block text-micro font-medium">
-            Message prérempli
+            {t.prefilled}
           </label>
           <textarea id={textId} readOnly value={props.text} rows={10} className="w-full rounded-sm border border-line bg-surface-2 p-3 font-mono text-caption" data-testid="partner-message" />
           <div className="flex flex-wrap gap-2">
@@ -93,31 +98,25 @@ export function SendToPartner(props: {
                 onClick={() => run(() => markSentAction(props.requestId, l.via))}
                 className="inline-flex h-10 items-center rounded-sm border border-ink bg-white px-4 font-semibold text-ink hover:bg-surface-2 disabled:opacity-60"
               >
-                Marquer comme transmise ({l.via === "WHATSAPP" ? "WhatsApp" : l.via === "EMAIL" ? "e-mail" : "téléphone"})
+                {t.markSent[l.via]}
               </button>
             ))}
           </div>
-          {available.length === 0 && <p className="text-error">Ce partenaire n&apos;a aucun contact : complétez sa fiche.</p>}
+          {available.length === 0 && <p className="text-error">{t.noContact}</p>}
         </>
       )}
     </section>
   );
 }
 
-const MOVE_LABEL: Partial<Record<ServiceRequestStatus, string>> = {
-  CONFIRMED: "Confirmer (le partenaire a accepté)",
-  DONE: "Marquer comme réalisée",
-  REFUSED: "Refuser (pas disponible)",
-  CANCELLED: "Annuler la demande",
-};
-
-export function StatusButtons({ requestId, moves }: { requestId: string; moves: ServiceRequestStatus[] }) {
+export function StatusButtons({ requestId, moves, t, statuses }: { requestId: string; moves: ServiceRequestStatus[]; t: T; statuses: C["requestStatus"] }) {
+  const moveLabel: Partial<Record<ServiceRequestStatus, string>> = t.moves;
   const { pending, state, run } = useRun();
   if (moves.length === 0) return null;
   return (
     <section className={`${card} space-y-3`} aria-labelledby="status-title">
       <h2 id="status-title" className="text-title-s font-semibold">
-        Statut
+        {t.status}
       </h2>
       <Feedback state={state} />
       <div className="flex flex-wrap gap-2">
@@ -127,12 +126,12 @@ export function StatusButtons({ requestId, moves }: { requestId: string; moves: 
             type="button"
             disabled={pending}
             onClick={() => {
-              if ((to === "CANCELLED" || to === "REFUSED") && !window.confirm(`${REQUEST_STATUS_LABEL[to]} : confirmer ?`)) return;
+              if ((to === "CANCELLED" || to === "REFUSED") && !window.confirm(fill(t.confirmMove, { status: statuses[to] }))) return;
               run(() => setRequestStatusAction(requestId, to));
             }}
             className={`inline-flex h-11 items-center rounded-sm px-4 font-semibold disabled:opacity-60 ${to === "CONFIRMED" || to === "DONE" ? "bg-brand text-white hover:bg-brand-strong" : "border border-ink bg-white text-ink hover:bg-surface-2"}`}
           >
-            {MOVE_LABEL[to] ?? REQUEST_STATUS_LABEL[to]}
+            {moveLabel[to] ?? statuses[to]}
           </button>
         ))}
       </div>
@@ -140,66 +139,66 @@ export function StatusButtons({ requestId, moves }: { requestId: string; moves: 
   );
 }
 
-export function FinalPriceForm({ requestId, saleTotalCents, partnerTotalCents }: { requestId: string; saleTotalCents: number | null; partnerTotalCents: number | null }) {
+export function FinalPriceForm({ requestId, saleTotalCents, partnerTotalCents, t }: { requestId: string; saleTotalCents: number | null; partnerTotalCents: number | null; t: T }) {
   const [state, action, pending] = useActionState<RequestActionState, FormData>(setFinalPriceAction.bind(null, requestId), {});
   const saleId = useId();
   const partnerId = useId();
   const e = state.fieldErrors ?? {};
   return (
     <form action={action} noValidate className={`${card} space-y-3`} data-testid="final-price-form">
-      <h2 className="text-title-s font-semibold">Prix final</h2>
-      <p className="text-caption text-ink-muted">Pour un devis ou un prix convenu avec le voyageur, avant de confirmer. La modification est enregistrée dans le journal.</p>
+      <h2 className="text-title-s font-semibold">{t.finalPrice}</h2>
+      <p className="text-caption text-ink-muted">{t.finalPriceHelp}</p>
       <Feedback state={state} />
       <div className="grid gap-3 md:grid-cols-2">
         <div>
           <label htmlFor={saleId} className="mb-1 block text-micro font-medium">
-            Prix de vente total (MAD)
+            {t.saleTotal}
           </label>
           <input id={saleId} name="saleTotal" inputMode="decimal" aria-invalid={e.saleTotal ? true : undefined} defaultValue={state.values?.saleTotal ?? (saleTotalCents === null ? "" : centimesToDirhams(saleTotalCents))} className={input} />
           {e.saleTotal && <p className="mt-1 text-caption text-error">{e.saleTotal}</p>}
         </div>
         <div>
           <label htmlFor={partnerId} className="mb-1 block text-micro font-medium">
-            Prix partenaire total (MAD)
+            {t.partnerTotal}
           </label>
           <input id={partnerId} name="partnerTotal" inputMode="decimal" aria-invalid={e.partnerTotal ? true : undefined} defaultValue={state.values?.partnerTotal ?? (partnerTotalCents === null ? "" : centimesToDirhams(partnerTotalCents))} className={input} />
           {e.partnerTotal && <p className="mt-1 text-caption text-error">{e.partnerTotal}</p>}
         </div>
       </div>
       <button type="submit" disabled={pending} className="inline-flex h-10 items-center rounded-sm bg-ink px-4 font-semibold text-white hover:bg-black disabled:opacity-60">
-        Enregistrer le prix final
+        {t.saveFinalPrice}
       </button>
     </form>
   );
 }
 
-export function PaymentForm({ requestId, canRecord, canCancel }: { requestId: string; canRecord: boolean; canCancel: boolean }) {
+export function PaymentForm({ requestId, canRecord, canCancel, t, methods }: { requestId: string; canRecord: boolean; canCancel: boolean; t: T; methods: C["payment"] }) {
   const [state, action, pending] = useActionState<RequestActionState, FormData>(recordPaymentAction.bind(null, requestId), {});
   const cancel = useRun();
   const id = useId();
   return (
     <section className={`${card} space-y-3`} aria-labelledby="payment-title" data-testid="payment-form">
       <h2 id="payment-title" className="text-title-s font-semibold">
-        Paiement
+        {t.payment}
       </h2>
-      <p className="text-caption text-ink-muted">Paiement sur place ou à la conciergerie (le paiement en ligne viendra en V2). Les espèces sont enregistrées pour la traçabilité.</p>
+      <p className="text-caption text-ink-muted">{t.paymentHelp}</p>
       <Feedback state={cancel.state.error || cancel.state.message ? cancel.state : state} />
       {canRecord && (
         <form action={action} className="flex flex-wrap items-end gap-3">
           <div>
             <label htmlFor={id} className="mb-1 block text-micro font-medium">
-              Moyen de paiement
+              {t.method}
             </label>
             <select id={id} name="method" defaultValue="CASH" className={input}>
               {PAYMENT_METHODS.map((m) => (
                 <option key={m} value={m}>
-                  {PAYMENT_METHOD_LABEL[m]}
+                  {methods[m]}
                 </option>
               ))}
             </select>
           </div>
           <button type="submit" disabled={pending} className="inline-flex h-11 items-center rounded-sm bg-brand px-4 font-semibold text-white hover:bg-brand-strong disabled:opacity-60">
-            Enregistrer le paiement
+            {t.recordPayment}
           </button>
         </form>
       )}
@@ -208,30 +207,30 @@ export function PaymentForm({ requestId, canRecord, canCancel }: { requestId: st
           type="button"
           disabled={cancel.pending}
           onClick={() => {
-            if (window.confirm("Retirer le paiement enregistré (erreur ou remboursement) ?")) cancel.run(() => cancelPaymentAction(requestId));
+            if (window.confirm(t.confirmRemovePayment)) cancel.run(() => cancelPaymentAction(requestId));
           }}
           className="inline-flex h-10 items-center rounded-sm border border-ink bg-white px-4 font-semibold text-ink hover:bg-surface-2"
         >
-          Retirer le paiement
+          {t.removePayment}
         </button>
       )}
-      {!canRecord && !canCancel && <p className="text-ink-muted">Le paiement s&apos;enregistre une fois la demande confirmée.</p>}
+      {!canRecord && !canCancel && <p className="text-ink-muted">{t.paymentLater}</p>}
     </section>
   );
 }
 
-export function InternalNoteForm({ requestId, note }: { requestId: string; note: string }) {
+export function InternalNoteForm({ requestId, note, t }: { requestId: string; note: string; t: T }) {
   const [state, action, pending] = useActionState<RequestActionState, FormData>(setInternalNoteAction.bind(null, requestId), {});
   const id = useId();
   return (
     <form action={action} className={`${card} space-y-3`}>
       <label htmlFor={id} className="block text-title-s font-semibold">
-        Note interne
+        {t.note}
       </label>
       <Feedback state={state} />
       <textarea id={id} name="internalNote" rows={3} maxLength={CONCIERGE_LIMITS.internalNote} defaultValue={note} className="w-full rounded-sm border border-ink-faint bg-white px-3 py-2" />
       <button type="submit" disabled={pending} className="inline-flex h-10 items-center rounded-sm bg-ink px-4 font-semibold text-white hover:bg-black disabled:opacity-60">
-        Enregistrer la note
+        {t.saveNote}
       </button>
     </form>
   );

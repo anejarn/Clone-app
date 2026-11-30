@@ -1,5 +1,7 @@
 "use client";
 
+import type { StaffMessages } from "@/lib/i18n/staff";
+import { fill } from "@/lib/i18n/staff/text";
 import { Trash2 } from "lucide-react";
 import { useActionState, useId, useState, useTransition } from "react";
 import { addOwnerDocumentAction, deleteOwnerDocumentAction, type ActionState, type DocumentState } from "@/app/admin/utilisateurs/actions";
@@ -33,7 +35,19 @@ function Feedback({ state }: { state: ActionState }) {
 }
 
 /** An owner's documents (member page, ADMIN): list, download, delete, and the upload form. */
-export function OwnerDocuments({ ownerId, docs, listings, kinds }: { ownerId: string; docs: OwnerDocumentRow[]; listings: { id: string; title: string }[]; kinds: { value: string; label: string }[] }) {
+export function OwnerDocuments({
+  ownerId,
+  docs,
+  listings,
+  kinds,
+  t,
+}: {
+  ownerId: string;
+  docs: OwnerDocumentRow[];
+  listings: { id: string; title: string }[];
+  kinds: { value: string; label: string }[];
+  t: StaffMessages["users"]["forms"];
+}) {
   const [state, action, pending] = useActionState<DocumentState, FormData>(addOwnerDocumentAction.bind(null, ownerId), {});
   const [removing, start] = useTransition();
   const [removed, setRemoved] = useState<ActionState>({});
@@ -41,12 +55,12 @@ export function OwnerDocuments({ ownerId, docs, listings, kinds }: { ownerId: st
   return (
     <section className="space-y-4 rounded-lg border border-line bg-white p-4 md:p-6" aria-labelledby="owner-docs-title" data-testid="owner-documents-admin">
       <h2 id="owner-docs-title" className="text-title-s font-semibold">
-        Documents du propriétaire
+        {t.docs}
       </h2>
-      <p className="text-caption text-ink-muted">Mandat de gestion, contrat, autorisation 80-14, assurance… Le propriétaire les télécharge depuis son espace (Documents).</p>
+      <p className="text-caption text-ink-muted">{t.docsHelp}</p>
       <Feedback state={removed} />
       {docs.length === 0 ? (
-        <p className="text-ink-muted">Aucun document partagé.</p>
+        <p className="text-ink-muted">{t.noDocs}</p>
       ) : (
         <ul className="divide-y divide-line-soft">
           {docs.map((d) => (
@@ -65,25 +79,25 @@ export function OwnerDocuments({ ownerId, docs, listings, kinds }: { ownerId: st
                 variant="link"
                 disabled={removing}
                 onClick={() =>
-                  confirm(`Supprimer « ${d.title} » ? Le propriétaire ne le verra plus.`) &&
+                  confirm(fill(t.confirmDeleteDoc, { title: d.title })) &&
                   start(async () => {
                     setRemoved(await deleteOwnerDocumentAction(d.id));
                   })
                 }
               >
                 <Trash2 className="size-4" aria-hidden="true" />
-                Supprimer
+                {t.delete}
               </Button>
             </li>
           ))}
         </ul>
       )}
-      <form action={action} key={state.saved ?? 0} className="space-y-3 border-t border-line pt-4" aria-label="Ajouter un document">
+      <form action={action} key={state.saved ?? 0} className="space-y-3 border-t border-line pt-4" aria-label={t.addDocLabel}>
         <Feedback state={state} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor={ids.kind} className="mb-1 block text-micro font-medium">
-              Type
+              {t.type}
             </label>
             <select id={ids.kind} name="kind" defaultValue="MANDATE" className={input}>
               {kinds.map((k) => (
@@ -95,16 +109,16 @@ export function OwnerDocuments({ ownerId, docs, listings, kinds }: { ownerId: st
           </div>
           <div>
             <label htmlFor={ids.title} className="mb-1 block text-micro font-medium">
-              Titre
+              {t.title}
             </label>
             <input id={ids.title} name="title" required minLength={2} maxLength={160} className={input} />
           </div>
           <div>
             <label htmlFor={ids.listing} className="mb-1 block text-micro font-medium">
-              Bien (facultatif)
+              {t.listing}
             </label>
             <select id={ids.listing} name="listingId" defaultValue="" className={input}>
-              <option value="">Tous ses biens</option>
+              <option value="">{t.allListings}</option>
               {listings.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.title}
@@ -114,19 +128,19 @@ export function OwnerDocuments({ ownerId, docs, listings, kinds }: { ownerId: st
           </div>
           <div>
             <label htmlFor={ids.valid} className="mb-1 block text-micro font-medium">
-              Valable jusqu&apos;au (facultatif : assurance, autorisation)
+              {t.validUntilDoc}
             </label>
             <input id={ids.valid} name="validUntil" type="date" className={input} />
           </div>
           <div>
             <label htmlFor={ids.file} className="mb-1 block text-micro font-medium">
-              Fichier (PDF ou photo, 5 Mo au plus)
+              {t.file}
             </label>
             <input id={ids.file} name="file" type="file" required accept="application/pdf,image/jpeg,image/png,image/webp" className="block w-full text-body" />
           </div>
         </div>
         <Button type="submit" variant="dark" size="sm" disabled={pending}>
-          {pending ? "Envoi…" : "Ajouter le document"}
+          {pending ? t.sending : t.addDoc}
         </Button>
       </form>
     </section>

@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { PriceReminderDone } from "@/components/admin/channels/EmailForms";
 import { SyncTabs } from "@/components/admin/channels/SyncTabs";
-import { SOURCE_LABEL } from "@/lib/admin/booking-sources";
-import { formatDateTime } from "@/lib/format";
+import { fill, staffDateTime, staffMessages } from "@/lib/i18n/staff";
+import { isolate } from "@/lib/i18n/staff/text";
 import { requireAdminPage } from "@/lib/server/authz";
 import { syncAlerts } from "@/lib/server/channels/conflicts";
 import { listPriceReminders, type PriceReminderView } from "@/lib/server/channels/price-reminders";
@@ -25,17 +25,33 @@ export default function Page() {
 }
 
 async function Content() {
-  const { organizationId } = await requireAdminPage("/admin/synchronisation");
+  const { organizationId, user } = await requireAdminPage("/admin/synchronisation");
+  const locale = user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const s = st.sync;
+  const x = s.prices;
+  const src = st.bookings.source;
+  const dt = (d: Date) => staffDateTime(d, locale);
+  // The reminders' labels are stored in French (lib/channels/price-reminders.ts): shown in the member's language; values stay as stored.
+  const lineLabel = (label: string) => {
+    const night = /^Nuit du (\d{2}\/\d{2}\/\d{4})$/.exec(label);
+    if (night) return fill(x.night, { date: isolate(night[1], locale) });
+    return (x.lines as Record<string, string>)[label] ?? label;
+  };
+  const subject = (label: string) => {
+    const m = /^(Prix du bien|Prix par nuit) · (.*)$/.exec(label);
+    return m ? fill(m[1] === "Prix du bien" ? x.listingPrices : x.nightPrices, { title: m[2] }) : label;
+  };
   const [alerts, open, done] = await Promise.all([syncAlerts(organizationId), listPriceReminders(organizationId), listPriceReminders(organizationId, { done: true, take: 30 })]);
   const byListing = new Map<string, PriceReminderView[]>();
   for (const r of open) byListing.set(r.listingId, [...(byListing.get(r.listingId) ?? []), r]);
   return (
-    <AdminPage title="Prix à reporter" intro="Les prix ne passent pas par iCal : chaque changement de prix fait dans Sigma est à reporter à la main sur chaque plateforme connectée du bien.">
-      <SyncTabs current="prix" alerts={alerts} />
+    <AdminPage title={st.titles["Prix à reporter"]} intro={x.intro} locale={locale}>
+      <SyncTabs current="prix" alerts={alerts} t={s.tabs} />
       <div className="space-y-6">
         {open.length === 0 ? (
           <p className="rounded-lg border border-line bg-white p-4 text-ink-muted" data-testid="no-price-reminders">
-            Rien à reporter : les plateformes ont les prix de Sigma.
+            {x.none}
           </p>
         ) : (
           [...byListing.entries()].map(([listingId, items]) => (
@@ -50,19 +66,19 @@ async function Content() {
                   <li key={r.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-start md:justify-between" data-testid="price-reminder" data-source={r.source}>
                     <div className="min-w-0">
                       <p className="font-semibold">
-                        {SOURCE_LABEL[r.source]} · {r.subjectLabel}
+                        {src[r.source]} · {subject(r.subjectLabel)}
                       </p>
                       <ul className="mt-1 space-y-0.5 text-caption">
                         {r.changes.map((c) => (
                           <li key={c.label}>
-                            <span className="text-ink-muted">{c.label} : </span>
-                            <span className="line-through decoration-ink-faint">{c.before ?? "—"}</span> → <strong>{c.after ?? "supprimé"}</strong>
+                            <span className="text-ink-muted">{lineLabel(c.label)} : </span>
+                            <span className="line-through decoration-ink-faint">{c.before ?? "—"}</span> → <strong>{c.after ?? x.deleted}</strong>
                           </li>
                         ))}
                       </ul>
-                      <p className="mt-1 text-caption text-ink-muted">Modifié le {formatDateTime(r.updatedAt)}</p>
+                      <p className="mt-1 text-caption text-ink-muted">{fill(x.changedOn, { date: dt(r.updatedAt) })}</p>
                     </div>
-                    <PriceReminderDone reminderId={r.id} label={SOURCE_LABEL[r.source]} />
+                    <PriceReminderDone reminderId={r.id} label={src[r.source]} t={s.emailForms} />
                   </li>
                 ))}
               </ul>
@@ -71,18 +87,18 @@ async function Content() {
         )}
         <section aria-labelledby="done-title">
           <h2 id="done-title" className="mb-3 text-title-s font-semibold">
-            Reportés récemment
+            {x.done}
           </h2>
           {done.length === 0 ? (
-            <p className="text-ink-muted">Aucun.</p>
+            <p className="text-ink-muted">{x.noneDone}</p>
           ) : (
             <ul className="divide-y divide-line rounded-lg border border-line bg-white">
               {done.map((r) => (
                 <li key={r.id} className="px-4 py-3">
                   <p className="font-medium">
-                    {r.listingTitle} · {SOURCE_LABEL[r.source]} · {r.subjectLabel}
+                    {r.listingTitle} · {src[r.source]} · {subject(r.subjectLabel)}
                   </p>
-                  <p className="text-caption text-ink-muted">Fait le {r.doneAt ? formatDateTime(r.doneAt) : ""}</p>
+                  <p className="text-caption text-ink-muted">{fill(x.doneOn, { date: r.doneAt ? dt(r.doneAt) : "" })}</p>
                 </li>
               ))}
             </ul>

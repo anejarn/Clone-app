@@ -3,7 +3,9 @@ import { randomBytes } from "node:crypto";
 import type { CostInput, NewTicketInput, StatusInput } from "@/lib/admin/ticket-form";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { TicketCategory, TicketPriority, TicketStatus, TicketWaitingFor, TaskType, TicketEventKind } from "@/lib/generated/prisma/enums";
-import { TASK_TYPE_TITLE } from "@/lib/operations/labels";
+import { taskTitleText } from "@/lib/operations/labels";
+import { staffMessages } from "@/lib/i18n/staff";
+import { requestStaffLocale } from "@/lib/server/request-locale";
 import { allowedStatusChanges, canSeeTicket, checkStatusChange, managesTickets, OPEN_TICKET_STATUSES, statusFields, TICKET_STATUS_LABEL } from "@/lib/operations/tickets";
 import { canSeeAllTasks } from "@/lib/admin/sections";
 import { fileStorage } from "@/lib/storage";
@@ -91,7 +93,7 @@ function toView(actor: Authorized, t: ListRow): TicketView {
     listing: t.listing,
     reporter: t.reporter,
     assignee: t.assignee,
-    task: t.task && { id: t.task.id, type: t.task.type, title: t.task.title ?? TASK_TYPE_TITLE[t.task.type] },
+    task: t.task && { id: t.task.id, type: t.task.type, title: taskTitleText(t.task.title, t.task.type, staffMessages(requestStaffLocale()).tasks) },
     bookingId: t.bookingId,
     photoCount: t._count.photos,
     cost: managesTickets(actor.user.role) ? { cents: t.costCents, rechargeOwner: t.rechargeOwner } : null,

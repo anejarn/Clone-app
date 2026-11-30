@@ -4,6 +4,7 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { ServiceForm } from "@/components/admin/concierge/ConciergeForms";
 import { requireAdminPage } from "@/lib/server/authz";
 import { partnerChoices } from "@/lib/server/concierge/admin";
+import { staffMessages } from "@/lib/i18n/staff";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Nouveau service");
@@ -20,24 +21,27 @@ export default function Page() {
 async function Content() {
   const access = await requireAdminPage("/admin/conciergerie/gestion");
   const partners = await partnerChoices(access);
+  const locale = access.user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const c = st.concierge;
   return (
-    <AdminPage title="Nouveau service" intro="Titre et description en français (traductions espagnole et anglaise facultatives), prix de vente et prix partenaire en dirhams.">
+    <AdminPage title={st.titles["Nouveau service"]} intro={c.service.newIntro} locale={locale}>
       <p className="mb-4">
         <Link href="/admin/conciergerie" className="font-semibold underline underline-offset-2">
-          ← Catalogue des services
+          {c.back}
         </Link>
       </p>
       {partners.length === 0 ? (
         <p className="rounded-lg border border-line bg-white p-5">
-          Ajoutez d&apos;abord un partenaire :{" "}
+          {c.service.partnerFirst}{" "}
           <Link href="/admin/conciergerie/gestion" className="font-semibold underline underline-offset-2">
-            Partenaires
+            {c.catalog.partners}
           </Link>
           .
         </p>
       ) : (
         <div className="max-w-4xl">
-          <ServiceForm partners={partners} />
+          <ServiceForm partners={partners} t={c.forms} labels={c} />
         </div>
       )}
     </AdminPage>

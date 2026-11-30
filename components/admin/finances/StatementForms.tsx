@@ -4,7 +4,12 @@ import { FileText, RefreshCw, Undo2 } from "lucide-react";
 import { useActionState, useId, useState, useTransition, type ReactNode } from "react";
 import { generateStatementsAction, recordPayoutAction, regenerateStatementAction, reversePayoutAction, saveBrandingAction, type FinanceFormState, type SimpleResult } from "@/app/admin/finances/actions";
 import { Button } from "@/components/ui/Button";
+import type { StaffMessages } from "@/lib/i18n/staff";
+import { fill } from "@/lib/i18n/staff/text";
 import { Notice } from "./FinanceForms";
+
+/** Texts in the member's language, from the page (lib/i18n/staff `finances.forms`). */
+type T = StaffMessages["finances"]["forms"];
 
 /** Owner statements (Finances → Relevés) and the statements' header (Paramètres), ADMIN; the actions check again. */
 
@@ -37,20 +42,20 @@ function Result({ r }: { r: SimpleResult }) {
   return null;
 }
 
-export function GenerateStatementsButton({ month, label }: { month: string; label: string }) {
+export function GenerateStatementsButton({ month, label, t }: { month: string; label: string; t: T }) {
   const { pending, result, run } = useRun();
   return (
     <div className="space-y-1" aria-live="polite" data-testid="generate-statements">
       <Button type="button" variant="dark" size="sm" disabled={pending} onClick={() => run(() => generateStatementsAction(month))}>
         <FileText className="size-4" aria-hidden="true" />
-        {pending ? "Génération…" : `Générer les relevés de ${label}`}
+        {pending ? t.generating : fill(t.generate, { month: label })}
       </Button>
       <Result r={result} />
     </div>
   );
 }
 
-export function RegenerateButton({ ownerId, month, ownerName }: { ownerId: string; month: string; ownerName: string }) {
+export function RegenerateButton({ ownerId, month, ownerName, t }: { ownerId: string; month: string; ownerName: string; t: T }) {
   const { pending, result, run } = useRun();
   return (
     <div className="space-y-1" aria-live="polite">
@@ -59,10 +64,10 @@ export function RegenerateButton({ ownerId, month, ownerName }: { ownerId: strin
         variant="outline"
         size="sm"
         disabled={pending}
-        onClick={() => confirm(`Générer une nouvelle version du relevé de ${ownerName} ? L'ancienne reste archivée.`) && run(() => regenerateStatementAction(ownerId, month))}
+        onClick={() => confirm(fill(t.confirmRegenerate, { name: ownerName })) && run(() => regenerateStatementAction(ownerId, month))}
       >
         <RefreshCw className="size-4" aria-hidden="true" />
-        Nouvelle version
+        {t.newVersion}
       </Button>
       <Result r={result} />
     </div>
@@ -87,33 +92,33 @@ function Field({ label, error, children }: { label: string; error?: string; chil
 }
 
 /** « Virement effectué »: date, bank reference, amount (defaults to what is left to pay). */
-export function PayoutForm({ ownerId, month, defaultAmount, today }: { ownerId: string; month: string; defaultAmount: string; today: string }) {
+export function PayoutForm({ ownerId, month, defaultAmount, today, t }: { ownerId: string; month: string; defaultAmount: string; today: string; t: T }) {
   const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(recordPayoutAction.bind(null, ownerId, month), {});
   const e = (state.fieldErrors ?? {}) as Record<string, string>;
   const v = (k: string, d: string) => state.values?.[k] ?? d;
   return (
-    <form action={formAction} key={state.saved ?? 0} noValidate className="space-y-3 rounded-sm border border-line-soft p-3" data-testid="payout-form" aria-label="Enregistrer le virement">
-      <p className="text-caption font-semibold">Enregistrer le virement effectué</p>
+    <form action={formAction} key={state.saved ?? 0} noValidate className="space-y-3 rounded-sm border border-line-soft p-3" data-testid="payout-form" aria-label={t.payoutLabel}>
+      <p className="text-caption font-semibold">{t.payoutTitle}</p>
       <Notice state={state} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label="Date du virement" error={e.paidOn}>
+        <Field label={t.paidOn} error={e.paidOn}>
           {(p) => <input {...p} name="paidOn" type="date" max={today} defaultValue={v("paidOn", today)} className={input} />}
         </Field>
-        <Field label="Référence bancaire" error={e.reference}>
+        <Field label={t.reference} error={e.reference}>
           {(p) => <input {...p} name="reference" maxLength={100} defaultValue={v("reference", "")} className={input} />}
         </Field>
-        <Field label="Montant (MAD)" error={e.amount}>
+        <Field label={t.amount} error={e.amount}>
           {(p) => <input {...p} name="amount" inputMode="decimal" defaultValue={v("amount", defaultAmount)} className={input} />}
         </Field>
       </div>
       <Button type="submit" variant="dark" size="sm" disabled={pending}>
-        {pending ? "Un instant…" : "Virement effectué"}
+        {pending ? t.wait : t.payoutDone}
       </Button>
     </form>
   );
 }
 
-export function ReversePayoutButton({ id }: { id: string }) {
+export function ReversePayoutButton({ id, t }: { id: string; t: T }) {
   const { pending, result, run } = useRun();
   return (
     <span className="inline-flex flex-col">
@@ -122,12 +127,12 @@ export function ReversePayoutButton({ id }: { id: string }) {
         variant="link"
         disabled={pending}
         onClick={() => {
-          const reason = prompt("Raison de l'annulation de ce virement (erreur de saisie, virement rejeté…) :");
+          const reason = prompt(t.reversePrompt);
           if (reason && reason.trim().length >= 2) run(() => reversePayoutAction(id, reason));
         }}
       >
         <Undo2 className="size-4" aria-hidden="true" />
-        Annuler
+        {t.cancel}
       </Button>
       <Result r={result} />
     </span>
@@ -145,50 +150,48 @@ export interface BrandingDefaults {
 }
 
 /** The header printed on the owners' statements (organization parameters). */
-export function BrandingForm({ defaults }: { defaults: BrandingDefaults }) {
+export function BrandingForm({ defaults, t }: { defaults: BrandingDefaults; t: T }) {
   const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(saveBrandingAction, {});
   const e = (state.fieldErrors ?? {}) as Record<string, string>;
   const v = (k: keyof BrandingDefaults) => state.values?.[k] ?? String(defaults[k]);
   return (
     <form action={formAction} noValidate className="space-y-4 rounded-lg border border-line bg-white p-4 md:p-6" data-testid="branding-form" aria-labelledby="branding-title">
       <h2 id="branding-title" className="text-title-s font-semibold">
-        En-tête des relevés propriétaires
+        {t.header}
       </h2>
-      <p className="text-caption text-ink-muted">
-        Imprimé en haut de chaque relevé PDF. Un champ vide n&apos;est pas imprimé. Les relevés déjà générés gardent leur en-tête : « Générer les relevés » écrit une nouvelle version.
-      </p>
+      <p className="text-caption text-ink-muted">{t.headerHelp}</p>
       <Notice state={state} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Raison sociale (ex. Sigma SARL)" error={e.legalName}>
+        <Field label={t.legalName} error={e.legalName}>
           {(p) => <input {...p} name="legalName" maxLength={120} defaultValue={v("legalName")} className={input} />}
         </Field>
-        <Field label="Adresse du siège" error={e.legalAddress}>
+        <Field label={t.address} error={e.legalAddress}>
           {(p) => <input {...p} name="legalAddress" maxLength={300} defaultValue={v("legalAddress")} className={input} />}
         </Field>
-        <Field label="ICE (15 chiffres)" error={e.ice}>
+        <Field label={t.ice} error={e.ice}>
           {(p) => <input {...p} name="ice" inputMode="numeric" maxLength={20} defaultValue={v("ice")} className={input} />}
         </Field>
-        <Field label="Registre de commerce (RC)" error={e.rcNumber}>
+        <Field label={t.rc} error={e.rcNumber}>
           {(p) => <input {...p} name="rcNumber" maxLength={60} defaultValue={v("rcNumber")} className={input} />}
         </Field>
-        <Field label="Identifiant fiscal (IF)" error={e.taxIdNumber}>
+        <Field label={t.taxId} error={e.taxIdNumber}>
           {(p) => <input {...p} name="taxIdNumber" maxLength={30} defaultValue={v("taxIdNumber")} className={input} />}
         </Field>
-        <Field label="Taux indicatif : MAD pour 1 EUR (facultatif)" error={e.eurRate}>
+        <Field label={t.eurRate} error={e.eurRate}>
           {(p) => <input {...p} name="eurRate" inputMode="decimal" defaultValue={v("eurRate")} className={input} />}
         </Field>
-        <Field label="Logo (PNG ou JPEG, 1 Mo au plus)" error={e.logo}>
+        <Field label={t.logo} error={e.logo}>
           {(p) => <input {...p} name="logo" type="file" accept="image/png,image/jpeg" className="block w-full text-body" />}
         </Field>
         {defaults.hasLogo && (
           <label className="flex items-center gap-2 self-end">
             <input type="checkbox" name="removeLogo" className="size-4 accent-brand" />
-            <span>Retirer le logo actuel</span>
+            <span>{t.removeLogo}</span>
           </label>
         )}
       </div>
       <Button type="submit" variant="dark" disabled={pending}>
-        {pending ? "Un instant…" : "Enregistrer l'en-tête"}
+        {pending ? t.wait : t.saveHeader}
       </Button>
     </form>
   );

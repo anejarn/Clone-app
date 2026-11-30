@@ -5,9 +5,9 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { FinalPriceForm, InternalNoteForm, PaymentForm, SendToPartner, StatusButtons } from "@/components/admin/concierge/RequestPanels";
 import { RequestStatusBadge } from "@/components/admin/concierge/RequestStatusBadge";
 import { AuditList } from "@/components/admin/users/AuditList";
-import { PARTNER_CHANNEL_LABEL, PAYMENT_METHOD_LABEL, PRICING_MODEL_LABEL, QUANTITY_LABEL, SERVICE_CATEGORY_LABEL } from "@/lib/concierge/catalog";
-import { formatDate, formatDateTime, formatMad } from "@/lib/format";
-import { LOCALE_INFO, matchLocale } from "@/lib/i18n/locales";
+import { matchLocale } from "@/lib/i18n/locales";
+import { fill, staffDate, staffDateTime, staffMad, staffMessages, staffNumber } from "@/lib/i18n/staff";
+import { isolate } from "@/lib/i18n/staff/text";
 import { bpsToPercent } from "@/lib/money";
 import { formatTimeOfDay } from "@/lib/operations/schedule";
 import { recentAudit } from "@/lib/server/audit";
@@ -18,7 +18,6 @@ import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Demande de service");
 
-const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`));
 
 /** One guest request (associés): what was asked, the price snapshot and margin, sending to the partner, status, payment. */
 export default function Page({ params }: PageProps<"/admin/conciergerie/demandes/[id]">) {
@@ -33,7 +32,7 @@ function Row({ label, children, testId }: { label: string; children: React.React
   return (
     <div className="flex justify-between gap-4 py-1.5">
       <dt className="text-ink-muted">{label}</dt>
-      <dd className="text-right font-medium" data-testid={testId}>
+      <dd className="text-end font-medium" data-testid={testId}>
         {children}
       </dd>
     </div>
@@ -48,12 +47,21 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   if (!r) notFound();
   const audit = await recentAudit(access.organizationId, { targetId: r.id });
   const locale = matchLocale(r.guestLocale);
+  const sl = access.user.locale ?? "fr";
+  const st = staffMessages(sl);
+  const c = st.concierge;
+  const x = c.request;
+  const p = c.panels;
+  const day = (iso: string) => staffDate(new Date(`${iso}T00:00:00Z`), sl);
+  const dt = (iso: string) => staffDateTime(new Date(iso), sl);
+  const formatMad = (n: number) => staffMad(n, sl);
+  const time = (m: number) => isolate(formatTimeOfDay(m), sl);
 
   return (
-    <AdminPage title={`${r.title} · réf. ${r.reference}`}>
+    <AdminPage title={fill(x.title, { title: r.title, ref: isolate(r.reference, sl) })} locale={sl}>
       <p className="mb-4">
         <Link href="/admin/conciergerie/demandes" className="font-semibold underline underline-offset-2">
-          ← Demandes de services
+          {x.back}
         </Link>
       </p>
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
@@ -61,49 +69,50 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           <section className="rounded-lg border border-line bg-white p-4 md:p-6" aria-labelledby="req-title">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 id="req-title" className="text-title-s font-semibold">
-                La demande
+                {x.theRequest}
               </h2>
-              <RequestStatusBadge status={r.status} />
+              <RequestStatusBadge status={r.status} label={c.requestStatus[r.status]} />
             </div>
             <dl className="divide-y divide-line-soft">
-              <Row label="Service">
-                {r.title} ({SERVICE_CATEGORY_LABEL[r.category]}, {PRICING_MODEL_LABEL[r.pricingModel].toLowerCase()})
+              <Row label={x.service}>
+                {r.title} ({c.category[r.category]}, {c.pricing[r.pricingModel].toLowerCase()})
               </Row>
-              <Row label="Date" testId="request-when">
-                {day(r.serviceDate)} à {formatTimeOfDay(r.startMinutes)}
+              <Row label={x.date} testId="request-when">
+                {fill(c.requests.when, { date: day(r.serviceDate), time: time(r.startMinutes) })}
               </Row>
-              <Row label="Personnes">{r.persons}</Row>
-              {r.pricingModel !== "PER_PERSON" && <Row label={QUANTITY_LABEL[r.pricingModel]}>{r.quantity}</Row>}
-              {r.options.length > 0 && <Row label="Options">{r.options.map((o) => o.label).join(", ")}</Row>}
-              <Row label="Voyageur">
+              <Row label={x.persons}>{r.persons}</Row>
+              {r.pricingModel !== "PER_PERSON" && <Row label={c.quantity[r.pricingModel]}>{r.quantity}</Row>}
+              {r.options.length > 0 && <Row label={x.options}>{r.options.map((o) => o.label).join(", ")}</Row>}
+              <Row label={x.guest}>
                 <Link href={`/admin/reservations/${r.booking.id}`} className="underline underline-offset-2">
-                  {r.booking.guestName ?? "Voyageur"}
+                  {r.booking.guestName ?? st.common.guest}
                 </Link>{" "}
-                · {r.booking.listing.title}, du {day(r.booking.checkIn)} au {day(r.booking.checkOut)}
+                · {r.booking.listing.title}
+                {fill(x.stay, { from: day(r.booking.checkIn), to: day(r.booking.checkOut) })}
               </Row>
-              <Row label="Téléphone donné">
+              <Row label={x.phone}>
                 <a href={`tel:${r.contactPhone.replace(/[^\d+]/g, "")}`} dir="ltr" className="underline underline-offset-2">
                   {r.contactPhone}
                 </a>
               </Row>
-              <Row label="Langue">{locale ? LOCALE_INFO[locale].frenchName : r.guestLocale}</Row>
-              {r.guestNote && <Row label="Note du voyageur">{r.guestNote}</Row>}
+              <Row label={x.language}>{locale ? st.messaging.languages[locale] : r.guestLocale}</Row>
+              {r.guestNote && <Row label={x.guestNote}>{r.guestNote}</Row>}
               {r.adjustment && (
-                <Row label="Horaire du séjour" testId="request-adjustment">
-                  {r.adjustment.label}
-                  {r.adjustment.stillFits === true && <span className="block text-caption text-ink-muted">Le planning de ménage le permet toujours ; à la confirmation, les tâches du jour sont décalées.</span>}
-                  {r.adjustment.stillFits === false && <span className="block text-caption font-semibold text-error">Le planning ne le permet plus : {r.adjustment.reason}.</span>}
+                <Row label={x.adjustment} testId="request-adjustment">
+                  {fill(c.adjustmentAt[r.adjustment.kind], { time: time(r.startMinutes) })}
+                  {r.adjustment.stillFits === true && <span className="block text-caption text-ink-muted">{x.stillFits}</span>}
+                  {r.adjustment.stillFits === false && <span className="block text-caption font-semibold text-error">{fill(x.noLongerFits, { reason: r.adjustment.reasonCode ? c.feasibility[r.adjustment.reasonCode] : (r.adjustment.reason ?? "") })}</span>}
                 </Row>
               )}
               {r.upsell && (
-                <Row label="Proposition" testId="request-upsell">
-                  Ventes au bon moment · {r.upsell.moment} · {r.upsell.via === "MESSAGE" ? "lien du message automatique" : "proposition du guide"}
+                <Row label={x.upsell} testId="request-upsell">
+                  {fill(x.upsellLine, { moment: c.moment[r.upsell.trigger], via: r.upsell.via === "MESSAGE" ? x.viaMessage : x.viaGuide })}
                 </Row>
               )}
-              <Row label="Reçue le">{formatDateTime(new Date(r.createdAt))}</Row>
+              <Row label={x.received}>{dt(r.createdAt)}</Row>
               {r.sentAt && (
-                <Row label="Transmise">
-                  {formatDateTime(new Date(r.sentAt))} ({PARTNER_CHANNEL_LABEL[r.sentVia!]})
+                <Row label={x.sent}>
+                  {dt(r.sentAt)} ({c.partnerChannel[r.sentVia!]})
                 </Row>
               )}
             </dl>
@@ -118,48 +127,46 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             tel={r.send.tel}
             canSend={r.can.send}
             sentVia={r.sentVia}
+            t={p}
           />
-          <StatusButtons requestId={r.id} moves={r.can.moves} />
+          <StatusButtons requestId={r.id} moves={r.can.moves} t={p} statuses={c.requestStatus} />
           <section aria-labelledby="journal-title">
             <h2 id="journal-title" className="mb-3 text-title-s font-semibold">
-              Journal
+              {x.journal}
             </h2>
-            <AuditList entries={audit} />
+            <AuditList entries={audit} locale={sl} />
           </section>
         </div>
         <div className="space-y-6">
           <section className="rounded-lg border border-line bg-white p-4 md:p-6" aria-labelledby="price-title" data-testid="request-price">
             <h2 id="price-title" className="mb-3 text-title-s font-semibold">
-              Prix {r.priceAdjusted ? "(fixé par l'équipe)" : "(au moment de la demande)"}
+              {r.priceAdjusted ? x.priceFixed : x.priceAtRequest}
             </h2>
             <dl className="divide-y divide-line-soft">
-              {r.unitSaleCents !== null && (
-                <Row label="Prix unitaire">
-                  {formatMad(r.unitSaleCents)} (partenaire {formatMad(r.unitPartnerCents ?? 0)})
-                </Row>
-              )}
+              {r.unitSaleCents !== null && <Row label={x.unitPrice}>{fill(x.withPartner, { sale: formatMad(r.unitSaleCents), partner: formatMad(r.unitPartnerCents ?? 0) })}</Row>}
               {r.options.map((o) => (
-                <Row key={o.id} label={`Option : ${o.label}`}>
-                  {formatMad(o.saleCents)} (partenaire {formatMad(o.partnerCents)}){o.perUnit ? " par unité" : ""}
+                <Row key={o.id} label={fill(x.option, { label: o.label })}>
+                  {fill(x.withPartner, { sale: formatMad(o.saleCents), partner: formatMad(o.partnerCents) })}
+                  {o.perUnit ? x.perUnit : ""}
                 </Row>
               ))}
-              <Row label="Total voyageur" testId="request-sale-total">
-                {r.saleTotalCents === null ? "Devis à fixer" : formatMad(r.saleTotalCents)}
+              <Row label={x.guestTotal} testId="request-sale-total">
+                {r.saleTotalCents === null ? x.quoteToSet : formatMad(r.saleTotalCents)}
               </Row>
-              <Row label="Total partenaire">{r.partnerTotalCents === null ? "—" : formatMad(r.partnerTotalCents)}</Row>
-              <Row label="Marge" testId="request-margin">
-                {r.marginCents === null ? "—" : `${formatMad(r.marginCents)}${r.marginBps === null ? "" : ` (${bpsToPercent(r.marginBps)} %)`}`}
+              <Row label={x.partnerTotal}>{r.partnerTotalCents === null ? "—" : formatMad(r.partnerTotalCents)}</Row>
+              <Row label={x.margin} testId="request-margin">
+                {r.marginCents === null ? "—" : `${formatMad(r.marginCents)}${r.marginBps === null ? "" : ` (${staffNumber(`${bpsToPercent(r.marginBps)} %`, sl)})`}`}
               </Row>
               {r.paidAt && (
-                <Row label="Payée" testId="request-paid">
-                  {formatDateTime(new Date(r.paidAt))} · {PAYMENT_METHOD_LABEL[r.paymentMethod!]}
+                <Row label={x.paid} testId="request-paid">
+                  {dt(r.paidAt)} · {c.payment[r.paymentMethod!]}
                 </Row>
               )}
             </dl>
           </section>
-          {r.can.editPrice && <FinalPriceForm requestId={r.id} saleTotalCents={r.saleTotalCents} partnerTotalCents={r.partnerTotalCents} />}
-          <PaymentForm requestId={r.id} canRecord={r.can.recordPayment} canCancel={r.can.cancelPayment} />
-          <InternalNoteForm requestId={r.id} note={r.internalNote} />
+          {r.can.editPrice && <FinalPriceForm requestId={r.id} saleTotalCents={r.saleTotalCents} partnerTotalCents={r.partnerTotalCents} t={p} />}
+          <PaymentForm requestId={r.id} canRecord={r.can.recordPayment} canCancel={r.can.cancelPayment} t={p} methods={c.payment} />
+          <InternalNoteForm requestId={r.id} note={r.internalNote} t={p} />
         </div>
       </div>
     </AdminPage>

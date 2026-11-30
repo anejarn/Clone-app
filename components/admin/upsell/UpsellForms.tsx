@@ -3,12 +3,16 @@
 import { useActionState } from "react";
 import { saveUpsellHomesAction, saveUpsellSettingsAction, type UpsellFormState } from "@/app/admin/conciergerie/propositions/actions";
 import { Feedback } from "@/components/admin/guide/GuideForms";
-import { SERVICE_CATEGORY_LABEL } from "@/lib/concierge/catalog";
 import type { ServiceCategory, StayAdjustment } from "@/lib/generated/prisma/enums";
-import { STAY_ADJUSTMENT_LABEL } from "@/lib/upsell/feasibility";
-import { UPSELL_MOMENT_HINT, UPSELL_MOMENT_LABEL, type UpsellTrigger } from "@/lib/upsell/moments";
+import type { StaffMessages } from "@/lib/i18n/staff";
+import { fill } from "@/lib/i18n/staff/text";
+import type { UpsellTrigger } from "@/lib/upsell/moments";
 
-/** « Ventes au bon moment » settings (Lot 9b): the server action checks and audits everything again. */
+/**
+ * « Ventes au bon moment » settings (Lot 9b): the server action checks and audits everything again. Texts in the
+ * member's language, from the page (lib/i18n/staff `concierge`).
+ */
+type C = StaffMessages["concierge"];
 
 const card = "rounded-lg border border-line bg-white p-4 md:p-6";
 const input = "h-11 w-40 rounded-sm border border-ink-faint bg-white px-3 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink";
@@ -28,7 +32,8 @@ export interface ServiceChoice {
   stayAdjustment: StayAdjustment | null;
 }
 
-export function UpsellSettingsForm({ moments, services, prepMinutes }: { moments: MomentRow[]; services: ServiceChoice[]; prepMinutes: number }) {
+export function UpsellSettingsForm({ moments, services, prepMinutes, t }: { moments: MomentRow[]; services: ServiceChoice[]; prepMinutes: number; t: C }) {
+  const x = t.upsell;
   const [state, action, pending] = useActionState<UpsellFormState, FormData>(saveUpsellSettingsAction, {});
   const e = state.fieldErrors ?? {};
   return (
@@ -36,17 +41,13 @@ export function UpsellSettingsForm({ moments, services, prepMinutes }: { moments
       <Feedback state={state} />
       {moments.map((m) => (
         <fieldset key={m.trigger} className={card} data-testid="upsell-moment" data-trigger={m.trigger}>
-          <legend className="sr-only">{UPSELL_MOMENT_LABEL[m.trigger]}</legend>
+          <legend className="sr-only">{t.moment[m.trigger]}</legend>
           <label className="flex items-center gap-2 font-semibold">
             <input type="checkbox" name={`on_${m.trigger}`} defaultChecked={m.enabled} className="size-4 accent-brand" />
-            {UPSELL_MOMENT_LABEL[m.trigger]}
+            {t.moment[m.trigger]}
           </label>
-          <p className="mt-1 text-caption text-ink-muted">Suggestion : {UPSELL_MOMENT_HINT[m.trigger]}</p>
-          {m.message !== "ON" && (
-            <p className="mt-1 text-caption font-semibold text-[#8a4b00]">
-              {m.message === "NONE" ? "Aucun message automatique pour ce moment" : "Le message automatique de ce moment est désactivé"} : la proposition n&apos;apparaîtra que dans le guide d&apos;accueil.
-            </p>
-          )}
+          <p className="mt-1 text-caption text-ink-muted">{fill(x.suggestion, { hint: t.momentHint[m.trigger] })}</p>
+          {m.message !== "ON" && <p className="mt-1 text-caption font-semibold text-[#8a4b00]">{m.message === "NONE" ? x.noMessage : x.messageOff}</p>}
           {e[`svc_${m.trigger}`] && <p className="mt-2 text-caption text-error">{e[`svc_${m.trigger}`]}</p>}
           <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
             {services.map((s) => (
@@ -57,8 +58,8 @@ export function UpsellSettingsForm({ moments, services, prepMinutes }: { moments
                     {s.title}
                     <span className="text-caption text-ink-muted">
                       {" "}
-                      · {s.stayAdjustment ? STAY_ADJUSTMENT_LABEL[s.stayAdjustment] : SERVICE_CATEGORY_LABEL[s.category]}
-                      {!s.active && " · désactivé (pas proposé)"}
+                      · {s.stayAdjustment ? t.stayAdjustment[s.stayAdjustment] : t.category[s.category]}
+                      {!s.active && x.serviceOff}
                     </span>
                   </span>
                 </label>
@@ -69,28 +70,25 @@ export function UpsellSettingsForm({ moments, services, prepMinutes }: { moments
       ))}
       <div className={card}>
         <label htmlFor="prepMinutes" className="mb-1 block font-semibold">
-          Temps de préparation entre deux séjours (minutes)
+          {x.prep}
         </label>
-        <p className="mb-2 text-caption text-ink-muted">
-          Ménage et linge : une arrivée anticipée ou un départ tardif n&apos;est proposé que s&apos;il reste ce temps entre le départ d&apos;un voyageur (ou le début du ménage prévu) et l&apos;arrivée
-          du suivant. Valeur à confirmer avec l&apos;équipe de ménage.
-        </p>
+        <p className="mb-2 text-caption text-ink-muted">{x.prepHelp}</p>
         <input id="prepMinutes" name="prepMinutes" inputMode="numeric" defaultValue={String(prepMinutes)} className={input} aria-invalid={e.prepMinutes ? true : undefined} />
         {e.prepMinutes && <p className="mt-1 text-caption text-error">{e.prepMinutes}</p>}
       </div>
       <button type="submit" disabled={pending} className="inline-flex h-11 items-center rounded-sm bg-brand px-5 font-semibold text-white hover:bg-brand-strong disabled:opacity-60">
-        Enregistrer les réglages
+        {x.saveSettings}
       </button>
     </form>
   );
 }
 
-export function UpsellHomesForm({ homes }: { homes: { id: string; title: string; upsellEnabled: boolean }[] }) {
+export function UpsellHomesForm({ homes, t }: { homes: { id: string; title: string; upsellEnabled: boolean }[]; t: C["upsell"] }) {
   const [state, action, pending] = useActionState<UpsellFormState, FormData>(saveUpsellHomesAction, {});
   return (
     <form action={action} className={`${card} space-y-3`} data-testid="upsell-homes">
       <Feedback state={state} />
-      <p className="text-caption text-ink-muted">Décochez un bien pour que ses voyageurs ne reçoivent aucune proposition (ni dans les messages, ni dans le guide).</p>
+      <p className="text-caption text-ink-muted">{t.homesHelp}</p>
       <ul className="grid gap-1.5 sm:grid-cols-2">
         {homes.map((h) => (
           <li key={h.id}>
@@ -102,7 +100,7 @@ export function UpsellHomesForm({ homes }: { homes: { id: string; title: string;
         ))}
       </ul>
       <button type="submit" disabled={pending} className="inline-flex h-11 items-center rounded-sm border border-ink bg-white px-5 font-semibold text-ink hover:bg-surface-2 disabled:opacity-60">
-        Enregistrer les biens
+        {t.saveHomes}
       </button>
     </form>
   );

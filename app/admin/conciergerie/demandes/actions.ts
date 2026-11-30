@@ -1,5 +1,6 @@
 "use server";
 
+import { staffMessages } from "@/lib/i18n/staff";
 import { refresh } from "next/cache";
 import { CONCIERGE_REQUESTS_PATH } from "@/lib/admin/sections";
 import { PARTNER_CHANNELS } from "@/lib/concierge/catalog";
@@ -25,10 +26,13 @@ export interface RequestActionState {
   message?: string;
 }
 
-const NOT_FOUND = "Demande introuvable.";
+
 const valid = (id: unknown): id is string => typeof id === "string" && ID_RE.test(id);
 const MOVES = ["CONFIRMED", "DONE", "CANCELLED", "REFUSED"] as const;
 type Move = (typeof MOVES)[number];
+
+/** The flash messages in the member's language (lib/i18n/staff `concierge.act`). */
+const texts = (a: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(a.user.locale).concierge.act;
 
 function failure(e: unknown): { error: string } {
   if (e instanceof AppError) return { error: e.message };
@@ -39,8 +43,9 @@ function failure(e: unknown): { error: string } {
 export async function markSentAction(requestId: string, via: string): Promise<RequestActionState> {
   const a = await requireAdminAction(CONCIERGE_REQUESTS_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(requestId)) return { error: NOT_FOUND };
-  if (!(PARTNER_CHANNELS as readonly string[]).includes(via)) return { error: "Choisissez WhatsApp, e-mail ou téléphone." };
+  const t = texts(a);
+  if (!valid(requestId)) return { error: t.requestNotFound };
+  if (!(PARTNER_CHANNELS as readonly string[]).includes(via)) return { error: t.chooseChannel };
   let delivered: boolean;
   try {
     ({ delivered } = await markSent(a, requestId, via as PartnerChannel));
@@ -48,71 +53,76 @@ export async function markSentAction(requestId: string, via: string): Promise<Re
     return failure(e);
   }
   refresh();
-  return { message: delivered ? "Message envoyé au partenaire." : "Demande marquée comme transmise au partenaire." };
+  return { message: delivered ? t.sentToPartner : t.markedSent };
 }
 
 export async function setRequestStatusAction(requestId: string, to: string): Promise<RequestActionState> {
   const a = await requireAdminAction(CONCIERGE_REQUESTS_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(requestId)) return { error: NOT_FOUND };
-  if (!(MOVES as readonly string[]).includes(to)) return { error: "Statut inconnu." };
+  const t = texts(a);
+  if (!valid(requestId)) return { error: t.requestNotFound };
+  if (!(MOVES as readonly string[]).includes(to)) return { error: t.unknownStatus };
   try {
     await setRequestStatus(a, requestId, to as Move);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Statut enregistré." };
+  return { message: t.statusSaved };
 }
 
 export async function setFinalPriceAction(requestId: string, _prev: RequestActionState, form: FormData): Promise<RequestActionState> {
   const a = await requireAdminAction(CONCIERGE_REQUESTS_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(requestId)) return { error: NOT_FOUND };
+  const t = texts(a);
+  if (!valid(requestId)) return { error: t.requestNotFound };
   const values = formValues(form);
   const parsed = parseFinalPriceForm(values);
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: parsed.fieldErrors, values };
   try {
     await setFinalPrice(a, requestId, parsed.input);
   } catch (e) {
     return { ...failure(e), values };
   }
   refresh();
-  return { message: "Prix final enregistré." };
+  return { message: t.finalPriceSaved };
 }
 
 export async function recordPaymentAction(requestId: string, _prev: RequestActionState, form: FormData): Promise<RequestActionState> {
   const a = await requireAdminAction(CONCIERGE_REQUESTS_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(requestId)) return { error: NOT_FOUND };
+  const t = texts(a);
+  if (!valid(requestId)) return { error: t.requestNotFound };
   const method = parsePaymentMethod(String(form.get("method") ?? ""));
-  if (!method) return { error: "Moyen de paiement : choisissez dans la liste." };
+  if (!method) return { error: t.chooseMethod };
   try {
     await recordPayment(a, requestId, method);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Paiement enregistré." };
+  return { message: t.paymentSaved };
 }
 
 export async function cancelPaymentAction(requestId: string): Promise<RequestActionState> {
   const a = await requireAdminAction(CONCIERGE_REQUESTS_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(requestId)) return { error: NOT_FOUND };
+  const t = texts(a);
+  if (!valid(requestId)) return { error: t.requestNotFound };
   try {
     await cancelPayment(a, requestId);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Paiement retiré." };
+  return { message: t.paymentRemoved };
 }
 
 export async function setInternalNoteAction(requestId: string, _prev: RequestActionState, form: FormData): Promise<RequestActionState> {
   const a = await requireAdminAction(CONCIERGE_REQUESTS_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(requestId)) return { error: NOT_FOUND };
+  const t = texts(a);
+  if (!valid(requestId)) return { error: t.requestNotFound };
   const parsed = parseInternalNote(String(form.get("internalNote") ?? ""));
   if (!parsed.ok) return { error: parsed.error };
   try {
@@ -121,5 +131,5 @@ export async function setInternalNoteAction(requestId: string, _prev: RequestAct
     return failure(e);
   }
   refresh();
-  return { message: "Note enregistrée." };
+  return { message: t.noteSaved };
 }

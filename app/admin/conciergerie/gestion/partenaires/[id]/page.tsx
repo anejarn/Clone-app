@@ -8,6 +8,7 @@ import { recentAudit } from "@/lib/server/audit";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getPartner } from "@/lib/server/concierge/admin";
 import { ID_RE } from "@/lib/server/schemas";
+import { fill, staffMessages } from "@/lib/i18n/staff";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Partenaire");
@@ -28,11 +29,13 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   const partner = ID_RE.test(id) ? await getPartner(access, id) : null;
   if (!partner) notFound();
   const audit = await recentAudit(access.organizationId, { targetId: partner.id });
+  const locale = access.user.locale ?? "fr";
+  const c = staffMessages(locale).concierge;
   return (
-    <AdminPage title={partner.name}>
+    <AdminPage title={partner.name} locale={locale}>
       <p className="mb-4">
         <Link href="/admin/conciergerie/gestion" className="font-semibold underline underline-offset-2">
-          ← Partenaires
+          {c.partners.back}
         </Link>
       </p>
       <div className="max-w-3xl space-y-6">
@@ -48,13 +51,15 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             notes: partner.notes,
             active: partner.active,
           }}
+          t={c.forms}
+          labels={c}
         />
-        {partner.serviceCount === 0 && partner.requestCount === 0 && <DeleteButton kind="partner" id={partner.id} label="Supprimer le partenaire" confirm={`Supprimer ${partner.name} ?`} />}
+        {partner.serviceCount === 0 && partner.requestCount === 0 && <DeleteButton kind="partner" id={partner.id} label={c.partners.delete} confirm={fill(c.partners.confirmDelete, { name: partner.name })} />}
         <section aria-labelledby="journal-title">
           <h2 id="journal-title" className="mb-3 text-title-s font-semibold">
-            Journal
+            {c.partners.journal}
           </h2>
-          <AuditList entries={audit} />
+          <AuditList entries={audit} locale={locale} />
         </section>
       </div>
     </AdminPage>

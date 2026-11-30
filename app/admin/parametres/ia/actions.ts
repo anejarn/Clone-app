@@ -1,5 +1,6 @@
 "use server";
 
+import { staffMessages } from "@/lib/i18n/staff";
 import { refresh } from "next/cache";
 import { SETTINGS_PATH } from "@/lib/admin/sections";
 import { isKnownModel } from "@/lib/ai/models";
@@ -19,14 +20,18 @@ const bad = (e: unknown): { error: string } => {
   throw e;
 };
 
+/** The flash messages in the member's language (lib/i18n/staff `settings.act`). */
+const texts = (a: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(a.user.locale).settings.act;
+
 export async function saveAiSettingsAction(prev: FormState, form: FormData): Promise<FormState> {
   const a = await requireAdminAction(SETTINGS_PATH).catch(bad);
   if ("error" in a) return a;
+  const t = texts(a);
   const requests = intField(form.get("monthlyRequestQuota"), 0, QUOTA_LIMITS.requests);
   const tokens = intField(form.get("monthlyTokenQuota"), 0, QUOTA_LIMITS.tokens);
-  if (requests === null || tokens === null) return { error: "Quotas : nombres entiers positifs." };
+  if (requests === null || tokens === null) return { error: t.badQuotas };
   const model = str(form.get("model")).trim();
-  if (model && !isKnownModel(model)) return { error: "Modèle inconnu." };
+  if (model && !isKnownModel(model)) return { error: t.unknownModel };
   const on = (k: string) => form.get(k) === "on";
   try {
     await saveAiSettings(a, {
@@ -41,18 +46,19 @@ export async function saveAiSettingsAction(prev: FormState, form: FormData): Pro
     return bad(e);
   }
   refresh();
-  return { message: "Réglages de l'IA enregistrés.", saved: (prev.saved ?? 0) + 1 };
+  return { message: t.aiSaved, saved: (prev.saved ?? 0) + 1 };
 }
 
 /** « Régénérer le résumé du jour » (dashboard). */
 export async function regenerateSummaryAction(prev: FormState): Promise<FormState> {
   const a = await requireAdminAction(SETTINGS_PATH).catch(bad);
   if ("error" in a) return a;
+  const t = texts(a);
   try {
     await regenerateDailySummary(a);
   } catch (e) {
     return bad(e);
   }
   refresh();
-  return { message: "Résumé du jour écrit.", saved: (prev.saved ?? 0) + 1 };
+  return { message: t.summaryWritten, saved: (prev.saved ?? 0) + 1 };
 }

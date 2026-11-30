@@ -1,5 +1,6 @@
 "use server";
 
+import { fill, staffMessages } from "@/lib/i18n/staff";
 import { refresh } from "next/cache";
 import { UPSELL_PATH } from "@/lib/admin/sections";
 import { requireAdminAction } from "@/lib/server/authz";
@@ -20,6 +21,9 @@ export interface UpsellFormState {
   fieldErrors?: Record<string, string>;
 }
 
+/** The flash messages in the member's language (lib/i18n/staff `concierge.act`). */
+const texts = (a: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(a.user.locale).concierge.act;
+
 function failure(e: unknown): { error: string } {
   if (e instanceof AppError) return { error: e.message };
   throw e;
@@ -30,29 +34,31 @@ const strings = (form: FormData, name: string) => form.getAll(name).filter((v): 
 export async function saveUpsellSettingsAction(_prev: UpsellFormState, form: FormData): Promise<UpsellFormState> {
   const a = await requireAdminAction(UPSELL_PATH).catch(failure);
   if ("error" in a) return a;
+  const t = texts(a);
   const parsed = parseUpsellSettingsForm(
     (n) => String(form.get(n) ?? ""),
     (n) => strings(form, n),
   );
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: parsed.fieldErrors };
   try {
     await saveUpsellSettings(a, parsed.input);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Réglages enregistrés." };
+  return { message: t.settingsSaved };
 }
 
 export async function saveUpsellHomesAction(_prev: UpsellFormState, form: FormData): Promise<UpsellFormState> {
   const a = await requireAdminAction(UPSELL_PATH).catch(failure);
   if ("error" in a) return a;
+  const t = texts(a);
   const ids = [...new Set(strings(form, "home"))];
-  if (ids.some((id) => !ID_RE.test(id))) return { error: "Bien introuvable." };
+  if (ids.some((id) => !ID_RE.test(id))) return { error: t.listingNotFound };
   try {
     const { changed } = await saveUpsellHomes(a, ids);
     refresh();
-    return { message: changed ? `${changed} bien(s) mis à jour.` : "Aucun changement." };
+    return { message: changed ? fill(t.homesChanged, { n: changed }) : t.noChange };
   } catch (e) {
     return failure(e);
   }

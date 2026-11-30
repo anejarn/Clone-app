@@ -15,9 +15,15 @@ import { resolveConflictAction } from "@/app/admin/synchronisation/actions";
 import { CopyButton } from "@/components/guide/CopyButton";
 import { Button } from "@/components/ui/Button";
 import type { ChecklistItem, PlatformGuide } from "@/lib/channels/guides";
+import type { StaffMessages } from "@/lib/i18n/staff";
+import { fill } from "@/lib/i18n/staff/text";
 import { SetupGuide } from "./SetupGuide";
 
-/** Back-office forms of the calendar synchronisation (Lot 7). The server actions re-check everything. */
+/**
+ * Back-office forms of the calendar synchronisation (Lot 7). The server actions re-check everything. Texts in the
+ * member's language, from the page (lib/i18n/staff `sync.forms`, `sync.guide`).
+ */
+type T = StaffMessages["sync"]["forms"];
 
 const input =
   "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 text-body outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-[invalid=true]:border-error";
@@ -69,9 +75,12 @@ export interface FeedCardProps {
   checklist: ChecklistItem[];
   platformListingId: string | null;
   platformListingName: string | null;
+  t: T;
+  guideTexts: StaffMessages["sync"]["guide"];
 }
 
 export function FeedCard(p: FeedCardProps) {
+  const t = p.t;
   const id = useId();
   const { state, pending, run } = useAction();
   const [importState, saveImport, saving] = useActionState(setImportUrlAction.bind(null, p.listingId, p.source), {});
@@ -89,59 +98,69 @@ export function FeedCard(p: FeedCardProps) {
 
       <div className="mt-4 grid gap-5 lg:grid-cols-2">
         <div>
-          <h3 className="font-semibold">Export Sigma → {p.label}</h3>
-          <p className="mt-1 text-caption text-ink-muted">{p.exportHint} Ce lien est secret : il donne les dates occupées du bien, sans aucune donnée de voyageur.</p>
+          <h3 className="font-semibold">{fill(t.exportTitle, { label: p.label })}</h3>
+          <p className="mt-1 text-caption text-ink-muted">
+            {p.exportHint}
+            {t.exportSecret}
+          </p>
           {p.exportUrl ? (
             <div className="mt-3 space-y-2">
-              <input className={input} readOnly value={p.exportUrl} aria-label={`Lien d'export ${p.label}`} data-testid="export-url" onFocus={(e) => e.currentTarget.select()} />
+              <input className={input} readOnly value={p.exportUrl} aria-label={fill(t.exportLink, { label: p.label })} data-testid="export-url" onFocus={(e) => e.currentTarget.select()} />
               <div className="flex flex-wrap gap-2">
-                <CopyButton value={p.exportUrl} label="Copier le lien" copiedLabel="Lien copié" />
-                <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => confirm("Régénérer ? L'ancien lien cessera de fonctionner : il faudra coller le nouveau sur la plateforme.") && run(() => issueExportLinkAction(p.listingId, p.source))}>
+                <CopyButton value={p.exportUrl} label={t.copyLink} copiedLabel={t.linkCopied} />
+                <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => confirm(t.confirmRegenerate) && run(() => issueExportLinkAction(p.listingId, p.source))}>
                   <RefreshCw className="size-4" aria-hidden="true" />
-                  Régénérer
+                  {t.regenerate}
                 </Button>
-                <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => confirm("Révoquer ce lien ? La plateforme ne recevra plus les dates de Sigma.") && run(() => revokeExportLinkAction(p.listingId, p.source))}>
+                <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => confirm(t.confirmRevoke) && run(() => revokeExportLinkAction(p.listingId, p.source))}>
                   <Trash2 className="size-4" aria-hidden="true" />
-                  Révoquer
+                  {t.revoke}
                 </Button>
               </div>
             </div>
           ) : (
             <div className="mt-3">
-              {p.exportRevoked && <p className="mb-2 text-caption text-ink-muted">Lien révoqué.</p>}
+              {p.exportRevoked && <p className="mb-2 text-caption text-ink-muted">{t.revoked}</p>}
               <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => run(() => issueExportLinkAction(p.listingId, p.source))}>
                 <Link2 className="size-4" aria-hidden="true" />
-                Créer le lien d&apos;export
+                {t.createExport}
               </Button>
             </div>
           )}
         </div>
 
         <div>
-          <h3 className="font-semibold">Import {p.label} → Sigma</h3>
-          <p className="mt-1 text-caption text-ink-muted">{p.importHint} Lu toutes les 10 minutes.</p>
+          <h3 className="font-semibold">{fill(t.importTitle, { label: p.label })}</h3>
+          <p className="mt-1 text-caption text-ink-muted">
+            {p.importHint}
+            {t.every10}
+          </p>
           {p.importHost && (
             <p className="mt-2 text-body">
-              Lien enregistré : <span className="font-semibold">{p.importHost}</span> (chiffré, jamais affiché en entier)
+              {t.saved}
+              <span className="font-semibold" dir="ltr">
+                {p.importHost}
+              </span>
+              {t.encrypted}
             </p>
           )}
           <form action={saveImport} className="mt-3 space-y-2">
             <label htmlFor={`${id}-url`} className="block text-caption font-semibold">
-              {p.importHost ? "Remplacer le lien iCal" : "Lien iCal de la plateforme"}
+              {p.importHost ? t.replaceUrl : t.platformUrl}
             </label>
             <input id={`${id}-url`} name="url" type="url" required maxLength={2048} placeholder="https://…" className={input} autoComplete="off" />
             <Button type="submit" size="sm" disabled={saving}>
-              Enregistrer le lien
+              {t.saveUrl}
             </Button>
           </form>
           {p.importHost && (
             <div className="mt-3 flex flex-wrap gap-2">
               <Button type="button" variant="primary" size="sm" disabled={pending} onClick={() => run(() => syncNowAction(p.listingId, p.source))}>
                 <RefreshCw className={`size-4 ${pending ? "animate-spin" : ""}`} aria-hidden="true" />
-                Synchroniser maintenant
+                {t.syncNow}
               </Button>
-              <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => confirm("Ne plus lire ce calendrier ? Les réservations déjà importées restent.") && run(() => removeImportUrlAction(p.listingId, p.source))}>
-                Supprimer le lien
+              <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => confirm(t.confirmRemove) && run(() => removeImportUrlAction(p.listingId, p.source))}>
+                {t.removeUrl}
               </Button>
             </div>
           )}
@@ -163,36 +182,38 @@ export function FeedCard(p: FeedCardProps) {
         checklist={p.checklist}
         platformListingId={p.platformListingId}
         platformListingName={p.platformListingName}
+        t={p.guideTexts}
       />
     </section>
   );
 }
 
-export function BookingRulesForm({ listingId, preparationDays, minNoticeDays }: { listingId: string; preparationDays: number; minNoticeDays: number }) {
+export function BookingRulesForm({ listingId, preparationDays, minNoticeDays, t }: { listingId: string; preparationDays: number; minNoticeDays: number; t: T }) {
   const [state, action, pending] = useActionState(saveBookingRulesAction.bind(null, listingId), {});
   return (
     <form action={action} className="rounded-lg border border-line bg-white p-4 md:p-6" aria-labelledby="rules-title">
       <h2 id="rules-title" className="text-title-s font-semibold">
-        Protection contre les doubles réservations
+        {t.rules}
       </h2>
       <p className="mt-1 text-ink-muted">
-        Appliqués aux réservations du site et aux liens d&apos;export. <strong>À reporter dans les paramètres de chaque plateforme</strong> : iCal ne transmet aucune règle.
+        {t.rulesHelp} <strong>{t.rulesReport}</strong>
+        {t.rulesNoIcal}
       </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <label className="block">
-          <span className="block font-semibold">Délai de préparation (jours)</span>
-          <span className="block text-caption text-ink-muted">Nuits laissées libres avant chaque arrivée et après chaque départ (0 à 7).</span>
+          <span className="block font-semibold">{t.prep}</span>
+          <span className="block text-caption text-ink-muted">{t.prepHint}</span>
           <input name="preparationDays" type="number" min={0} max={7} step={1} required defaultValue={preparationDays} className={`${input} mt-1`} />
         </label>
         <label className="block">
-          <span className="block font-semibold">Préavis minimum (jours)</span>
-          <span className="block text-caption text-ink-muted">1 = pas de réservation le jour même (0 à 30).</span>
+          <span className="block font-semibold">{t.notice}</span>
+          <span className="block text-caption text-ink-muted">{t.noticeHint}</span>
           <input name="minNoticeDays" type="number" min={0} max={30} step={1} required defaultValue={minNoticeDays} className={`${input} mt-1`} />
         </label>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button type="submit" size="sm" disabled={pending}>
-          Enregistrer les règles
+          {t.saveRules}
         </Button>
       </div>
       <div className="mt-3 space-y-2" aria-live="polite">
@@ -202,7 +223,7 @@ export function BookingRulesForm({ listingId, preparationDays, minNoticeDays }: 
   );
 }
 
-export function ConflictActions({ conflictId, canReplace }: { conflictId: string; canReplace: boolean }) {
+export function ConflictActions({ conflictId, canReplace, t }: { conflictId: string; canReplace: boolean; t: T }) {
   const { state, pending, run } = useAction();
   return (
     <div className="space-y-2">
@@ -213,13 +234,13 @@ export function ConflictActions({ conflictId, canReplace }: { conflictId: string
             variant="primary"
             size="sm"
             disabled={pending}
-            onClick={() => confirm("Annuler la réservation en place et garder la réservation importée ?") && run(() => resolveConflictAction(conflictId, "REPLACE"))}
+            onClick={() => confirm(t.confirmReplace) && run(() => resolveConflictAction(conflictId, "REPLACE"))}
           >
-            Annuler la réservation en place et garder l&apos;import
+            {t.replace}
           </Button>
         )}
         <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => run(() => resolveConflictAction(conflictId, "DISMISS"))}>
-          Marquer comme traité
+          {t.dismiss}
         </Button>
       </div>
       <div aria-live="polite">

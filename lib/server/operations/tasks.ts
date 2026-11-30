@@ -9,7 +9,9 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import type { BookingSource, TaskStatus, TaskType } from "@/lib/generated/prisma/enums";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { blockersMessage, completionBlockers } from "@/lib/operations/checklist";
-import { TASK_TYPE_TITLE } from "@/lib/operations/labels";
+import { taskTitleText } from "@/lib/operations/labels";
+import { staffMessages } from "@/lib/i18n/staff";
+import { requestStaffLocale } from "@/lib/server/request-locale";
 import { formatTimeOfDay, localDayAndMinutes, typedWindow } from "@/lib/operations/schedule";
 import { checklistTemplates, itemsData } from "@/lib/operations/sync";
 import { fileStorage } from "@/lib/storage";
@@ -128,7 +130,8 @@ function toView(t: ListRow): TaskView {
     id: t.id,
     type: t.type,
     status: t.status,
-    title: t.title ?? TASK_TYPE_TITLE[t.type],
+    // In the member's language (bound by checkAccess; French for the worker and the tests).
+    title: taskTitleText(t.title, t.type, staffMessages(requestStaffLocale()).tasks),
     listingId: t.listing.id,
     listingTitle: t.listing.title,
     address: t.listing.address,

@@ -5,8 +5,8 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { AuditList } from "@/components/admin/users/AuditList";
 import { InvitationList } from "@/components/admin/users/InvitationList";
 import { RoleBadge, TwoFactorBadge } from "@/components/admin/users/Badges";
-import { isStaffRole, ROLE_LABEL, ROLES } from "@/lib/admin/users";
-import { formatDate, formatDateTime, pluralize } from "@/lib/format";
+import { isStaffRole, ROLES } from "@/lib/admin/users";
+import { fill, plural, staffDate, staffDateTime, staffMessages } from "@/lib/i18n/staff";
 import type { Role } from "@/lib/generated/prisma/enums";
 import { listInvitations, pageOrgUsers } from "@/lib/server/admin/users";
 import { recentAudit } from "@/lib/server/audit";
@@ -38,6 +38,11 @@ export default function Page({ searchParams }: PageProps<"/admin/utilisateurs">)
 async function Content({ searchParams }: { searchParams: Promise<Search> }) {
   const { organizationId, user: me } = await requireAdminPage("/admin/utilisateurs");
   const sp = await searchParams;
+  const locale = me.locale ?? "fr";
+  const st = staffMessages(locale);
+  const u0 = st.users;
+  const x = u0.list;
+  const roles = st.audit.roles;
   const raw = { q: one(sp.q).slice(0, 100), role: one(sp.role), page: one(sp.page) };
   const role = Object.hasOwn(ROLE_PARAM, raw.role) ? ROLE_PARAM[raw.role] : undefined;
   const requested = /^\d{1,5}$/.test(raw.page) ? Number(raw.page) : 1;
@@ -60,24 +65,21 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
   const select = "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 outline-none focus:border-ink focus:ring-1 focus:ring-ink";
 
   return (
-    <AdminPage
-      title="Utilisateurs"
-      intro="Les membres de l'organisation (associés, agents terrain, propriétaires) : invitations, rôles, double authentification et accès."
-    >
+    <AdminPage title={st.titles["Utilisateurs"]} intro={x.intro} locale={locale}>
       <div className="mb-4 flex justify-end">
         <Link
           href="/admin/utilisateurs/inviter"
           className="inline-flex h-11 items-center gap-2 rounded-sm bg-brand px-5 font-semibold text-white hover:bg-brand-strong"
         >
           <UserPlus className="size-4" aria-hidden="true" />
-          Inviter
+          {x.invite}
         </Link>
       </div>
 
       {open.length > 0 && (
         <section className="mb-8" aria-labelledby="invitations-title">
           <h2 id="invitations-title" className="mb-3 text-title-s font-semibold">
-            Invitations en cours
+            {x.invitations}
           </h2>
           <InvitationList
             items={open.map((i) => ({
@@ -85,50 +87,53 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
               email: i.email,
               role: i.role,
               status: i.status,
-              expires: formatDateTime(i.expiresAt),
+              expires: staffDateTime(i.expiresAt, locale),
               invitedBy: i.invitedByName,
             }))}
+            t={u0.forms}
+            roles={roles}
+            statuses={u0.invitationStatus}
           />
         </section>
       )}
 
       <section aria-labelledby="members-title">
         <h2 id="members-title" className="mb-3 text-title-s font-semibold">
-          Membres
+          {x.members}
         </h2>
         <form
           method="get"
           role="search"
-          aria-label="Filtrer les utilisateurs"
+          aria-label={x.filterLabel}
           className="grid gap-3 rounded-lg border border-line bg-white p-4 sm:grid-cols-[2fr_1fr_auto] sm:items-end"
         >
           <label className="block">
-            <span className="mb-1 block text-micro font-medium">Recherche</span>
-            <input name="q" type="search" defaultValue={raw.q} placeholder="Nom, e-mail ou téléphone" className={select} />
+            <span className="mb-1 block text-micro font-medium">{x.search}</span>
+            <input name="q" type="search" defaultValue={raw.q} placeholder={x.searchPlaceholder} className={select} />
           </label>
           <label className="block">
-            <span className="mb-1 block text-micro font-medium">Rôle</span>
+            <span className="mb-1 block text-micro font-medium">{x.role}</span>
             <select name="role" defaultValue={role ? raw.role : ""} className={select}>
-              <option value="">Tous</option>
+              <option value="">{x.all}</option>
               {ROLES.map((r) => (
                 <option key={r} value={PARAM_OF[r]}>
-                  {ROLE_LABEL[r]}
+                  {roles[r]}
                 </option>
               ))}
             </select>
           </label>
           <button type="submit" className="h-11 rounded-sm bg-ink px-5 font-semibold text-white hover:bg-black">
-            Filtrer
+            {x.filter}
           </button>
         </form>
 
         <p className="mt-4 text-ink-muted" data-testid="user-count">
-          {pluralize(members.total, "membre", "membres")}
-          {members.pages > 1 && ` · page ${members.page} sur ${members.pages}`}
+          {plural(x.count, members.total, locale)}
+          {members.pages > 1 && fill(x.pageOf, { page: members.page, count: members.pages })}
         </p>
 
         {users.length === 0 ? (
-          <p className="mt-3 rounded-lg border border-line bg-white p-5 text-ink-muted">Aucun membre ne correspond à ces critères.</p>
+          <p className="mt-3 rounded-lg border border-line bg-white p-5 text-ink-muted">{x.none}</p>
         ) : (
           <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-white" data-testid="user-rows">
             {users.map((u) => (
@@ -136,24 +141,24 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
                 <div className="min-w-0 flex-1">
                   <Link href={`/admin/utilisateurs/${u.id}`} className="font-semibold hover:underline">
                     {u.name}
-                    {u.id === me.id && <span className="font-normal text-ink-muted"> (vous)</span>}
+                    {u.id === me.id && <span className="font-normal text-ink-muted">{x.you}</span>}
                   </Link>
                   <p className="truncate text-caption text-ink-muted">
                     {u.email}
                     {u.phone && ` · ${u.phone}`}
                   </p>
                   <p className="text-caption text-ink-muted">
-                    {u.lastSignInAt ? `Dernière connexion le ${formatDateTime(u.lastSignInAt)}` : "Jamais connecté·e"}
-                    {u.invitedAcceptedAt && ` · invitation acceptée le ${formatDate(u.invitedAcceptedAt)}`}
-                    {u.role === "OWNER" && ` · ${pluralize(u.listingCount, "bien", "biens")}`}
+                    {u.lastSignInAt ? fill(x.lastSignIn, { date: staffDateTime(u.lastSignInAt, locale) }) : x.neverSignedIn}
+                    {u.invitedAcceptedAt && fill(x.accepted, { date: staffDate(u.invitedAcceptedAt, locale) })}
+                    {u.role === "OWNER" && ` · ${plural(x.listings, u.listingCount, locale)}`}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5 md:justify-end">
-                  <RoleBadge role={u.role} />
-                  {isStaffRole(u.role) && <TwoFactorBadge enabled={u.twoFactorEnabled} />}
+                  <RoleBadge role={u.role} label={roles[u.role]} />
+                  {isStaffRole(u.role) && <TwoFactorBadge enabled={u.twoFactorEnabled} on={u0.twoFactorOn} off={u0.twoFactorOff} />}
                   {u.deactivatedAt && (
                     <span className="inline-flex items-center rounded-pill bg-[#fdecea] px-2.5 py-0.5 text-micro font-semibold text-error">
-                      Désactivé
+                      {u0.disabled}
                     </span>
                   )}
                 </div>
@@ -163,18 +168,18 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
         )}
 
         {members.pages > 1 && (
-          <nav aria-label="Pages des membres" className="mt-4 flex flex-wrap items-center gap-3" data-testid="user-pager">
+          <nav aria-label={x.pages} className="mt-4 flex flex-wrap items-center gap-3" data-testid="user-pager">
             {members.page > 1 && (
               <Link href={pageHref(members.page - 1)} className={pager} rel="prev">
-                ← Page précédente
+                {x.previous}
               </Link>
             )}
             <span className="text-ink-muted">
-              {(members.page - 1) * members.perPage + 1}–{Math.min(members.page * members.perPage, members.total)} sur {members.total}
+              {fill(x.range, { from: (members.page - 1) * members.perPage + 1, to: Math.min(members.page * members.perPage, members.total), total: members.total })}
             </span>
             {members.page < members.pages && (
               <Link href={pageHref(members.page + 1)} className={pager} rel="next">
-                Page suivante →
+                {x.next}
               </Link>
             )}
           </nav>
@@ -183,9 +188,9 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
 
       <section className="mt-8" aria-labelledby="audit-title">
         <h2 id="audit-title" className="mb-3 text-title-s font-semibold">
-          Journal des accès
+          {x.audit}
         </h2>
-        <AuditList entries={audit} />
+        <AuditList entries={audit} locale={locale} />
       </section>
     </AdminPage>
   );

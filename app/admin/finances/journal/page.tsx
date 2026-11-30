@@ -2,7 +2,8 @@ import { Download } from "lucide-react";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { AdjustmentForm } from "@/components/admin/finances/FinanceForms";
-import { EntriesTable, FinanceTabs } from "@/components/admin/finances/FinanceViews";
+import { EntriesTable, FinanceTabs, monthText } from "@/components/admin/finances/FinanceViews";
+import { fill, plural, staffMessages } from "@/lib/i18n/staff";
 import { addMonths, isMonth, localMonth } from "@/lib/finance/months";
 import { requireAdminPage } from "@/lib/server/authz";
 import { db } from "@/lib/server/db";
@@ -27,6 +28,10 @@ export default function Page({ searchParams }: PageProps<"/admin/finances/journa
 async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const access = await requireAdminPage("/admin/finances");
   const { organizationId } = access;
+  const locale = access.user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const fin = st.finances;
+  const x = fin.journal;
   const sp = await searchParams;
   const current = localMonth(new Date());
   const from = isMonth(sp.du) ? sp.du : addMonths(current, -1);
@@ -47,34 +52,34 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const qs = new URLSearchParams({ du: from, au: to, ...(listingId && { bien: listingId }), ...(ownerId && { proprietaire: ownerId }) });
   const input = "h-11 rounded-sm border border-ink-faint bg-white px-3";
   return (
-    <AdminPage title="Journal financier" intro="Toutes les opérations financières : qui, quand, quoi. Le journal ne se modifie jamais ; une correction est une nouvelle écriture.">
-      <FinanceTabs current="/admin/finances/journal" />
+    <AdminPage title={st.titles["Journal financier"]} intro={x.intro} locale={locale}>
+      <FinanceTabs current="/admin/finances/journal" locale={locale} />
       <div className="space-y-6">
-        <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-white p-4" aria-label="Filtres du journal">
+        <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-white p-4" aria-label={x.filters}>
           <label className="text-micro font-medium">
-            Du mois
+            {x.from}
             <select name="du" defaultValue={from} className={`${input} mt-1 block`}>
               {months.map((m) => (
                 <option key={m} value={m}>
-                  {m.slice(5)}/{m.slice(0, 4)}
+                  {monthText(m, locale)}
                 </option>
               ))}
             </select>
           </label>
           <label className="text-micro font-medium">
-            Au mois
+            {x.to}
             <select name="au" defaultValue={to} className={`${input} mt-1 block`}>
               {months.map((m) => (
                 <option key={m} value={m}>
-                  {m.slice(5)}/{m.slice(0, 4)}
+                  {monthText(m, locale)}
                 </option>
               ))}
             </select>
           </label>
           <label className="text-micro font-medium">
-            Bien
+            {x.listing}
             <select name="bien" defaultValue={listingId ?? ""} className={`${input} mt-1 block max-w-64`}>
-              <option value="">Tous</option>
+              <option value="">{x.all}</option>
               {listings.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.title}
@@ -83,9 +88,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             </select>
           </label>
           <label className="text-micro font-medium">
-            Propriétaire
+            {x.owner}
             <select name="proprietaire" defaultValue={ownerId ?? ""} className={`${input} mt-1 block`}>
-              <option value="">Tous</option>
+              <option value="">{x.all}</option>
               {owners.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
@@ -94,25 +99,26 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             </select>
           </label>
           <button type="submit" className="h-11 rounded-sm bg-ink px-4 font-semibold text-white">
-            Filtrer
+            {x.filter}
           </button>
         </form>
         <div className="flex flex-wrap gap-3">
           <a href={`/api/admin/finances/export?${qs}`} className="inline-flex h-11 items-center gap-2 rounded-sm border border-ink bg-white px-4 font-semibold hover:bg-surface-2" data-testid="journal-csv">
             <Download className="size-4" aria-hidden="true" />
-            Export comptable (CSV, Excel)
+            {x.csv}
           </a>
           <a href={`/api/admin/finances/export?${qs}&format=machine`} className="inline-flex h-11 items-center gap-2 rounded-sm border border-line bg-white px-4 font-medium hover:bg-surface-2" data-testid="journal-csv-machine">
             <Download className="size-4" aria-hidden="true" />
-            CSV technique (centimes, dates ISO)
+            {x.csvMachine}
           </a>
         </div>
         <p className="text-caption text-ink-muted" data-testid="journal-count">
-          {count} écriture{count > 1 ? "s" : ""}
-          {count > PAGE ? ` (les ${PAGE} plus récentes affichées ; l'export les contient toutes)` : ""}. Mois clôturés : {closed.length ? closed.map((m) => `${m.slice(5)}/${m.slice(0, 4)}`).join(", ") : "aucun"}.
+          {plural(x.count, count, locale)}
+          {count > PAGE ? fill(x.latestOnly, { max: PAGE }) : ""}
+          {fill(x.closedMonths, { months: closed.length ? closed.map((m) => monthText(m, locale)).join(", ") : x.noneClosed })}
         </p>
-        <EntriesTable entries={entries} />
-        {openMonths.length > 0 && <AdjustmentForm listings={listings} months={openMonths} />}
+        <EntriesTable entries={entries} locale={locale} />
+        {openMonths.length > 0 && <AdjustmentForm listings={listings} months={openMonths} t={fin.forms} />}
       </div>
     </AdminPage>
   );

@@ -1,5 +1,6 @@
 "use server";
 
+import { fill, staffMessages } from "@/lib/i18n/staff";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { CONCIERGE_MANAGE_PATH } from "@/lib/admin/sections";
@@ -26,48 +27,54 @@ export interface ConciergeFormState {
 
 const valid = (id: unknown): id is string => typeof id === "string" && ID_RE.test(id);
 
+/** The flash messages in the member's language (lib/i18n/staff `concierge.act`). */
+const texts = (a: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(a.user.locale).concierge.act;
+
 function failure(e: unknown): { error: string } {
   if (e instanceof AppError) return { error: e.message };
   throw e;
 }
 
-const invalid = (fieldErrors: FieldErrors, values: Record<string, string>): ConciergeFormState => ({ error: "Corrigez les champs signalés.", fieldErrors, values });
+const invalid = (t: ReturnType<typeof texts>, fieldErrors: FieldErrors, values: Record<string, string>): ConciergeFormState => ({ error: t.fixFields, fieldErrors, values });
 
 export async function createPartnerAction(_prev: ConciergeFormState, form: FormData): Promise<ConciergeFormState> {
   const a = await requireAdminAction(CONCIERGE_MANAGE_PATH).catch(failure);
   if ("error" in a) return a;
+  const t = texts(a);
   const values = formValues(form);
   const parsed = parsePartnerForm({ ...values, active: "on" });
-  if (!parsed.ok) return invalid(parsed.fieldErrors, values);
+  if (!parsed.ok) return invalid(t, parsed.fieldErrors, values);
   try {
     await createPartner(a, parsed.input);
   } catch (e) {
     return { ...failure(e), values };
   }
   refresh();
-  return { message: "Partenaire ajouté." };
+  return { message: t.partnerAdded };
 }
 
 export async function updatePartnerAction(partnerId: string, _prev: ConciergeFormState, form: FormData): Promise<ConciergeFormState> {
   const a = await requireAdminAction(CONCIERGE_MANAGE_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(partnerId)) return { error: "Partenaire introuvable." };
+  const t = texts(a);
+  if (!valid(partnerId)) return { error: t.partnerNotFound };
   const values = formValues(form);
   const parsed = parsePartnerForm(values);
-  if (!parsed.ok) return invalid(parsed.fieldErrors, values);
+  if (!parsed.ok) return invalid(t, parsed.fieldErrors, values);
   try {
     await updatePartner(a, partnerId, parsed.input);
   } catch (e) {
     return { ...failure(e), values };
   }
   refresh();
-  return { message: "Partenaire enregistré." };
+  return { message: t.partnerSaved };
 }
 
 export async function deletePartnerAction(partnerId: string): Promise<ConciergeFormState> {
   const a = await requireAdminAction(CONCIERGE_MANAGE_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(partnerId)) return { error: "Partenaire introuvable." };
+  const t = texts(a);
+  if (!valid(partnerId)) return { error: t.partnerNotFound };
   try {
     await deletePartner(a, partnerId);
   } catch (e) {
@@ -79,9 +86,10 @@ export async function deletePartnerAction(partnerId: string): Promise<ConciergeF
 export async function createServiceAction(_prev: ConciergeFormState, form: FormData): Promise<ConciergeFormState> {
   const a = await requireAdminAction(CONCIERGE_MANAGE_PATH).catch(failure);
   if ("error" in a) return a;
+  const t = texts(a);
   const values = formValues(form);
   const parsed = parseServiceForm(values);
-  if (!parsed.ok) return invalid(parsed.fieldErrors, values);
+  if (!parsed.ok) return invalid(t, parsed.fieldErrors, values);
   let id: string;
   try {
     ({ id } = await createService(a, parsed.input));
@@ -94,23 +102,25 @@ export async function createServiceAction(_prev: ConciergeFormState, form: FormD
 export async function updateServiceAction(serviceId: string, _prev: ConciergeFormState, form: FormData): Promise<ConciergeFormState> {
   const a = await requireAdminAction(CONCIERGE_MANAGE_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(serviceId)) return { error: "Service introuvable." };
+  const t = texts(a);
+  if (!valid(serviceId)) return { error: t.serviceNotFound };
   const values = formValues(form);
   const parsed = parseServiceForm(values);
-  if (!parsed.ok) return invalid(parsed.fieldErrors, values);
+  if (!parsed.ok) return invalid(t, parsed.fieldErrors, values);
   try {
     await updateService(a, serviceId, parsed.input);
   } catch (e) {
     return { ...failure(e), values };
   }
   refresh();
-  return { message: "Service enregistré." };
+  return { message: t.serviceSaved };
 }
 
 export async function deleteServiceAction(serviceId: string): Promise<ConciergeFormState> {
   const a = await requireAdminAction(CONCIERGE_MANAGE_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(serviceId)) return { error: "Service introuvable." };
+  const t = texts(a);
+  if (!valid(serviceId)) return { error: t.serviceNotFound };
   try {
     await deleteService(a, serviceId);
   } catch (e) {
@@ -123,28 +133,30 @@ export async function deleteServiceAction(serviceId: string): Promise<ConciergeF
 export async function setServicePhotoAction(serviceId: string, _prev: ConciergeFormState, form: FormData): Promise<ConciergeFormState> {
   const a = await requireAdminAction(CONCIERGE_MANAGE_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(serviceId)) return { error: "Service introuvable." };
+  const t = texts(a);
+  if (!valid(serviceId)) return { error: t.serviceNotFound };
   const file = form.get("photo");
-  if (!(file instanceof File) || file.size === 0) return { error: "Choisissez une photo." };
-  if (file.size > MAX_PHOTO_BYTES) return { error: `Photo trop lourde : ${MAX_PHOTO_BYTES / 1024 / 1024} Mo au maximum.` };
+  if (!(file instanceof File) || file.size === 0) return { error: t.choosePhoto };
+  if (file.size > MAX_PHOTO_BYTES) return { error: fill(t.photoTooBig, { max: MAX_PHOTO_BYTES / 1024 / 1024 }) };
   try {
     await setServicePhoto(a, serviceId, new Uint8Array(await file.arrayBuffer()));
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Photo enregistrée." };
+  return { message: t.photoSaved };
 }
 
 export async function removeServicePhotoAction(serviceId: string): Promise<ConciergeFormState> {
   const a = await requireAdminAction(CONCIERGE_MANAGE_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(serviceId)) return { error: "Service introuvable." };
+  const t = texts(a);
+  if (!valid(serviceId)) return { error: t.serviceNotFound };
   try {
     await removeServicePhoto(a, serviceId);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Photo retirée." };
+  return { message: t.photoRemoved };
 }

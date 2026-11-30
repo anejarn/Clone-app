@@ -1,4 +1,6 @@
 import type { InboundEmailKind, InboundEmailStatus } from "../generated/prisma/enums";
+import type { StaffMessages } from "../i18n/staff";
+import { fill } from "../i18n/staff/text";
 
 /** Labels of the booking e-mails in the back-office (Lot 7b, Synchronisation → E-mails à traiter). */
 
@@ -47,8 +49,16 @@ export const EMAIL_STATUS_LABEL: Record<InboundEmailStatus, string> = {
   DUPLICATE: "Doublon",
 };
 
-/** One sentence for an outcome, as shown after « Déposer un e-mail » and in the lists. */
-export function emailResultText(r: { status: InboundEmailStatus; reason: string | null; outcome: string | null; duplicate?: boolean }): string {
+/** One sentence for an outcome, as shown after « Déposer un e-mail » and in the lists; in the member's language with `t`. */
+export function emailResultText(r: { status: InboundEmailStatus; reason: string | null; outcome: string | null; duplicate?: boolean }, t?: StaffMessages["sync"]): string {
+  if (t) {
+    const reason = (t.emailReason as Record<string, string>)[r.reason ?? ""];
+    if (r.duplicate) return t.emailResult.duplicate;
+    if (r.status === "PENDING") return fill(t.emailResult.pending, { reason: reason ?? t.emailResult.toCheck });
+    if (r.status === "IGNORED") return fill(t.emailResult.ignored, { reason: reason ?? t.emailResult.notBooking });
+    if (r.status === "DUPLICATE") return t.emailResult.sameContent;
+    return (t.emailOutcome as Record<string, string>)[r.outcome ?? ""] ?? t.emailResult.processed;
+  }
   if (r.duplicate) return "Cet e-mail a déjà été reçu : rien de nouveau.";
   if (r.status === "PENDING") return `E-mail mis dans « E-mails à traiter » : ${EMAIL_REASON_LABEL[r.reason ?? ""] ?? "à vérifier"}.`;
   if (r.status === "IGNORED") return `E-mail ignoré : ${EMAIL_REASON_LABEL[r.reason ?? ""] ?? "pas une réservation"}.`;

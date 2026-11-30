@@ -1,6 +1,10 @@
 "use server";
 
+import { localizeFieldErrors } from "@/lib/i18n/staff/fields";
+import { requestStaffLocale } from "@/lib/server/request-locale";
+
 import { redirect } from "next/navigation";
+import { fill, plural, staffMessages } from "@/lib/i18n/staff";
 import { refresh } from "next/cache";
 import { MESSAGING_PATH } from "@/lib/admin/sections";
 import type { ManualRoute } from "@/lib/channels/messaging/types";
@@ -36,6 +40,9 @@ export interface MessagingState {
   translation?: string | null;
 }
 
+/** The flash messages in the member's language (lib/i18n/staff `messaging.act`). */
+const texts = (a: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(a.user.locale).messaging.act;
+
 const valid = (id: unknown): id is string => typeof id === "string" && ID_RE.test(id);
 
 function failure(e: unknown): { error: string } {
@@ -46,10 +53,11 @@ function failure(e: unknown): { error: string } {
 export async function sendReplyAction(conversationId: string, _prev: MessagingState, form: FormData): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(conversationId)) return { error: "Conversation introuvable." };
+  const t = texts(a);
+  if (!valid(conversationId)) return { error: t.conversationNotFound };
   const values = formValues(form);
   const parsed = parseReply(values);
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   let r;
   try {
     r = await sendReply(a, conversationId, parsed.input);
@@ -58,16 +66,17 @@ export async function sendReplyAction(conversationId: string, _prev: MessagingSt
   }
   refresh();
   return r.status === "SENT"
-    ? { message: "Message envoyé.", sentId: r.messageId, delivered: true }
+    ? { message: t.sent, sentId: r.messageId, delivered: true }
     : r.status === "FAILED"
-      ? { error: "Le fournisseur a refusé le message : envoyez-le à la main depuis « À envoyer ».", sentId: r.messageId }
-      : { message: "Message enregistré : envoyez-le avec le bouton ci-dessous, puis « Marquer envoyé ».", sentId: r.messageId, delivered: false };
+      ? { error: t.refused, sentId: r.messageId }
+      : { message: t.recorded, sentId: r.messageId, delivered: false };
 }
 
 export async function addNoteAction(conversationId: string, _prev: MessagingState, form: FormData): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(conversationId)) return { error: "Conversation introuvable." };
+  const t = texts(a);
+  if (!valid(conversationId)) return { error: t.conversationNotFound };
   const parsed = parseNote(String(form.get("note") ?? ""));
   if (!parsed.ok) return { error: parsed.error };
   try {
@@ -76,21 +85,22 @@ export async function addNoteAction(conversationId: string, _prev: MessagingStat
     return failure(e);
   }
   refresh();
-  return { message: "Note interne ajoutée." };
+  return { message: t.noteAdded };
 }
 
 export async function markSentAction(messageId: string, route: string): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(messageId)) return { error: "Message introuvable." };
-  if (!(MANUAL_ROUTES as readonly string[]).includes(route)) return { error: "Choisissez comment le message est parti." };
+  const t = texts(a);
+  if (!valid(messageId)) return { error: t.messageNotFound };
+  if (!(MANUAL_ROUTES as readonly string[]).includes(route)) return { error: t.chooseRoute };
   try {
     await markSent(a, messageId, route as ManualRoute);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Message marqué comme envoyé." };
+  return { message: t.markedSent };
 }
 
 const STATUSES: readonly ConversationStatus[] = ["OPEN", "PENDING", "CLOSED"];
@@ -98,36 +108,39 @@ const STATUSES: readonly ConversationStatus[] = ["OPEN", "PENDING", "CLOSED"];
 export async function setConversationStatusAction(conversationId: string, status: string): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(conversationId)) return { error: "Conversation introuvable." };
-  if (!(STATUSES as readonly string[]).includes(status)) return { error: "Statut inconnu." };
+  const t = texts(a);
+  if (!valid(conversationId)) return { error: t.conversationNotFound };
+  if (!(STATUSES as readonly string[]).includes(status)) return { error: t.unknownStatus };
   try {
     await setConversationStatus(a, conversationId, status as ConversationStatus);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: status === "CLOSED" ? "Conversation fermée." : status === "PENDING" ? "Conversation mise en attente." : "Conversation rouverte." };
+  return { message: status === "CLOSED" ? t.closed : status === "PENDING" ? t.pending : t.reopened };
 }
 
 export async function assignConversationAction(conversationId: string, _prev: MessagingState, form: FormData): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(conversationId)) return { error: "Conversation introuvable." };
+  const t = texts(a);
+  if (!valid(conversationId)) return { error: t.conversationNotFound };
   const raw = String(form.get("assigneeId") ?? "");
-  if (raw && !valid(raw)) return { error: "Choisissez un associé de la liste." };
+  if (raw && !valid(raw)) return { error: t.chooseAdmin };
   try {
     await assignConversation(a, conversationId, raw || null);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: raw ? "Conversation attribuée." : "Plus personne n'est chargé de cette conversation." };
+  return { message: raw ? t.assigned : t.unassigned };
 }
 
 export async function markReadAction(conversationId: string): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(conversationId)) return { error: "Conversation introuvable." };
+  const t = texts(a);
+  if (!valid(conversationId)) return { error: t.conversationNotFound };
   try {
     await markRead(a, conversationId);
   } catch (e) {
@@ -139,31 +152,33 @@ export async function markReadAction(conversationId: string): Promise<MessagingS
 export async function translateAction(messageId: string, _prev: MessagingState, form: FormData): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(messageId)) return { error: "Message introuvable." };
+  const t = texts(a);
+  if (!valid(messageId)) return { error: t.messageNotFound };
   const language = String(form.get("language") ?? "fr");
   const text = String(form.get("translation") ?? "").replace(/\r\n?/g, "\n").trim();
-  if (!isTranslationLanguage(language)) return { error: "Langue inconnue." };
-  if (text.length > 8000) return { error: "Traduction : 8 000 caractères au maximum." };
+  if (!isTranslationLanguage(language)) return { error: t.unknownLanguage };
+  if (text.length > 8000) return { error: t.translationTooLong };
   try {
     if (form.get("intent") === "auto") {
       const out = await translateMessage(a, messageId, language);
-      if (out === null) return { error: "Aucun service de traduction n'est branché : saisissez la traduction à la main.", translation: null };
+      if (out === null) return { error: t.noTranslator, translation: null };
       refresh();
-      return { message: "Traduction ajoutée.", translation: out };
+      return { message: t.translationAdded, translation: out };
     }
     await setTranslation(a, messageId, language, text);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: text ? "Traduction enregistrée." : "Traduction retirée." };
+  return { message: text ? t.translationSaved : t.translationRemoved };
 }
 
 /** From a booking's page: opens (creating it if needed) the stay's conversation. */
 export async function openBookingConversationAction(bookingId: string): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(bookingId)) return { error: "Réservation introuvable." };
+  const t = texts(a);
+  if (!valid(bookingId)) return { error: t.bookingNotFound };
   let id: string;
   try {
     id = await openBookingConversation(a, bookingId);
@@ -176,7 +191,8 @@ export async function openBookingConversationAction(bookingId: string): Promise<
 export async function prepareAutoMessageAction(autoMessageId: string): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(autoMessageId)) return { error: "Message automatique introuvable." };
+  const t = texts(a);
+  if (!valid(autoMessageId)) return { error: t.autoNotFound };
   let r;
   try {
     r = await prepareAutoMessage(a, autoMessageId);
@@ -184,29 +200,31 @@ export async function prepareAutoMessageAction(autoMessageId: string): Promise<M
     return failure(e);
   }
   refresh();
-  return r.messageId ? { message: "Message préparé : il est dans « À envoyer »." } : { error: `Message non préparé (${r.skipped}).` };
+  return r.messageId ? { message: t.prepared } : { error: fill(t.notPrepared, { reason: (staffMessages(a.user.locale).bookings.skipReason as Record<string, string>)[r.skipped ?? ""] ?? r.skipped ?? "" }) };
 }
 
 export async function skipAutoMessageAction(autoMessageId: string): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(autoMessageId)) return { error: "Message automatique introuvable." };
+  const t = texts(a);
+  if (!valid(autoMessageId)) return { error: t.autoNotFound };
   try {
     await skipAutoMessage(a, autoMessageId);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Ce message ne sera pas envoyé." };
+  return { message: t.skipped };
 }
 
 export async function saveTemplateAction(templateId: string | null, _prev: MessagingState, form: FormData): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (templateId !== null && !valid(templateId)) return { error: "Modèle introuvable." };
+  const t = texts(a);
+  if (templateId !== null && !valid(templateId)) return { error: t.templateNotFound };
   const values = formValues(form);
   const parsed = parseTemplateForm(values);
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   let saved: { id: string };
   try {
     saved = await saveTemplate(a, templateId, parsed.input);
@@ -215,49 +233,53 @@ export async function saveTemplateAction(templateId: string | null, _prev: Messa
   }
   if (templateId === null) redirect(`/admin/messagerie/modeles/${saved.id}`);
   refresh();
-  return { message: "Modèle enregistré." };
+  return { message: t.templateSaved };
 }
 
 export async function deleteTemplateAction(templateId: string): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(templateId)) return { error: "Modèle introuvable." };
+  const t = texts(a);
+  if (!valid(templateId)) return { error: t.templateNotFound };
   try {
     await deleteTemplate(a, templateId);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Modèle supprimé." };
+  return { message: t.templateDeleted };
 }
 
 export async function createDefaultTemplatesAction(): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
+  const t = texts(a);
   const n = await createDefaultTemplates(a);
   refresh();
-  return { message: n ? `${n} modèle${n > 1 ? "s" : ""} ajouté${n > 1 ? "s" : ""}.` : "Tous les modèles par défaut existent déjà." };
+  return { message: n ? plural(t.defaultsAdded, n, a.user.locale) : t.defaultsExist };
 }
 
 export async function setListingAutoMessagesAction(listingId: string, _prev: MessagingState, form: FormData): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(listingId)) return { error: "Bien introuvable." };
-  const off = TRIGGERS.filter((t) => form.get(`on_${t}`) !== "on") as AutoMessageTrigger[];
+  const t = texts(a);
+  if (!valid(listingId)) return { error: t.listingNotFound };
+  const off = TRIGGERS.filter((tr) => form.get(`on_${tr}`) !== "on") as AutoMessageTrigger[];
   try {
     await setListingAutoMessages(a, listingId, form.get("enabled") === "on", off);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Réglage du bien enregistré." };
+  return { message: t.listingSaved };
 }
 
 /** Lot 13e: the AI's suggested breakdown ticket for a guest's message (nothing is created). */
 export async function suggestTicketAction(messageId: string): Promise<{ suggestion?: TicketSuggestion; error?: string }> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(messageId)) return { error: "Message introuvable." };
+  const t = texts(a);
+  if (!valid(messageId)) return { error: t.messageNotFound };
   try {
     return { suggestion: await suggestTicketFromMessage(a, messageId) };
   } catch (e) {
@@ -269,14 +291,15 @@ export async function suggestTicketAction(messageId: string): Promise<{ suggesti
 export async function createTicketFromMessageAction(messageId: string, _prev: MessagingState, form: FormData): Promise<MessagingState> {
   const a = await requireAdminAction(MESSAGING_PATH).catch(failure);
   if ("error" in a) return a;
-  if (!valid(messageId)) return { error: "Message introuvable." };
+  const t = texts(a);
+  if (!valid(messageId)) return { error: t.messageNotFound };
   const values = ticketFormValues(form, ["listingId", "title", "description", "category", "priority"]);
   const parsed = parseNewTicketForm(values);
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   try {
-    const t = await createTicketFromMessage(a, messageId, parsed.input);
+    const ticket = await createTicketFromMessage(a, messageId, parsed.input);
     refresh();
-    return { message: "Panne créée.", sentId: t.id };
+    return { message: t.ticketCreated, sentId: ticket.id };
   } catch (e) {
     return { ...failure(e), values };
   }

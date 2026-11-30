@@ -64,7 +64,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           </Link>
         </section>
         {canRevealForTask({ role: access.user.role, userId: access.user.id }, { assigneeId: task.assignee?.id ?? null, scheduledDate: new Date(`${task.scheduledDate}T00:00:00Z`), status: task.status }, tasksToday()) && (
-          <TaskCodes taskId={task.id} />
+          <TaskCodes taskId={task.id} t={t.myTasks.codes} kinds={t.listings.guide.codeKind} />
         )}
         {canCaptureForTask(
           { role: access.user.role, userId: access.user.id },

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { NewTicketForm } from "@/components/admin/tickets/TicketForms";
 import { staffMessages } from "@/lib/i18n/staff";
-import { TASK_TYPE_TITLE } from "@/lib/operations/labels";
+import { taskTitleText } from "@/lib/operations/labels";
 import { requireAdminPage } from "@/lib/server/authz";
 import { ticketListings, ticketSourceTask } from "@/lib/server/operations/tickets";
 import { ID_RE } from "@/lib/server/schemas";
@@ -52,7 +52,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           defaultListingId={bien}
           t={tk.form}
           labels={{ property: tk.property, category: tk.categoryLabel, priority: tk.priorityLabel, categories: tk.category, priorities: tk.priority }}
-          task={task ? { id: task.id, label: `${task.title ?? TASK_TYPE_TITLE[task.type]} · ${task.listing.title}` } : undefined}
+          task={task ? { id: task.id, label: `${taskTitleText(task.title, task.type, staffMessages(locale).tasks)} · ${task.listing.title}` } : undefined}
         />
       </div>
     </AdminPage>

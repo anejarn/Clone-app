@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { DeleteButton, ServiceForm, ServicePhotoForm } from "@/components/admin/concierge/ConciergeForms";
 import { AuditList } from "@/components/admin/users/AuditList";
-import { pluralize } from "@/lib/format";
+import { fill, plural, staffMessages } from "@/lib/i18n/staff";
 import { recentAudit } from "@/lib/server/audit";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getService, partnerChoices } from "@/lib/server/concierge/admin";
@@ -29,20 +29,29 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
   const service = ID_RE.test(id) ? await getService(access, id) : null;
   if (!service) notFound();
   const [partners, audit] = await Promise.all([partnerChoices(access, service.partner?.id), recentAudit(access.organizationId, { targetId: service.id })]);
+  const locale = access.user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const c = st.concierge;
   return (
-    <AdminPage title={service.title.fr ?? "Service"} intro={service.requestCount ? `${pluralize(service.requestCount, "demande", "demandes")} : les demandes passées gardent le prix du moment où elles ont été faites.` : undefined}>
+    <AdminPage
+      title={service.title.fr ?? st.titles["Service"]}
+      intro={service.requestCount ? fill(c.service.requests, { count: plural(c.requests.count, service.requestCount, locale) }) : undefined}
+      locale={locale}
+    >
       <p className="mb-4">
         <Link href="/admin/conciergerie" className="font-semibold underline underline-offset-2">
-          ← Catalogue des services
+          {c.back}
         </Link>
       </p>
       {sp.cree === "1" && (
         <p role="status" className="mb-4 rounded-sm bg-brand-tint p-3 font-medium text-brand-deep">
-          Service créé.
+          {c.service.created}
         </p>
       )}
       <div className="max-w-4xl space-y-6">
         <ServiceForm
+          t={c.forms}
+          labels={c}
           partners={partners}
           service={{
             id: service.id,
@@ -62,13 +71,13 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
             stayAdjustMinutes: service.stayAdjustMinutes,
           }}
         />
-        <ServicePhotoForm serviceId={service.id} photoUrl={service.photoUrl} />
-        {service.requestCount === 0 && <DeleteButton kind="service" id={service.id} label="Supprimer le service" confirm="Supprimer ce service du catalogue ?" />}
+        <ServicePhotoForm serviceId={service.id} photoUrl={service.photoUrl} t={c.forms} />
+        {service.requestCount === 0 && <DeleteButton kind="service" id={service.id} label={c.service.delete} confirm={c.service.confirmDelete} />}
         <section aria-labelledby="journal-title">
           <h2 id="journal-title" className="mb-3 text-title-s font-semibold">
-            Journal
+            {c.partners.journal}
           </h2>
-          <AuditList entries={audit} />
+          <AuditList entries={audit} locale={locale} />
         </section>
       </div>
     </AdminPage>

@@ -6,14 +6,15 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { SyncJournal } from "@/components/admin/channels/SyncJournal";
 import { BookingRulesForm, FeedCard } from "@/components/admin/channels/ChannelForms";
 import { ListingTabs } from "@/components/admin/guide/ListingTabs";
-import { feedStatus } from "@/lib/admin/channels";
-import { COMMON_TEST, GUIDE_CAVEAT } from "@/lib/channels/guides";
+import { feedStatusText } from "@/lib/admin/channels";
+import type { ChecklistItem } from "@/lib/channels/guides";
+
 import { requireAdminPage } from "@/lib/server/authz";
 import { listConflicts, syncJournal } from "@/lib/server/channels/conflicts";
 import { listingChannels } from "@/lib/server/channels/feeds";
 import { publicOrigin } from "@/lib/server/guide/share";
 import { ID_RE } from "@/lib/server/schemas";
-import { fill, staffDate, staffMessages, type StaffLocale } from "@/lib/i18n/staff";
+import { fill, staffDate, staffDateTime, staffMessages, type StaffLocale } from "@/lib/i18n/staff";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Plateformes du bien");
@@ -34,6 +35,25 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   const locale = user.locale ?? "fr";
   const t = staffMessages(locale);
   const P = t.listings.platforms;
+  const S = t.sync;
+  const G = S.guide;
+  const dt = (d: Date) => staffDateTime(d, locale);
+  // The checklist in the member's language (lib/channels/guides.ts builds it in French).
+  const checks = (f: { checklist: ChecklistItem[]; exportLastReadAt: Date | null; lastSuccessAt: Date | null }): ChecklistItem[] =>
+    f.checklist.map((c) => ({
+      ...c,
+      label: G.items[c.key],
+      detail:
+        c.key === "exportPasted"
+          ? f.exportLastReadAt
+            ? fill(G.readOn, { date: dt(f.exportLastReadAt) })
+            : null
+          : c.key === "testDone"
+            ? f.lastSuccessAt
+              ? fill(G.lastSuccess, { date: dt(f.lastSuccessAt) })
+              : G.noSuccess
+            : null,
+    }));
   const { id } = await params;
   const origin = await publicOrigin();
   // Another organization's listing is "not found", as an unknown one.
@@ -81,36 +101,35 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             </Link>
           </section>
         )}
-        {/* The sync forms and platform guides go with the Synchronisation section, not translated yet (docs/I18N_EQUIPE.md). */}
-        <div lang="fr" dir="ltr" className="space-y-5">
-        <BookingRulesForm listingId={l.id} preparationDays={l.preparationDays} minNoticeDays={l.minNoticeDays} />
+        <BookingRulesForm listingId={l.id} preparationDays={l.preparationDays} minNoticeDays={l.minNoticeDays} t={S.forms} />
         {l.feeds.map((f) => (
           <FeedCard
             key={f.source}
             listingId={l.id}
             source={f.source}
-            label={f.label}
+            label={S.platform[f.source]}
             exportUrl={f.exportUrl}
             exportRevoked={f.exportRevoked}
             importHost={f.importHost}
-            importHint={f.importHint}
-            exportHint={f.exportHint}
-            status={feedStatus(f)}
-            guide={f.guide}
-            caveat={GUIDE_CAVEAT}
-            test={COMMON_TEST}
-            checklist={f.checklist}
+            importHint={G.hints[f.source].import}
+            exportHint={G.hints[f.source].export}
+            status={feedStatusText(f, S.status, locale)}
+            guide={{ ...G.platforms[f.source], rulesSteps: G.rulesSteps }}
+            caveat={G.caveat}
+            test={G.test}
+            checklist={checks(f)}
             platformListingId={f.platformListingId}
             platformListingName={f.platformListingName}
+            t={S.forms}
+            guideTexts={G}
           />
         ))}
         <section aria-labelledby="journal-title">
           <h2 id="journal-title" className="mb-3 text-title-s font-semibold">
-            Journal des synchronisations
+            {S.overview.journal}
           </h2>
-          <SyncJournal runs={runs} showListing={false} />
+          <SyncJournal runs={runs} showListing={false} locale={locale} />
         </section>
-        </div>
       </div>
     </AdminPage>
   );

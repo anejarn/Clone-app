@@ -180,23 +180,19 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
                 ))}
               </ul>
             )}
-            <div className="mt-3" lang="fr" dir="ltr">
-              <OpenConversationButton bookingId={b.id} />
+            <div className="mt-3">
+              <OpenConversationButton bookingId={b.id} label={t.messaging.panels.openConversation} />
             </div>
           </section>
         )}
         {finance && (
-          <div lang="fr" dir="ltr">
-            <SplitCard bookingId={b.id} f={finance} source={b.source} />
-          </div>
+          <SplitCard bookingId={b.id} f={finance} source={b.source} locale={locale} />
         )}
         {flagsVisible && (
           <details className="rounded-lg border border-line bg-white p-4 md:p-6" data-testid="guest-flag-create">
             <summary className="cursor-pointer font-semibold">{p.flagSummary}</summary>
             <p className="my-3 text-caption text-ink-muted">{p.flagText}</p>
-            <div lang="fr" dir="ltr">
-              <GuestFlagForm bookingId={b.id} today={isoDay(staffToday())} earliest={isoDay(parseDay(b.checkIn)!)} />
-            </div>
+            <GuestFlagForm bookingId={b.id} today={isoDay(staffToday())} earliest={isoDay(parseDay(b.checkIn)!)} t={t.guestFlags.forms} categories={t.bookings.flagCategory} />
           </details>
         )}
         {editable && (
@@ -210,10 +206,7 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
             <h2 id="history-title" className="mb-3 text-title-s font-semibold">
               {p.history}
             </h2>
-            {/* The audit trail is written in French (components/admin/users/AuditList.tsx). */}
-            <div lang="fr" dir="ltr">
-              <AuditList entries={history} />
-            </div>
+            <AuditList entries={history} locale={locale} />
           </section>
         )}
       </div>

@@ -12,25 +12,26 @@ const ROLE_TONE: Record<Role, string> = {
   GUEST: "bg-surface-3 text-ink-muted",
 };
 
-export function RoleBadge({ role }: { role: Role }) {
+/** The role (French unless the page passes the member's `label`). */
+export function RoleBadge({ role, label = ROLE_LABEL[role] }: { role: Role; label?: string }) {
   return (
     <span className={cn(pill, ROLE_TONE[role])} data-role={role}>
-      {ROLE_LABEL[role]}
+      {label}
     </span>
   );
 }
 
 /** Staff only: double authentification on, or still to turn on (no back-office access until then). */
-export function TwoFactorBadge({ enabled }: { enabled: boolean }) {
+export function TwoFactorBadge({ enabled, on = "2FA activée", off = "2FA à activer" }: { enabled: boolean; on?: string; off?: string }) {
   return enabled ? (
     <span className={cn(pill, "bg-[#e8f5e9] text-[#00650a]")} data-two-factor="on">
       <ShieldCheck className="size-3.5" aria-hidden="true" />
-      2FA activée
+      {on}
     </span>
   ) : (
     <span className={cn(pill, "bg-[#fff4e5] text-[#8a4b00]")} data-two-factor="off">
       <ShieldAlert className="size-3.5" aria-hidden="true" />
-      2FA à activer
+      {off}
     </span>
   );
 }

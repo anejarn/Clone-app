@@ -1,5 +1,7 @@
 "use server";
 
+import { fill, staffMessages } from "@/lib/i18n/staff";
+import { requestStaffLocale } from "@/lib/server/request-locale";
 import { refresh, updateTag } from "next/cache";
 import { SYNC_PATH } from "@/lib/admin/sections";
 import { TAGS } from "@/lib/data/repo";
@@ -17,6 +19,9 @@ import { ID_RE } from "@/lib/server/schemas";
  * authentification again and only touches the caller's organization (another organization's home: « introuvable »).
  * Rules, encryption and audit: lib/server/channels/feeds.ts; the read itself: lib/server/channels/sync.ts.
  */
+
+/** The flash messages in the member's language (lib/i18n/staff `sync.act`), once the access check bound it. */
+const T = () => staffMessages(requestStaffLocale()).sync.act;
 
 export interface ChannelFormState {
   error?: string;
@@ -44,7 +49,7 @@ export async function issueExportLinkAction(listingId: string, source: string): 
     return failure(e);
   }
   refresh();
-  return { message: "Lien d'export créé. Collez-le dans l'import de calendrier de la plateforme." };
+  return { message: T().exportCreated };
 }
 
 export async function revokeExportLinkAction(listingId: string, source: string): Promise<ChannelFormState> {
@@ -56,20 +61,24 @@ export async function revokeExportLinkAction(listingId: string, source: string):
     return failure(e);
   }
   refresh();
-  return { message: "Lien d'export révoqué : la plateforme ne reçoit plus les dates de Sigma." };
+  return { message: T().exportRevoked };
 }
 
 export async function setImportUrlAction(listingId: string, source: string, _prev: ChannelFormState, form: FormData): Promise<ChannelFormState> {
   let warning: string | null;
+  let warningHost: string | null;
   try {
     const a = await requireAdminAction(PATH);
     checkIds(listingId);
-    ({ warning } = await setImportUrl(a, listingId, parseSource(source), String(form.get("url") ?? "")));
+    ({ warning, warningHost } = await setImportUrl(a, listingId, parseSource(source), String(form.get("url") ?? "")));
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Lien enregistré : il sera lu dans la minute (ou cliquez sur « Synchroniser maintenant »).", ...(warning && { warning }) };
+  // French keeps the server's wording (with its elision); other languages build it from the host.
+  const locale = requestStaffLocale();
+  if (warning && warningHost && locale !== "fr") warning = fill(T().hostWarning, { label: staffMessages(locale).sync.platform[parseSource(source)], host: warningHost });
+  return { message: T().importSaved, ...(warning && { warning }) };
 }
 
 export async function removeImportUrlAction(listingId: string, source: string): Promise<ChannelFormState> {
@@ -81,7 +90,7 @@ export async function removeImportUrlAction(listingId: string, source: string): 
     return failure(e);
   }
   refresh();
-  return { message: "Lien d'import supprimé. Les réservations déjà importées restent." };
+  return { message: T().importRemoved };
 }
 
 export async function saveBookingRulesAction(listingId: string, _prev: ChannelFormState, form: FormData): Promise<ChannelFormState> {
@@ -98,7 +107,7 @@ export async function saveBookingRulesAction(listingId: string, _prev: ChannelFo
   }
   updateTag(TAGS.availability);
   refresh();
-  return { message: "Règles enregistrées. Reportez-les aussi dans les paramètres de chaque plateforme." };
+  return { message: T().rulesSaved };
 }
 
 /** The platform's id and title of the home, to recognize its booking e-mails (lot 7b). */
@@ -111,7 +120,7 @@ export async function saveListingMappingAction(listingId: string, source: string
     return failure(e);
   }
   refresh();
-  return { message: "Correspondance enregistrée : les e-mails de cette plateforme seront rattachés à ce bien." };
+  return { message: T().mappingSaved };
 }
 
 /** A step of the connection guide ticked or unticked by hand (lot 7b). */
@@ -124,7 +133,7 @@ export async function setSetupTickAction(listingId: string, source: string, step
     return failure(e);
   }
   refresh();
-  return { message: done ? "Étape cochée." : "Étape décochée." };
+  return { message: done ? T().ticked : T().unticked };
 }
 
 /** « Synchroniser maintenant »: reads the platform's link at once, under the same lock as the worker. */
@@ -134,20 +143,20 @@ export async function syncNowAction(listingId: string, source: string): Promise<
     const a = await requireAdminAction(SYNC_PATH);
     checkIds(listingId);
     const feed = await orgFeed(a.organizationId, listingId, parseSource(source));
-    if (!feed?.importUrlEnc) throw new AppError(404, "NOT_FOUND", "Aucun lien d'import pour cette plateforme.");
+    if (!feed?.importUrlEnc) throw new AppError(404, "NOT_FOUND", T().noImport);
     await db.$transaction((tx) =>
       recordAudit(tx, { organizationId: a.organizationId, actorId: a.user.id, action: "channel.sync_requested", targetType: "channel_feed", targetId: feed.id, details: { listingId, source } }),
     );
     const r = await syncFeed(feed.id, { trigger: "MANUAL", actorId: a.user.id });
-    if (r.skipped) return { error: r.errorMessage ?? "Lecture déjà en cours." };
+    if (r.skipped) return { error: r.errorMessage ?? T().busy };
     if (r.outcome === "ERROR") {
       refresh();
-      return { error: `Lecture impossible : ${r.errorMessage}` };
+      return { error: fill(T().readFailed, { error: r.errorMessage ?? "" }) };
     }
     text =
       r.outcome === "NOT_MODIFIED"
-        ? "Calendrier lu : rien n'a changé depuis la dernière lecture."
-        : `Calendrier lu : ${r.eventsSeen} événement(s), ${r.created} créée(s), ${r.updated} modifiée(s), ${r.cancelled} annulée(s), ${r.conflicts} conflit(s).`;
+        ? T().notModified
+        : fill(T().read, { events: r.eventsSeen, created: r.created, updated: r.updated, cancelled: r.cancelled, conflicts: r.conflicts });
   } catch (e) {
     return failure(e);
   }

@@ -36,6 +36,8 @@ const switchTo = (page: Page, name: RegExp) => page.getByTestId("staff-language"
 
 test("an associé reads the dashboard in Arabic, right to left, then in English, and goes back to French", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "one account, one project (the language is the account's)");
+  // Sixteen sections, each audited with axe: longer than the default 30 s.
+  test.setTimeout(150_000);
   await signIn(page, "othman@demo.sigma.test", "/admin");
   await expect(page.getByRole("heading", { level: 1, name: "Tableau de bord" })).toBeVisible();
 
@@ -66,6 +68,13 @@ test("an associé reads the dashboard in Arabic, right to left, then in English,
     { path: "/admin/calendrier", heading: "التقويم", control: page.getByRole("navigation", { name: "الفترة" }) },
     { path: "/admin/biens", heading: "العقارات", control: page.getByRole("link", { name: "عقار جديد" }) },
     { path: "/admin/declarations", heading: "التصاريح", control: page.getByTestId("export-csv") },
+    { path: "/admin/messagerie", heading: "الرسائل", control: page.getByTestId("conversation-count") },
+    { path: "/admin/synchronisation", heading: "المزامنة", control: page.getByTestId("sync-conflicts-count") },
+    { path: "/admin/prix", heading: "الأسعار", control: page.getByTestId("rule-count") },
+    { path: "/admin/conciergerie", heading: "الكونسيرج", control: page.getByTestId("service-count") },
+    { path: "/admin/avis", heading: "التقييمات", control: page.getByRole("button", { name: "تصفية" }) },
+    { path: "/admin/utilisateurs", heading: "المستخدمون", control: page.getByTestId("user-count") },
+    { path: "/admin/parametres", heading: "الإعدادات", control: page.getByTestId("tax-warning") },
   ];
   for (const s of sections) {
     await page.goto(s.path);
@@ -88,9 +97,10 @@ test("an associé reads the dashboard in Arabic, right to left, then in English,
   await switchTo(page, /Français/);
   await expect(page.getByRole("heading", { level: 1, name: "Tableau de bord" })).toBeVisible();
   await expect(page).toHaveTitle("Tableau de bord · Espace équipe Sigma");
-  // A page not translated yet stays French, left to right.
+  // Every back-office section follows the member's language: Finances in French again, left to right.
   await page.goto("/admin/finances");
   await expect(main(page)).toHaveAttribute("lang", "fr");
+  await expect(main(page)).toHaveAttribute("dir", "ltr");
 });
 
 test("an agent uses Ma journée in Arabic on a phone, then goes back to French", async ({ page }, testInfo) => {

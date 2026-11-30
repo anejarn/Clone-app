@@ -5,6 +5,8 @@ import { isStaffLocale, plural, STAFF_LOCALES, staffDate, staffDateTime, staffLo
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { STAFF_ERRORS, staffErrorText } from "@/lib/i18n/staff/errors";
+import { STAFF_ERROR_TEMPLATES } from "@/lib/i18n/staff/errors/templates";
+import { FIELD_TEXTS, fieldErrorText } from "@/lib/i18n/staff/fields";
 import { dayHeadingText, fill } from "@/lib/i18n/staff/text";
 import { AppError } from "@/lib/server/errors";
 
@@ -115,6 +117,28 @@ describe("lib/server's errors for the team", () => {
     expect(staffErrorText("Tâche introuvable.", "en")).toBe("Task not found.");
     expect(staffErrorText("Message construit 12.", "en")).toBe("Message construit 12.");
     expect(new AppError(404, "NOT_FOUND", "Tâche introuvable.").message).toBe("Tâche introuvable.");
+  });
+
+  it("field validation messages of lib/admin/*-form.ts follow the member's language", () => {
+    expect(fieldErrorText("Titre : champ obligatoire", "en")).toBe("Title: required field");
+    expect(fieldErrorText("Adresse : 200 caractères au maximum", "ar")).toBe("العنوان: 200 حرف على الأكثر");
+    expect(fieldErrorText("Titre : champ obligatoire", "fr")).toBe("Titre : champ obligatoire");
+    expect(fieldErrorText("Message inconnu", "en")).toBe("Message inconnu");
+    for (const [k, v] of Object.entries({ ...FIELD_TEXTS.LABELS, ...FIELD_TEXTS.RESTS })) {
+      expect(placeholders(v.en), k).toEqual(placeholders(k));
+      expect(placeholders(v.ar), k).toEqual(placeholders(k));
+    }
+  });
+
+  it("messages built with values are translated from their template, values kept", () => {
+    expect(staffErrorText("12 photos au maximum par tâche.", "en")).toBe("12 photos at most per task.");
+    expect(staffErrorText("10/2026 est déjà clôturé.", "ar")).toBe("10/2026 مُقفل بالفعل.");
+    expect(staffErrorText("Ce logement accueille 4 voyageurs au maximum (adultes et enfants).", "en")).toBe("This home takes 4 guests at most (adults and children).");
+    expect(staffErrorText("12 photos au maximum par tâche.", "fr")).toBe("12 photos au maximum par tâche.");
+    for (const t of STAFF_ERROR_TEMPLATES) {
+      for (const l of STAFF_LOCALES) expect(placeholders(t[l]), `${l} ${t.fr}`).toEqual(placeholders(t.fr));
+      expect(/[؀-ۿ]/.test(t.ar), t.fr).toBe(true);
+    }
   });
 
   it("every browser-tab title is translated", () => {

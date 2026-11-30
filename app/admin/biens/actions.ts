@@ -1,5 +1,8 @@
 "use server";
 
+import { localizeFieldErrors } from "@/lib/i18n/staff/fields";
+import { requestStaffLocale } from "@/lib/server/request-locale";
+
 import { fill, staffMessages } from "@/lib/i18n/staff";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
@@ -56,7 +59,7 @@ export async function createListingAction(_prev: FormState, form: FormData): Pro
   const { organizationId } = access;
   const values = listingFormValues(form);
   const parsed = parseListingForm(values);
-  if (!parsed.ok) return { error: texts(access).fixFields, fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: texts(access).fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   let id: string;
   try {
     ({ id } = await createAdminListing(organizationId, parsed.input));
@@ -74,7 +77,7 @@ export async function updateListingAction(listingId: string, _prev: FormState, f
   if (typeof listingId !== "string" || !ID_RE.test(listingId)) return { error: texts(access).notFound };
   const values = listingFormValues(form);
   const parsed = parseListingForm(values);
-  if (!parsed.ok) return { error: texts(access).fixFields, fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: texts(access).fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   try {
     await updateAdminListing(organizationId, listingId, parsed.input);
   } catch (e) {

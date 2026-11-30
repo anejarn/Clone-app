@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { ActionForm, fieldClass, labelClass } from "@/components/quality/ActionForm";
-import { formatMad } from "@/lib/format";
+import { fill, plural, staffMad, staffMessages, staffNumber } from "@/lib/i18n/staff";
 import { bpsToPercent } from "@/lib/money";
 import { bpsToSignedPercent } from "@/lib/revenue/form";
 import { requireAdminPage } from "@/lib/server/authz";
@@ -26,57 +26,42 @@ export default function Page() {
   );
 }
 
-const PERCENT_FIELDS: { name: string; label: string }[] = [
-  { name: "highOccupancyBps", label: "Remplissage élevé à partir de (%)" },
-  { name: "highOccupancyAdjBps", label: "Ajustement si remplissage élevé (%)" },
-  { name: "lowOccupancyBps", label: "Remplissage faible jusqu'à (%)" },
-  { name: "lowOccupancyAdjBps", label: "Ajustement si remplissage faible (%)" },
-  { name: "lastMinuteAdjBps", label: "Ajustement dernière minute (%)" },
-  { name: "farFutureAdjBps", label: "Ajustement réservation lointaine (%)" },
-  { name: "gapAdjBps", label: "Ajustement nuits isolées (%)" },
-];
-const DAY_FIELDS: { name: string; label: string }[] = [
-  { name: "horizonDays", label: "Nuits suggérées (jours à partir d'aujourd'hui)" },
-  { name: "occupancyWindowDays", label: "Fenêtre du remplissage (nuits autour)" },
-  { name: "occupancyHorizonDays", label: "Remplissage pris en compte jusqu'à (jours)" },
-  { name: "lastMinuteDays", label: "Dernière minute : moins de (jours)" },
-  { name: "farFutureDays", label: "Réservation lointaine : à partir de (jours)" },
-  { name: "gapMaxNights", label: "Nuits isolées : au plus (nuits)" },
-];
+const PERCENT_FIELDS = ["highOccupancyBps", "highOccupancyAdjBps", "lowOccupancyBps", "lowOccupancyAdjBps", "lastMinuteAdjBps", "farFutureAdjBps", "gapAdjBps"] as const;
+const DAY_FIELDS = ["horizonDays", "occupancyWindowDays", "occupancyHorizonDays", "lastMinuteDays", "farFutureDays", "gapMaxNights"] as const;
 
 async function Content() {
-  const { organizationId } = await requireAdminPage("/admin/revenus");
+  const { organizationId, user } = await requireAdminPage("/admin/revenus");
+  const locale = user.locale ?? "fr";
+  const x = staffMessages(locale).revenue.home;
+  const formatMad = (c: number) => staffMad(c, locale);
   const [homes, params] = await Promise.all([revenueHomes(organizationId), revenueParams(organizationId)]);
   const pending = homes.reduce((s, h) => s + h.pending, 0);
   return (
-    <AdminPage
-      title="Gestion des revenus"
-      intro="Prix plancher convenu avec le propriétaire, prix plafond, événements locaux, remplissage, délai avant l'arrivée et nuits isolées : Sigma propose un prix par nuit, à valider, puis peut l'appliquer chaque jour en mode automatique. Les prix modifiés s'ajoutent aux « prix à reporter » sur les plateformes."
-    >
+    <AdminPage title={x.title} intro={x.intro} locale={locale}>
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
-        <ActionForm action={refreshSuggestionsAction.bind(null, "")} submit="Recalculer les suggestions" className="space-y-2" testId="refresh-all" />
-        <ActionForm action={runAutoNowAction} submit="Appliquer le mode automatique maintenant" variant="outline" className="space-y-2" testId="auto-now" />
+        <ActionForm action={refreshSuggestionsAction.bind(null, "")} submit={x.refresh} className="space-y-2" testId="refresh-all" />
+        <ActionForm action={runAutoNowAction} submit={x.autoNow} variant="outline" className="space-y-2" testId="auto-now" />
         <Link href="/admin/revenus/evenements" className="inline-flex h-9 items-center justify-center rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
-          Calendrier des événements
+          {x.events}
         </Link>
       </div>
 
       <section aria-labelledby="homes" className="rounded-lg border border-line bg-white p-4 md:p-6">
         <h2 id="homes" className="text-title-s font-semibold">
-          Logements
+          {x.homes}
         </h2>
         <p className="mt-1 text-ink-muted" data-testid="pending-total">
-          {pending} suggestion{pending > 1 ? "s" : ""} à valider
+          {plural(x.pending, pending, locale)}
         </p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[640px] text-body" data-testid="revenue-homes">
             <thead>
-              <tr className="border-b border-line text-left text-caption text-ink-muted">
-                <th className="py-2 pe-3 font-medium">Logement</th>
-                <th className="py-2 pe-3 font-medium">Prix de base</th>
-                <th className="py-2 pe-3 font-medium">Plancher – plafond</th>
-                <th className="py-2 pe-3 font-medium">Mode</th>
-                <th className="py-2 font-medium">À valider</th>
+              <tr className="border-b border-line text-start text-caption text-ink-muted">
+                <th className="py-2 pe-3 text-start font-medium">{x.listing}</th>
+                <th className="py-2 pe-3 text-start font-medium">{x.base}</th>
+                <th className="py-2 pe-3 text-start font-medium">{x.bounds}</th>
+                <th className="py-2 pe-3 text-start font-medium">{x.mode}</th>
+                <th className="py-2 text-start font-medium">{x.toValidate}</th>
               </tr>
             </thead>
             <tbody>
@@ -88,8 +73,8 @@ async function Content() {
                     </Link>
                   </td>
                   <td className="py-2 pe-3">{formatMad(h.priceCents)}</td>
-                  <td className="py-2 pe-3">{h.managed ? `${formatMad(h.managed.floorCents)} – ${formatMad(h.managed.ceilingCents)}` : <span className="text-ink-muted">À configurer</span>}</td>
-                  <td className="py-2 pe-3">{h.managed ? (h.managed.mode === "AUTO" ? `Automatique (±${bpsToPercent(h.managed.maxDailyChangeBps)} %/jour)` : "Suggestions à valider") : "—"}</td>
+                  <td className="py-2 pe-3">{h.managed ? `${formatMad(h.managed.floorCents)} – ${formatMad(h.managed.ceilingCents)}` : <span className="text-ink-muted">{x.toSetUp}</span>}</td>
+                  <td className="py-2 pe-3">{h.managed ? (h.managed.mode === "AUTO" ? fill(x.auto, { rate: staffNumber(bpsToPercent(h.managed.maxDailyChangeBps), locale) }) : x.suggest) : "—"}</td>
                   <td className="py-2">{h.managed ? h.pending : "—"}</td>
                 </tr>
               ))}
@@ -100,36 +85,34 @@ async function Content() {
 
       <section aria-labelledby="params" className="mt-6 rounded-lg border border-line bg-white p-4 md:p-6">
         <h2 id="params" className="text-title-s font-semibold">
-          Paramètres de l&apos;agence
+          {x.params}
         </h2>
-        <p className="mt-1 text-caption text-ink-muted">
-          Ordre de calcul : événement (un seul par nuit, le plus fort), remplissage, délai avant l&apos;arrivée, nuits isolées. Les pourcentages s&apos;additionnent, le prix est arrondi au dirham puis ramené entre le plancher et le plafond du logement.
-        </p>
-        <ActionForm action={saveRevenueParamsAction} submit="Enregistrer les paramètres" className="mt-4 space-y-4" testId="revenue-params">
+        <p className="mt-1 text-caption text-ink-muted">{x.paramsHelp}</p>
+        <ActionForm action={saveRevenueParamsAction} submit={x.saveParams} className="mt-4 space-y-4" testId="revenue-params">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {PERCENT_FIELDS.map((f) => (
-              <label key={f.name} className="block">
-                <span className={labelClass}>{f.label}</span>
-                <input name={f.name} defaultValue={bpsToSignedPercent(params[f.name as keyof typeof params] as number)} inputMode="decimal" className={fieldClass} />
+              <label key={f} className="block">
+                <span className={labelClass}>{x.fields[f]}</span>
+                <input name={f} defaultValue={bpsToSignedPercent(params[f] as number)} inputMode="decimal" className={fieldClass} />
               </label>
             ))}
             {DAY_FIELDS.map((f) => (
-              <label key={f.name} className="block">
-                <span className={labelClass}>{f.label}</span>
-                <input name={f.name} defaultValue={String(params[f.name as keyof typeof params])} inputMode="numeric" className={fieldClass} />
+              <label key={f} className="block">
+                <span className={labelClass}>{x.fields[f]}</span>
+                <input name={f} defaultValue={String(params[f])} inputMode="numeric" className={fieldClass} />
               </label>
             ))}
             <label className="block">
-              <span className={labelClass}>Remplissage mesuré sur</span>
+              <span className={labelClass}>{x.scope}</span>
               <select name="occupancyScope" defaultValue={params.occupancyScope} className={fieldClass}>
-                <option value="HOME">Le logement</option>
-                <option value="ORGANIZATION">Tous les logements de l&apos;agence</option>
+                <option value="HOME">{x.scopeHome}</option>
+                <option value="ORGANIZATION">{x.scopeOrg}</option>
               </select>
             </label>
           </div>
           <label className="flex items-center gap-2">
             <input type="checkbox" name="gapMinStay" defaultChecked={params.gapMinStay} className="size-5" />
-            Nuits isolées : réduire le séjour minimum à la longueur du trou
+            {x.gapMinStay}
           </label>
         </ActionForm>
       </section>

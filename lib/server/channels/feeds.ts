@@ -73,6 +73,8 @@ export interface FeedView {
   importHost: string | null;
   health: FeedHealth;
   lastSuccessAt: Date | null;
+  /** When the platform last fetched Sigma's export link (the checklist's « export pasted »). */
+  exportLastReadAt: Date | null;
   lastSyncAt: Date | null;
   lastStatus: ChannelSyncOutcome | null;
   lastError: string | null;
@@ -116,6 +118,7 @@ export async function listingChannels(organizationId: string, listingId: string,
       importHost: f?.importHost ?? null,
       health: f ? feedHealth(f, now) : "NONE",
       lastSuccessAt: f?.lastSuccessAt ?? null,
+      exportLastReadAt: f?.exportLastReadAt ?? null,
       lastSyncAt: f?.lastSyncAt ?? null,
       lastStatus: f?.lastStatus ?? null,
       lastError: f?.lastError ?? null,
@@ -183,12 +186,13 @@ export async function revokeExportLink(actor: Authorized, listingId: string, sou
  * Saves the platform's iCal link of a home (encrypted), to be read by the worker within the minute. Returns a warning
  * when the link's host isn't one of the platform's (saved all the same: platforms change domains).
  */
-export async function setImportUrl(actor: Authorized, listingId: string, source: PlatformSource, rawUrl: string): Promise<{ warning: string | null; feedId: string }> {
+export async function setImportUrl(actor: Authorized, listingId: string, source: PlatformSource, rawUrl: string): Promise<{ warning: string | null; warningHost: string | null; feedId: string }> {
   const { organizationId } = actor;
   const check = validateFeedUrl(rawUrl, { allowPrivate: allowPrivateFromEnv() });
   if (!check.ok) throw new AppError(422, "INVALID_URL", check.error);
   const p = platform(source);
   const host = check.url.hostname.toLowerCase().slice(0, 253);
+  const warningHost = hostMatches(p, host) ? null : host;
   const warning = hostMatches(p, host) ? null : `Ce lien ne semble pas venir ${/^[aeiouy]/i.test(p.label) ? "d'" : "de "}${p.label} (${host}) : vérifiez qu'il est collé sur la bonne plateforme.`;
   return db.$transaction(async (tx) => {
     await homeOf(tx, organizationId, listingId);
@@ -212,7 +216,7 @@ export async function setImportUrl(actor: Authorized, listingId: string, source:
       },
     });
     await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "channel.import_url_set", targetType: "listing", targetId: listingId, details: { source, host, replaced: !!feed.importUrlEnc } });
-    return { warning, feedId: feed.id };
+    return { warning, warningHost, feedId: feed.id };
   });
 }
 

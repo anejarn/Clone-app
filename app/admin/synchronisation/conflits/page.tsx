@@ -3,9 +3,8 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { ConflictActions } from "@/components/admin/channels/ChannelForms";
 import { SyncTabs } from "@/components/admin/channels/SyncTabs";
-import { SOURCE_LABEL } from "@/lib/admin/booking-sources";
-import { RESOLUTION_LABEL } from "@/lib/admin/channels";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { fill, staffDate, staffDateTime, staffMessages } from "@/lib/i18n/staff";
+import { isolate } from "@/lib/i18n/staff/text";
 import { requireAdminPage } from "@/lib/server/authz";
 import { listConflicts, syncAlerts } from "@/lib/server/channels/conflicts";
 import { staffTitle } from "@/lib/server/staff-metadata";
@@ -21,28 +20,34 @@ export default function Page() {
   );
 }
 
-const day = (s: string) => formatDate(new Date(`${s}T00:00:00Z`));
-
 async function Content() {
-  const { organizationId } = await requireAdminPage("/admin/synchronisation");
+  const { organizationId, user } = await requireAdminPage("/admin/synchronisation");
+  const locale = user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const s = st.sync;
+  const x = s.conflicts;
+  const src = st.bookings.source;
+  const day = (d: string) => staffDate(new Date(`${d}T00:00:00Z`), locale);
+  const dt = (d: Date) => staffDateTime(d, locale);
   const [open, resolved, alerts] = await Promise.all([listConflicts(organizationId, { status: "OPEN" }), listConflicts(organizationId, { status: "RESOLVED", take: 30 }), syncAlerts(organizationId)]);
   return (
     <AdminPage
-      title="Conflits de réservation"
+      title={st.titles["Conflits de réservation"]}
+      locale={locale}
       intro={
         <>
           <Link href="/admin/synchronisation" className="underline underline-offset-2">
-            Synchronisation
-          </Link>{" "}
-          · deux réservations sur les mêmes nuits. La réservation importée attend ici ; ses nuits sont déjà bloquées sur les autres plateformes.
+            {st.titles["Synchronisation"]}
+          </Link>
+          {x.intro}
         </>
       }
     >
-      <SyncTabs current="conflits" alerts={alerts} />
+      <SyncTabs current="conflits" alerts={alerts} t={s.tabs} />
       <div className="space-y-6">
         {open.length === 0 ? (
           <p className="rounded-lg border border-line bg-white p-4 text-ink-muted" data-testid="no-conflicts">
-            Aucun conflit ouvert.
+            {x.none}
           </p>
         ) : (
           <ul className="space-y-3" data-testid="open-conflicts">
@@ -54,27 +59,32 @@ async function Content() {
                   </Link>
                 </p>
                 <p className="mt-1">
-                  {c.origin === "EMAIL" ? "E-mail" : "Import"} {SOURCE_LABEL[c.source]}
-                  {c.block ? " (dates bloquées)" : ""} du <strong>{day(c.checkIn)}</strong> au <strong>{day(c.checkOut)}</strong> · réf. {c.externalRef}
+                  {fill(c.origin === "EMAIL" ? x.email : x.import, { source: src[c.source] })}
+                  {c.block ? x.blocked : ""}
+                  {x.from}
+                  <strong>{day(c.checkIn)}</strong>
+                  {x.to}
+                  <strong>{day(c.checkOut)}</strong>
+                  {fill(x.ref, { ref: isolate(c.externalRef, locale) })}
                 </p>
                 <p className="mt-1">
-                  En conflit avec{" "}
+                  {x.against}
                   {c.blockingBookingId ? (
                     <Link href={`/admin/reservations/${c.blockingBookingId}`} className="font-semibold underline underline-offset-2">
-                      {SOURCE_LABEL[c.blockingSource]}
+                      {src[c.blockingSource]}
                       {c.blockingRef ? ` (${c.blockingRef})` : ""}
                     </Link>
                   ) : (
-                    SOURCE_LABEL[c.blockingSource]
-                  )}{" "}
-                  du {day(c.blockingCheckIn)} au {day(c.blockingCheckOut)}
+                    src[c.blockingSource]
+                  )}
+                  {fill(x.stay, { from: day(c.blockingCheckIn), to: day(c.blockingCheckOut) })}
                 </p>
                 <p className="mt-1 text-caption text-ink-muted">
-                  Détecté le {formatDateTime(c.detectedAt)} · vu pour la dernière fois le {formatDateTime(c.lastSeenAt)}
-                  {c.blockingSource !== "DIRECT" && c.blockingSource !== "OWNER" && ` · si vous annulez la réservation ${SOURCE_LABEL[c.blockingSource]}, annulez-la aussi sur la plateforme`}
+                  {fill(x.detected, { detected: dt(c.detectedAt), seen: dt(c.lastSeenAt) })}
+                  {c.blockingSource !== "DIRECT" && c.blockingSource !== "OWNER" && fill(x.cancelToo, { source: src[c.blockingSource] })}
                 </p>
                 <div className="mt-3">
-                  <ConflictActions conflictId={c.id} canReplace />
+                  <ConflictActions conflictId={c.id} canReplace t={s.forms} />
                 </div>
               </li>
             ))}
@@ -82,19 +92,20 @@ async function Content() {
         )}
         <section aria-labelledby="resolved-title">
           <h2 id="resolved-title" className="mb-3 text-title-s font-semibold">
-            Conflits résolus récemment
+            {x.resolved}
           </h2>
           {resolved.length === 0 ? (
-            <p className="text-ink-muted">Aucun.</p>
+            <p className="text-ink-muted">{x.noneResolved}</p>
           ) : (
             <ul className="divide-y divide-line rounded-lg border border-line bg-white">
               {resolved.map((c) => (
                 <li key={c.id} className="px-4 py-3">
                   <p className="font-medium">
-                    {c.listingTitle} · {SOURCE_LABEL[c.source]} du {day(c.checkIn)} au {day(c.checkOut)}
+                    {c.listingTitle} · {src[c.source]}
+                    {fill(x.stay, { from: day(c.checkIn), to: day(c.checkOut) })}
                   </p>
                   <p className="text-caption text-ink-muted">
-                    {c.resolution ? RESOLUTION_LABEL[c.resolution] : ""} · {c.resolvedAt ? formatDateTime(c.resolvedAt) : ""}
+                    {c.resolution ? s.resolution[c.resolution] : ""} · {c.resolvedAt ? dt(c.resolvedAt) : ""}
                   </p>
                 </li>
               ))}

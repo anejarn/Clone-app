@@ -27,12 +27,10 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         <AdminChrome />
       </Suspense>
       <div className="min-w-0 flex-1">
-        {/* Double bookings and broken platform calendars (Lot 7), for the associés. */}
-        <div lang="fr" dir="ltr">
-          <Suspense fallback={null}>
-            <SyncBanner />
-          </Suspense>
-        </div>
+        {/* Double bookings and broken platform calendars (Lot 7), for the associés, in their language. */}
+        <Suspense fallback={null}>
+          <SyncBanner />
+        </Suspense>
         {children}
       </div>
     </div>

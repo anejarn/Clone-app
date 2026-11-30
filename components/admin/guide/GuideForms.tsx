@@ -749,14 +749,15 @@ export function GuideLinkCard({ bookingId, view, t, locale }: { bookingId: strin
 
 // ---------- Task: codes for the agent ----------
 
-export function TaskCodes({ taskId }: { taskId: string }) {
+/** The access codes of a task's home (Mes tâches), texts in the member's language (lib/i18n/staff `myTasks.codes`). */
+export function TaskCodes({ taskId, t, kinds }: { taskId: string; t: StaffMessages["myTasks"]["codes"]; kinds: Record<string, string> }) {
   const [pending, start] = useTransition();
   const [secrets, setSecrets] = useState<RevealedSecrets | null>(null);
   const [error, setError] = useState<string | null>(null);
   return (
     <section className={`${card} space-y-3`} aria-labelledby="task-codes-title" data-testid="task-codes">
       <h2 id="task-codes-title" className="text-title-s font-semibold">
-        Codes d&apos;accès du logement
+        {t.title}
       </h2>
       {error && (
         <p role="alert" className="text-error">
@@ -765,28 +766,34 @@ export function TaskCodes({ taskId }: { taskId: string }) {
       )}
       {secrets ? (
         <div className="space-y-2">
-          {secrets.codes.length === 0 && !secrets.wifiPassword && <p className="text-ink-muted">Aucun code enregistré pour ce logement.</p>}
+          {secrets.codes.length === 0 && !secrets.wifiPassword && <p className="text-ink-muted">{t.none}</p>}
           <ul className="space-y-1">
             {secrets.codes.map((c) => (
               <li key={c.id}>
-                {ACCESS_CODE_KIND_LABEL[c.kind]}
-                {c.label && ` (${c.label})`} : <span className="font-mono font-semibold">{c.value ?? "illisible"}</span>
+                {kinds[c.kind] ?? ACCESS_CODE_KIND_LABEL[c.kind]}
+                {c.label && ` (${c.label})`} :{" "}
+                <span className="font-mono font-semibold" dir="ltr">
+                  {c.value ?? t.unreadable}
+                </span>
               </li>
             ))}
             {secrets.wifiPassword && (
               <li>
-                Wi-Fi « {secrets.wifiName ?? "—"} » : <span className="font-mono font-semibold">{secrets.wifiPassword}</span>
+                {fill(t.wifi, { name: secrets.wifiName ?? "—" })}
+                <span className="font-mono font-semibold" dir="ltr">
+                  {secrets.wifiPassword}
+                </span>
               </li>
             )}
           </ul>
           <Button type="button" variant="outline" size="sm" onClick={() => setSecrets(null)}>
             <EyeOff className="size-4" aria-hidden="true" />
-            Masquer
+            {t.hide}
           </Button>
         </div>
       ) : (
         <>
-          <p className="text-ink-muted">Visibles pour les tâches qui vous sont confiées aujourd&apos;hui ou demain. Chaque affichage est enregistré.</p>
+          <p className="text-ink-muted">{t.help}</p>
           <Button
             type="button"
             variant="outline"
@@ -801,7 +808,7 @@ export function TaskCodes({ taskId }: { taskId: string }) {
             }
           >
             <Eye className="size-4" aria-hidden="true" />
-            Afficher les codes
+            {t.show}
           </Button>
         </>
       )}

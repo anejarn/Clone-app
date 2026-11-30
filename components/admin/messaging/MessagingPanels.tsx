@@ -25,11 +25,18 @@ import type { TicketSuggestion } from "@/lib/ai/prompts";
 import { Feedback } from "@/components/admin/guide/GuideForms";
 import type { ChannelCapabilities, ManualRoute } from "@/lib/channels/messaging/types";
 import type { AutoMessageTrigger, ConversationStatus, MessageChannel, TemplateChannel } from "@/lib/generated/prisma/enums";
-import { CHANNEL_LABEL, TEMPLATE_CHANNEL_LABEL, TRIGGER_LABEL, TRIGGERS } from "@/lib/messaging/labels";
-import { PLACEHOLDERS, PLACEHOLDER_LABEL } from "@/lib/messaging/template";
-import { LANGUAGE_LABEL, TRANSLATION_LANGUAGES } from "@/lib/translation";
+import type { StaffMessages } from "@/lib/i18n/staff";
+import { fill } from "@/lib/i18n/staff/text";
+import { TRIGGERS } from "@/lib/messaging/labels";
+import { PLACEHOLDERS } from "@/lib/messaging/template";
+import { TRANSLATION_LANGUAGES } from "@/lib/translation";
 
-/** Client panels of the Messagerie (Lot 8). Every action checks access again on the server. */
+/**
+ * Client panels of the Messagerie (Lot 8). Every action checks access again on the server. Their texts come from the
+ * page, in the member's language (lib/i18n/staff `messaging.panels`).
+ */
+type P = StaffMessages["messaging"]["panels"];
+type M = StaffMessages["messaging"];
 
 const input =
   "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-[invalid=true]:border-error";
@@ -54,7 +61,7 @@ export interface ManualLinks {
  * A message waiting to be sent by hand: one click to open WhatsApp (wa.me) or the mailbox (mailto:), or to copy the
  * text for a platform's app; then « Marquer envoyé ». Nothing leaves Sigma by itself: no provider is chosen.
  */
-export function ManualSend({ messageId, channel, links, text }: { messageId: string; channel: MessageChannel; links: ManualLinks; text: string }) {
+export function ManualSend({ messageId, channel, links, text, t, channelLabel }: { messageId: string; channel: MessageChannel; links: ManualLinks; text: string; t: P["manual"]; channelLabel: string }) {
   const { pending, state, run } = useRun();
   const [copied, setCopied] = useState(false);
   const route: ManualRoute = links.route ?? "copy";
@@ -64,7 +71,7 @@ export function ManualSend({ messageId, channel, links, text }: { messageId: str
       setCopied(true);
     } catch {
       setCopied(false);
-      window.prompt("Copiez le message :", text);
+      window.prompt(t.copyPrompt, text);
     }
   };
   return (
@@ -74,27 +81,27 @@ export function ManualSend({ messageId, channel, links, text }: { messageId: str
         {links.whatsapp && (
           <a href={links.whatsapp} target="_blank" rel="noreferrer noopener" className={primary} data-testid="open-whatsapp">
             <MessageCircle className="size-4" aria-hidden="true" />
-            Ouvrir WhatsApp
+            {t.openWhatsapp}
           </a>
         )}
         {links.mailto && (
           <a href={links.mailto} className={primary} data-testid="open-mailto">
             <Mail className="size-4" aria-hidden="true" />
-            Ouvrir l&apos;e-mail
+            {t.openEmail}
           </a>
         )}
         <button type="button" onClick={copy} className={secondary} data-testid="copy-message">
           {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-          {copied ? "Copié" : "Copier"}
+          {copied ? t.copied : t.copy}
         </button>
         <button type="button" disabled={pending} onClick={() => run(() => markSentAction(messageId, route))} className={secondary} data-testid="mark-sent">
           <Send className="size-4" aria-hidden="true" />
-          Marquer envoyé
+          {t.markSent}
         </button>
       </div>
-      {channel === "WHATSAPP" && !links.whatsapp && <p className="text-caption text-ink-muted">Pas de numéro de téléphone utilisable : copiez le message.</p>}
-      {channel === "EMAIL" && !links.mailto && <p className="text-caption text-ink-muted">Pas d&apos;adresse e-mail : copiez le message.</p>}
-      {links.route === "copy" && <p className="text-caption text-ink-muted">À coller dans la messagerie {CHANNEL_LABEL[channel]} (sans API officielle, Sigma ne peut pas l&apos;envoyer).</p>}
+      {channel === "WHATSAPP" && !links.whatsapp && <p className="text-caption text-ink-muted">{t.noPhone}</p>}
+      {channel === "EMAIL" && !links.mailto && <p className="text-caption text-ink-muted">{t.noEmail}</p>}
+      {links.route === "copy" && <p className="text-caption text-ink-muted">{fill(t.paste, { channel: channelLabel })}</p>}
     </div>
   );
 }
@@ -107,7 +114,8 @@ export interface ComposerTemplate {
   missing: string[];
 }
 
-export function Composer(props: { conversationId: string; capabilities: ChannelCapabilities[]; channels: MessageChannel[]; defaultChannel: MessageChannel; templates: ComposerTemplate[] }) {
+export function Composer(props: { conversationId: string; capabilities: ChannelCapabilities[]; channels: MessageChannel[]; defaultChannel: MessageChannel; templates: ComposerTemplate[]; t: P["composer"]; channelLabels: M["channel"] }) {
+  const t = props.t;
   const [state, action, pending] = useActionState<MessagingState, FormData>(sendReplyAction.bind(null, props.conversationId), {});
   const [channel, setChannel] = useState<MessageChannel>((state.values?.channel as MessageChannel) ?? props.defaultChannel);
   const [text, setText] = useState(state.values?.text ?? "");
@@ -130,18 +138,18 @@ export function Composer(props: { conversationId: string; capabilities: ChannelC
   return (
     <form ref={formRef} action={action} noValidate className={`${card} space-y-3`} aria-labelledby="composer-title" data-testid="composer">
       <h2 id="composer-title" className="text-title-s font-semibold">
-        Répondre
+        {t.title}
       </h2>
       <Feedback state={state} />
       <div className="grid gap-3 md:grid-cols-2">
         <div>
           <label htmlFor={ids.channel} className="mb-1 block text-micro font-medium">
-            Canal
+            {t.channel}
           </label>
           <select id={ids.channel} name="channel" value={channel} onChange={(ev) => setChannel(ev.target.value as MessageChannel)} className={input} aria-invalid={e.channel ? true : undefined}>
             {props.channels.map((c) => (
               <option key={c} value={c}>
-                {CHANNEL_LABEL[c]}
+                {props.channelLabels[c]}
               </option>
             ))}
           </select>
@@ -149,24 +157,24 @@ export function Composer(props: { conversationId: string; capabilities: ChannelC
         {props.templates.length > 0 && (
           <div>
             <label htmlFor={ids.template} className="mb-1 block text-micro font-medium">
-              Modèle
+              {t.template}
             </label>
             <select
               id={ids.template}
               defaultValue=""
               className={input}
               onChange={(ev) => {
-                const t = props.templates.find((x) => x.id === ev.target.value);
-                if (!t) return;
-                setText(t.text);
-                setSubject(t.subject);
-                setMissing(t.missing);
+                const tp = props.templates.find((x) => x.id === ev.target.value);
+                if (!tp) return;
+                setText(tp.text);
+                setSubject(tp.subject);
+                setMissing(tp.missing);
               }}
             >
-              <option value="">Choisir un modèle…</option>
-              {props.templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
+              <option value="">{t.chooseTemplate}</option>
+              {props.templates.map((tp) => (
+                <option key={tp.id} value={tp.id}>
+                  {tp.name}
                 </option>
               ))}
             </select>
@@ -175,35 +183,35 @@ export function Composer(props: { conversationId: string; capabilities: ChannelC
       </div>
       {caps && (
         <p className={`rounded-sm p-3 text-caption ${caps.canSend ? "bg-brand-tint text-brand-deep" : "bg-surface-2 text-ink"}`} data-testid="delivery-route">
-          <strong>Livraison : </strong>
+          <strong>{t.delivery}</strong>
           {caps.status}
         </p>
       )}
-      {missing.length > 0 && <p className="text-caption text-error">Champs sans valeur pour ce séjour : {missing.join(", ")}. Complétez le texte avant d&apos;envoyer.</p>}
+      {missing.length > 0 && <p className="text-caption text-error">{fill(t.missing, { fields: missing.join(", ") })}</p>}
       {channel === "EMAIL" && (
         <div>
           <label htmlFor={ids.subject} className="mb-1 block text-micro font-medium">
-            Objet
+            {t.subject}
           </label>
           <input id={ids.subject} name="subject" value={subject} onChange={(ev) => setSubject(ev.target.value)} maxLength={200} className={input} />
         </div>
       )}
       <div>
         <label htmlFor={ids.text} className="mb-1 block text-micro font-medium">
-          Message
+          {t.message}
         </label>
         <textarea id={ids.text} name="text" rows={6} value={text} onChange={(ev) => setText(ev.target.value)} maxLength={8000} className={area} aria-invalid={e.text ? true : undefined} />
         {e.text && <p className="mt-1 text-caption text-error">{e.text}</p>}
       </div>
       <button type="submit" disabled={pending} className={primary}>
         <Send className="size-4" aria-hidden="true" />
-        Envoyer
+        {t.send}
       </button>
     </form>
   );
 }
 
-export function NoteForm({ conversationId }: { conversationId: string }) {
+export function NoteForm({ conversationId, t }: { conversationId: string; t: P["note"] }) {
   const [state, action, pending] = useActionState<MessagingState, FormData>(addNoteAction.bind(null, conversationId), {});
   const id = useId();
   const ref = useRef<HTMLFormElement>(null);
@@ -213,33 +221,29 @@ export function NoteForm({ conversationId }: { conversationId: string }) {
   return (
     <form ref={ref} action={action} className={`${card} space-y-3`} data-testid="note-form">
       <label htmlFor={id} className="block text-title-s font-semibold">
-        Note interne
+        {t.title}
       </label>
-      <p className="text-caption text-ink-muted">Visible par l&apos;équipe seulement, jamais envoyée au voyageur.</p>
+      <p className="text-caption text-ink-muted">{t.text}</p>
       <Feedback state={state} />
       <textarea id={id} name="note" rows={3} maxLength={4000} className={area} />
       <button type="submit" disabled={pending} className={secondary}>
-        Ajouter la note
+        {t.add}
       </button>
     </form>
   );
 }
 
-const STATUS_ACTIONS: { to: ConversationStatus; label: string }[] = [
-  { to: "OPEN", label: "Rouvrir" },
-  { to: "PENDING", label: "Mettre en attente" },
-  { to: "CLOSED", label: "Fermer la conversation" },
-];
+const STATUS_ACTIONS: ConversationStatus[] = ["OPEN", "PENDING", "CLOSED"];
 
-export function ConversationStatusButtons({ conversationId, status }: { conversationId: string; status: ConversationStatus }) {
+export function ConversationStatusButtons({ conversationId, status, t }: { conversationId: string; status: ConversationStatus; t: P["statusActions"] }) {
   const { pending, state, run } = useRun();
   return (
     <div className="space-y-2">
       <Feedback state={state} />
       <div className="flex flex-wrap gap-2">
-        {STATUS_ACTIONS.filter((s) => s.to !== status).map((s) => (
-          <button key={s.to} type="button" disabled={pending} onClick={() => run(() => setConversationStatusAction(conversationId, s.to))} className={secondary}>
-            {s.label}
+        {STATUS_ACTIONS.filter((s) => s !== status).map((s) => (
+          <button key={s} type="button" disabled={pending} onClick={() => run(() => setConversationStatusAction(conversationId, s))} className={secondary}>
+            {t[s]}
           </button>
         ))}
       </div>
@@ -247,18 +251,18 @@ export function ConversationStatusButtons({ conversationId, status }: { conversa
   );
 }
 
-export function AssignForm({ conversationId, assigneeId, admins }: { conversationId: string; assigneeId: string | null; admins: { id: string; name: string }[] }) {
+export function AssignForm({ conversationId, assigneeId, admins, t }: { conversationId: string; assigneeId: string | null; admins: { id: string; name: string }[]; t: P["assign"] }) {
   const [state, action, pending] = useActionState<MessagingState, FormData>(assignConversationAction.bind(null, conversationId), {});
   const id = useId();
   return (
     <form action={action} className="space-y-2">
       <Feedback state={state} />
       <label htmlFor={id} className="block text-micro font-medium">
-        Chargé de la conversation
+        {t.label}
       </label>
       <div className="flex gap-2">
         <select id={id} name="assigneeId" defaultValue={assigneeId ?? ""} className={input}>
-          <option value="">Personne</option>
+          <option value="">{t.nobody}</option>
           {admins.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -266,7 +270,7 @@ export function AssignForm({ conversationId, assigneeId, admins }: { conversatio
           ))}
         </select>
         <button type="submit" disabled={pending} className={secondary}>
-          Attribuer
+          {t.submit}
         </button>
       </div>
     </form>
@@ -285,39 +289,35 @@ export function MarkRead({ conversationId, unread }: { conversationId: string; u
   return null;
 }
 
-export function TranslationForm({ messageId, translation, translationLanguage, ai = false }: { messageId: string; translation: string | null; translationLanguage: string | null; ai?: boolean }) {
+export function TranslationForm({ messageId, translation, translationLanguage, ai = false, t, languages }: { messageId: string; translation: string | null; translationLanguage: string | null; ai?: boolean; t: P["translation"]; languages: M["languages"] }) {
   const [state, action, pending] = useActionState<MessagingState, FormData>(translateAction.bind(null, messageId), {});
   const ids = { lang: useId(), text: useId() };
   return (
     <details className="mt-2 text-caption">
-      <summary className="cursor-pointer font-semibold underline underline-offset-2">{translation ? "Modifier la traduction" : "Traduction"}</summary>
+      <summary className="cursor-pointer font-semibold underline underline-offset-2">{translation ? t.edit : t.title}</summary>
       <form action={action} className="mt-2 space-y-2">
         <Feedback state={state} />
-        <p className="text-ink-muted">
-          {ai
-            ? "Traduisez par IA (texte envoyé sans noms, téléphones, e-mails, adresses ni codes) ou saisissez la traduction à la main ; elle est enregistrée chiffrée avec le message."
-            : "Aucun service de traduction n'est branché (IA désactivée) : saisissez la traduction à la main, elle est enregistrée chiffrée avec le message."}
-        </p>
+        <p className="text-ink-muted">{ai ? t.ai : t.noAi}</p>
         <label htmlFor={ids.lang} className="block font-medium">
-          Langue de la traduction
+          {t.language}
         </label>
         <select id={ids.lang} name="language" defaultValue={translationLanguage ?? "fr"} className={input}>
           {TRANSLATION_LANGUAGES.map((l) => (
             <option key={l} value={l}>
-              {LANGUAGE_LABEL[l]}
+              {languages[l]}
             </option>
           ))}
         </select>
         <label htmlFor={ids.text} className="block font-medium">
-          Traduction
+          {t.text}
         </label>
         <textarea id={ids.text} name="translation" rows={3} defaultValue={translation ?? ""} maxLength={8000} className={area} />
         <div className="flex flex-wrap gap-2">
           <button type="submit" name="intent" value="manual" disabled={pending} className={secondary}>
-            Enregistrer la traduction
+            {t.save}
           </button>
           <button type="submit" name="intent" value="auto" disabled={pending} className={secondary} data-testid="translate-auto">
-            {ai ? "Traduire par IA" : "Traduire automatiquement"}
+            {ai ? t.translateAi : t.translateAuto}
           </button>
         </div>
       </form>
@@ -325,11 +325,16 @@ export function TranslationForm({ messageId, translation, translationLanguage, a
   );
 }
 
-const TICKET_CATEGORY: Record<string, string> = { PLUMBING: "Plomberie", ELECTRICITY: "Électricité", AIR_CONDITIONING: "Climatisation", APPLIANCE: "Électroménager", LOCK: "Serrure", OTHER: "Autre" };
-const TICKET_PRIORITY: Record<string, string> = { LOW: "Basse", NORMAL: "Normale", HIGH: "Haute", URGENT: "Urgente" };
-
 /** Lot 13e: « Proposer une panne (IA) » on a guest's message, then a form the associé checks before creating it. */
-export function TicketFromMessage({ messageId, listings }: { messageId: string; listings: { id: string; title: string }[] }) {
+export function TicketFromMessage(props: {
+  messageId: string;
+  listings: { id: string; title: string }[];
+  t: P["ticket"];
+  labels: { category: string; priority: string };
+  categories: Record<string, string>;
+  priorities: Record<string, string>;
+}) {
+  const { messageId, listings, t } = props;
   const [suggestion, setSuggestion] = useState<TicketSuggestion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asking, startAsk] = useTransition();
@@ -341,7 +346,7 @@ export function TicketFromMessage({ messageId, listings }: { messageId: string; 
         {state.message}{" "}
         {state.sentId && (
           <a href={`/admin/pannes/${state.sentId}`} className="underline underline-offset-2">
-            Voir la panne
+            {t.seeTicket}
           </a>
         )}
       </p>
@@ -360,11 +365,11 @@ export function TicketFromMessage({ messageId, listings }: { messageId: string; 
               setError(null);
               const r = await suggestTicketAction(messageId);
               if (r.suggestion) setSuggestion(r.suggestion);
-              else setError(r.error ?? "Suggestion impossible.");
+              else setError(r.error ?? t.impossible);
             })
           }
         >
-          {asking ? "Analyse…" : "Proposer une panne (IA)"}
+          {asking ? t.analysing : t.suggest}
         </button>
       )}
       {error && (
@@ -374,18 +379,18 @@ export function TicketFromMessage({ messageId, listings }: { messageId: string; 
       )}
       {suggestion && !suggestion.problem && (
         <p className="mt-1 text-ink-muted" data-testid="no-ticket-suggested">
-          L&apos;IA ne voit pas de panne dans ce message. Vous pouvez en créer une depuis Pannes.
+          {t.none}
         </p>
       )}
       {suggestion?.problem && (
         <form action={action} className="mt-2 space-y-2 rounded-md border border-line bg-white p-3" data-testid="ticket-suggestion">
           <Feedback state={state} />
-          <p className="font-semibold">Panne proposée par l&apos;IA : vérifiez avant de créer</p>
+          <p className="font-semibold">{t.check}</p>
           <label htmlFor={ids.listing} className="block font-medium">
-            Logement
+            {t.listing}
           </label>
           <select id={ids.listing} name="listingId" defaultValue={suggestion.listingId ?? ""} className={input}>
-            <option value="">Choisir…</option>
+            <option value="">{t.choose}</option>
             {listings.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.title}
@@ -393,20 +398,20 @@ export function TicketFromMessage({ messageId, listings }: { messageId: string; 
             ))}
           </select>
           <label htmlFor={ids.title} className="block font-medium">
-            Titre
+            {t.title}
           </label>
           <input id={ids.title} name="title" defaultValue={suggestion.title} maxLength={120} className={input} />
           <label htmlFor={ids.description} className="block font-medium">
-            Description
+            {t.description}
           </label>
           <textarea id={ids.description} name="description" defaultValue={suggestion.description} rows={3} maxLength={4000} className={area} />
           <div className="grid gap-2 sm:grid-cols-2">
             <div>
               <label htmlFor={ids.category} className="block font-medium">
-                Catégorie
+                {props.labels.category}
               </label>
               <select id={ids.category} name="category" defaultValue={suggestion.category} className={input}>
-                {Object.entries(TICKET_CATEGORY).map(([k, v]) => (
+                {Object.entries(props.categories).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
                   </option>
@@ -415,10 +420,10 @@ export function TicketFromMessage({ messageId, listings }: { messageId: string; 
             </div>
             <div>
               <label htmlFor={ids.priority} className="block font-medium">
-                Priorité
+                {props.labels.priority}
               </label>
               <select id={ids.priority} name="priority" defaultValue={suggestion.priority} className={input}>
-                {Object.entries(TICKET_PRIORITY).map(([k, v]) => (
+                {Object.entries(props.priorities).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
                   </option>
@@ -428,10 +433,10 @@ export function TicketFromMessage({ messageId, listings }: { messageId: string; 
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={pending} className={secondary} data-testid="create-ticket">
-              Créer la panne
+              {t.create}
             </button>
             <button type="button" className={secondary} onClick={() => setSuggestion(null)}>
-              Annuler
+              {t.cancel}
             </button>
           </div>
         </form>
@@ -440,56 +445,56 @@ export function TicketFromMessage({ messageId, listings }: { messageId: string; 
   );
 }
 
-export function UpcomingActions({ autoMessageId }: { autoMessageId: string }) {
+export function UpcomingActions({ autoMessageId, t }: { autoMessageId: string; t: P["upcoming"] }) {
   const { pending, state, run } = useRun();
   return (
     <div className="space-y-2">
       <Feedback state={state} />
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={pending} onClick={() => run(() => prepareAutoMessageAction(autoMessageId))} className={secondary} data-testid="prepare-now">
-          Préparer maintenant
+          {t.prepare}
         </button>
         <button
           type="button"
           disabled={pending}
           onClick={() => {
-            if (window.confirm("Ne pas envoyer ce message à ce voyageur ?")) run(() => skipAutoMessageAction(autoMessageId));
+            if (window.confirm(t.confirmSkip)) run(() => skipAutoMessageAction(autoMessageId));
           }}
           className={secondary}
         >
-          Ne pas envoyer
+          {t.skip}
         </button>
       </div>
     </div>
   );
 }
 
-export function OpenConversationButton({ bookingId }: { bookingId: string }) {
+export function OpenConversationButton({ bookingId, label }: { bookingId: string; label: string }) {
   const { pending, state, run } = useRun();
   return (
     <div className="space-y-2">
       <Feedback state={state} />
       <button type="button" disabled={pending} onClick={() => run(() => openBookingConversationAction(bookingId))} className={secondary}>
         <MessagesSquare className="size-4" aria-hidden="true" />
-        Ouvrir la conversation
+        {label}
       </button>
     </div>
   );
 }
 
-export function DefaultTemplatesButton() {
+export function DefaultTemplatesButton({ label }: { label: string }) {
   const { pending, state, run } = useRun();
   return (
     <div className="space-y-2">
       <Feedback state={state} />
       <button type="button" disabled={pending} onClick={() => run(() => createDefaultTemplatesAction())} className={primary}>
-        Créer les modèles par défaut
+        {label}
       </button>
     </div>
   );
 }
 
-export function DeleteTemplateButton({ templateId }: { templateId: string }) {
+export function DeleteTemplateButton({ templateId, t }: { templateId: string; t: P["deleteTemplate"] }) {
   const { pending, state, run } = useRun();
   return (
     <div className="space-y-2">
@@ -498,11 +503,11 @@ export function DeleteTemplateButton({ templateId }: { templateId: string }) {
         type="button"
         disabled={pending}
         onClick={() => {
-          if (window.confirm("Supprimer ce modèle ?")) run(() => deleteTemplateAction(templateId));
+          if (window.confirm(t.confirm)) run(() => deleteTemplateAction(templateId));
         }}
         className={secondary}
       >
-        Supprimer le modèle
+        {t.submit}
       </button>
     </div>
   );
@@ -520,12 +525,12 @@ export interface TemplateFormValues {
 }
 
 const LANGS = [
-  { code: "fr", label: "Français (obligatoire)" },
-  { code: "es", label: "Espagnol" },
-  { code: "en", label: "Anglais" },
+  { code: "fr", label: "langFr" },
+  { code: "es", label: "langEs" },
+  { code: "en", label: "langEn" },
 ] as const;
 
-export function TemplateForm({ t }: { t: TemplateFormValues }) {
+export function TemplateForm({ t, texts: x, channels, placeholders }: { t: TemplateFormValues; texts: P["form"]; channels: M["templateChannel"]; placeholders: M["placeholders"] }) {
   const [state, action, pending] = useActionState<MessagingState, FormData>(saveTemplateAction.bind(null, t.id), {});
   const v = state.values;
   const e = state.fieldErrors ?? {};
@@ -538,7 +543,7 @@ export function TemplateForm({ t }: { t: TemplateFormValues }) {
       <div className="grid gap-3 md:grid-cols-2">
         <div>
           <label htmlFor={`${base}-name`} className="mb-1 block text-micro font-medium">
-            Nom du modèle
+            {x.name}
           </label>
           <input id={`${base}-name`} name="name" defaultValue={field("name", t.name)} maxLength={80} className={input} aria-invalid={e.name ? true : undefined} />
           {e.name && <p className="mt-1 text-caption text-error">{e.name}</p>}
@@ -547,14 +552,14 @@ export function TemplateForm({ t }: { t: TemplateFormValues }) {
           <div className="flex items-end gap-3">
             <label className="flex h-11 items-center gap-2 font-medium">
               <input type="checkbox" name="enabled" defaultChecked={v ? v.enabled === "on" : t.enabled} className="size-5 accent-brand" />
-              Message automatique actif
+              {x.active}
             </label>
           </div>
         )}
         {t.trigger && t.trigger !== "BOOKING_CONFIRMED" && (
           <div>
             <label htmlFor={`${base}-sendAt`} className="mb-1 block text-micro font-medium">
-              Heure d&apos;envoi (heure de Marrakech)
+              {x.sendAt}
             </label>
             <input id={`${base}-sendAt`} name="sendAt" type="time" defaultValue={field("sendAt", t.sendAt)} className={input} aria-invalid={e.sendAt ? true : undefined} />
             {e.sendAt && <p className="mt-1 text-caption text-error">{e.sendAt}</p>}
@@ -563,12 +568,12 @@ export function TemplateForm({ t }: { t: TemplateFormValues }) {
         {t.trigger && (
           <div>
             <label htmlFor={`${base}-channel`} className="mb-1 block text-micro font-medium">
-              Canal
+              {x.channel}
             </label>
             <select id={`${base}-channel`} name="channel" defaultValue={field("channel", t.channel)} className={input}>
-              {(Object.keys(TEMPLATE_CHANNEL_LABEL) as TemplateChannel[]).map((c) => (
+              {(Object.keys(channels) as TemplateChannel[]).map((c) => (
                 <option key={c} value={c}>
-                  {TEMPLATE_CHANNEL_LABEL[c]}
+                  {channels[c]}
                 </option>
               ))}
             </select>
@@ -578,38 +583,38 @@ export function TemplateForm({ t }: { t: TemplateFormValues }) {
       {!t.trigger && <input type="hidden" name="enabled" value="on" />}
       {LANGS.map((l) => (
         <fieldset key={l.code} className="space-y-2 rounded-sm border border-line-soft p-3">
-          <legend className="px-1 font-semibold">{l.label}</legend>
+          <legend className="px-1 font-semibold">{x[l.label]}</legend>
           <label htmlFor={`${base}-subject-${l.code}`} className="block text-micro font-medium">
-            Objet (e-mail)
+            {x.subject}
           </label>
           <input id={`${base}-subject-${l.code}`} name={`subject_${l.code}`} defaultValue={field(`subject_${l.code}`, t.subjects[l.code] ?? "")} maxLength={200} className={input} aria-invalid={e[`subject_${l.code}`] ? true : undefined} />
           {e[`subject_${l.code}`] && <p className="text-caption text-error">{e[`subject_${l.code}`]}</p>}
           <label htmlFor={`${base}-body-${l.code}`} className="block text-micro font-medium">
-            Texte
+            {x.body}
           </label>
           <textarea id={`${base}-body-${l.code}`} name={`body_${l.code}`} rows={8} defaultValue={field(`body_${l.code}`, t.bodies[l.code] ?? "")} maxLength={4000} className={area} aria-invalid={e[`body_${l.code}`] ? true : undefined} />
           {e[`body_${l.code}`] && <p className="text-caption text-error">{e[`body_${l.code}`]}</p>}
         </fieldset>
       ))}
       <details className="text-caption">
-        <summary className="cursor-pointer font-semibold underline underline-offset-2">Champs disponibles</summary>
+        <summary className="cursor-pointer font-semibold underline underline-offset-2">{x.fields}</summary>
         <ul className="mt-2 grid gap-1 md:grid-cols-2">
           {PLACEHOLDERS.map((p) => (
             <li key={p}>
-              <code className="rounded bg-surface-2 px-1">{`{${p}}`}</code> — {PLACEHOLDER_LABEL[p]}
+              <code className="rounded bg-surface-2 px-1" dir="ltr">{`{${p}}`}</code> — {placeholders[p]}
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-ink-muted">{"{prenom?}"} : facultatif (laissé vide sans valeur). {"{{"} et {"}}"} écrivent une accolade. Jamais de code d&apos;accès : ils sont dans le guide, visibles à partir de l&apos;arrivée.</p>
+        <p className="mt-2 text-ink-muted">{x.help}</p>
       </details>
       <button type="submit" disabled={pending} className={primary}>
-        Enregistrer le modèle
+        {x.save}
       </button>
     </form>
   );
 }
 
-export function ListingAutoForm({ listing }: { listing: { id: string; title: string; autoMessagesEnabled: boolean; autoMessagesOff: AutoMessageTrigger[] } }) {
+export function ListingAutoForm({ listing, t, triggers }: { listing: { id: string; title: string; autoMessagesEnabled: boolean; autoMessagesOff: AutoMessageTrigger[] }; t: P["listingAuto"]; triggers: Record<AutoMessageTrigger, string> }) {
   const [state, action, pending] = useActionState<MessagingState, FormData>(setListingAutoMessagesAction.bind(null, listing.id), {});
   return (
     <form action={action} className="space-y-2 p-3 md:px-4" data-testid="listing-auto-form">
@@ -619,16 +624,16 @@ export function ListingAutoForm({ listing }: { listing: { id: string; title: str
           {listing.title}
         </label>
         <button type="submit" disabled={pending} className="inline-flex h-9 items-center rounded-sm border border-ink bg-white px-3 text-caption font-semibold hover:bg-surface-2 disabled:opacity-60">
-          Enregistrer
+          {t.save}
         </button>
       </div>
       <Feedback state={state} />
       <fieldset className="flex flex-wrap gap-x-4 gap-y-1 text-caption">
-        <legend className="sr-only">Messages automatiques de {listing.title}</legend>
-        {TRIGGERS.map((t) => (
-          <label key={t} className="flex items-center gap-1">
-            <input type="checkbox" name={`on_${t}`} defaultChecked={!listing.autoMessagesOff.includes(t)} className="accent-brand" />
-            {TRIGGER_LABEL[t]}
+        <legend className="sr-only">{fill(t.legend, { listing: listing.title })}</legend>
+        {TRIGGERS.map((tr) => (
+          <label key={tr} className="flex items-center gap-1">
+            <input type="checkbox" name={`on_${tr}`} defaultChecked={!listing.autoMessagesOff.includes(tr)} className="accent-brand" />
+            {triggers[tr]}
           </label>
         ))}
       </fieldset>

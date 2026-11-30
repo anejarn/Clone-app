@@ -5,16 +5,18 @@ import { useActionState, useId, useState, type ReactNode } from "react";
 import type { DeleteRuleState, RuleFormState } from "@/app/admin/prix/actions";
 import { Button } from "@/components/ui/Button";
 import {
-  ADJUSTMENT_TYPE_LABEL,
   ADJUSTMENT_TYPES,
-  RULE_KIND_LABEL,
   RULE_KINDS,
   RULE_LIMITS,
   type RuleFieldErrors,
   type RuleFieldName,
   type RuleValues,
 } from "@/lib/admin/price-rule-form";
-import { formatPrice } from "@/lib/format";
+import type { StaffLocale, StaffMessages } from "@/lib/i18n/staff";
+import { fill, priceText } from "@/lib/i18n/staff/text";
+
+/** Texts in the member's language, from the page (lib/i18n/staff `prices`). */
+type T = StaffMessages["prices"];
 import type { RuleListingOption } from "@/lib/server/admin/prices";
 
 const input =
@@ -30,11 +32,15 @@ export function RuleForm({
   listings,
   initial,
   submitLabel,
+  t,
+  locale,
 }: {
   action: (prev: RuleFormState, form: FormData) => Promise<RuleFormState>;
   listings: RuleListingOption[];
   initial: RuleValues;
   submitLabel: string;
+  t: T;
+  locale: StaffLocale;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const values = state.values ?? initial;
@@ -45,7 +51,7 @@ export function RuleForm({
         <div id="rule-error" role="alert" className="rounded-lg border border-error bg-[#fdecea] p-4 text-error">
           <p className="font-semibold">{state.error}</p>
           {Object.keys(errors).length > 0 && (
-            <ul className="mt-2 list-disc pl-5">
+            <ul className="mt-2 list-disc ps-5">
               {Object.entries(errors).map(([k, m]) => (
                 <li key={k}>{m}</li>
               ))}
@@ -54,20 +60,21 @@ export function RuleForm({
         </div>
       )}
       {/* Drawn again from the values sent back after each answer (React resets the form). */}
-      <Fields key={JSON.stringify(values)} listings={listings} values={values} errors={errors} />
+      <Fields key={JSON.stringify(values)} listings={listings} values={values} errors={errors} t={t} locale={locale} />
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Link href="/admin/prix" className="inline-flex h-12 items-center justify-center rounded-sm px-6 font-semibold underline underline-offset-2">
-          Annuler
+          {t.form.cancel}
         </Link>
         <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Enregistrement…" : submitLabel}
+          {pending ? t.form.saving : submitLabel}
         </Button>
       </div>
     </form>
   );
 }
 
-function Fields({ listings, values, errors }: { listings: RuleListingOption[]; values: RuleValues; errors: RuleFieldErrors }) {
+function Fields({ listings, values, errors, t, locale }: { listings: RuleListingOption[]; values: RuleValues; errors: RuleFieldErrors; t: T; locale: StaffLocale }) {
+  const f = t.form;
   const v = (k: Exclude<RuleFieldName, "listingIds">) => values[k] ?? "";
   const [adjustment, setAdjustment] = useState(v("adjustmentType") || "PERCENT");
   const [scope, setScope] = useState(v("scope") || "ALL");
@@ -76,77 +83,75 @@ function Fields({ listings, values, errors }: { listings: RuleListingOption[]; v
 
   return (
     <div className="space-y-6">
-      <Section title="Saison ou événement">
-        <Field name="kind" label="Type" error={errors.kind}>
+      <Section title={f.what}>
+        <Field name="kind" label={f.type} error={errors.kind}>
           {(p) => (
             <select {...p} name="kind" required defaultValue={v("kind") || "SEASON"} className={input}>
               {RULE_KINDS.map((k) => (
                 <option key={k} value={k}>
-                  {RULE_KIND_LABEL[k]}
+                  {t.kind[k]}
                 </option>
               ))}
             </select>
           )}
         </Field>
-        <Field name="name" label="Nom" hint="Ex. « Haute saison de printemps », « Marathon de Marrakech »" error={errors.name}>
+        <Field name="name" label={f.name} hint={f.nameHint} error={errors.name}>
           {(p) => <input {...p} name="name" required maxLength={RULE_LIMITS.name} defaultValue={v("name")} autoComplete="off" className={input} />}
         </Field>
-        <Field name="startDate" label="Première nuit" error={errors.startDate}>
+        <Field name="startDate" label={f.start} error={errors.startDate}>
           {(p) => <input {...p} type="date" name="startDate" required defaultValue={v("startDate")} className={input} />}
         </Field>
-        <Field name="endDate" label="Dernière nuit (incluse)" hint="La nuit du dernier jour est comprise." error={errors.endDate}>
+        <Field name="endDate" label={f.end} hint={f.endHint} error={errors.endDate}>
           {(p) => <input {...p} type="date" name="endDate" required defaultValue={v("endDate")} className={input} />}
         </Field>
         <label className="flex items-start gap-3 sm:col-span-2">
           <input type="checkbox" name="recurring" defaultChecked={v("recurring") === "on"} className="mt-1 size-4 accent-brand" />
           <span>
-            Chaque année aux mêmes dates
-            <span className="block text-caption text-ink-muted">
-              Pour une saison ou une fête à date fixe (20/12 → 04/01 est accepté). Pas pour le Ramadan ou un festival dont la date change.
-            </span>
+            {f.recurring}
+            <span className="block text-caption text-ink-muted">{f.recurringHint}</span>
           </span>
         </label>
       </Section>
 
-      <Section title="Prix et séjour minimum" intro="Une seule règle fixe le prix d'une nuit : celle d'un seul bien avant une sélection, avant tous les biens ; puis un événement avant une saison ; puis la plus haute priorité, puis la plus récente.">
-        <Field name="adjustmentType" label="Ajustement" error={errors.adjustmentType}>
+      <Section title={f.price} intro={f.priceIntro}>
+        <Field name="adjustmentType" label={f.adjustment} error={errors.adjustmentType}>
           {(p) => (
             <select {...p} name="adjustmentType" required value={adjustment} onChange={(e) => setAdjustment(e.target.value)} className={input}>
               {ADJUSTMENT_TYPES.map((k) => (
                 <option key={k} value={k}>
-                  {ADJUSTMENT_TYPE_LABEL[k]}
+                  {t.adjustmentType[k]}
                 </option>
               ))}
             </select>
           )}
         </Field>
         {adjustment === "FIXED" ? (
-          <Field name="fixed" label="Prix par nuit (MAD)" error={errors.fixed}>
+          <Field name="fixed" label={f.fixed} error={errors.fixed}>
             {(p) => <input {...p} name="fixed" inputMode="decimal" required defaultValue={v("fixed")} className={input} />}
           </Field>
         ) : (
-          <Field name="percent" label="Pourcentage (%)" hint="Avec son signe : +20 ou -10. Arrondi au dirham. 0 : prix inchangé, séjour minimum seulement." error={errors.percent}>
+          <Field name="percent" label={f.percent} hint={f.percentHint} error={errors.percent}>
             {(p) => <input {...p} name="percent" inputMode="text" required defaultValue={v("percent")} autoComplete="off" className={input} />}
           </Field>
         )}
-        <Field name="minNights" label="Séjour minimum (nuits)" hint="Facultatif : s'applique à tout séjour qui a une nuit dans ces dates." error={errors.minNights}>
+        <Field name="minNights" label={f.minNights} hint={f.minNightsHint} error={errors.minNights}>
           {(p) => <input {...p} name="minNights" inputMode="numeric" defaultValue={v("minNights")} className={input} />}
         </Field>
-        <Field name="priority" label="Priorité" hint="De 0 à 100 : départage deux règles du même niveau." error={errors.priority}>
+        <Field name="priority" label={f.priority} hint={f.priorityHint} error={errors.priority}>
           {(p) => <input {...p} name="priority" inputMode="numeric" defaultValue={v("priority") || "0"} className={input} />}
         </Field>
       </Section>
 
       <fieldset className="rounded-lg border border-line bg-white p-4 md:p-6" aria-describedby={errors.listingIds ? `${scopeId}-error` : undefined}>
-        <legend className="px-1 text-title-s font-semibold">Biens concernés</legend>
+        <legend className="px-1 text-title-s font-semibold">{f.scope}</legend>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:gap-6">
           <label className="flex items-center gap-2">
             <input type="radio" name="scope" value="ALL" checked={scope === "ALL"} onChange={() => setScope("ALL")} className="size-4 accent-brand" />
-            Tous les biens (y compris ceux ajoutés plus tard)
+            {f.all}
           </label>
           <label className="flex items-center gap-2">
             <input type="radio" name="scope" value="SELECTED" checked={scope === "SELECTED"} onChange={() => setScope("SELECTED")} className="size-4 accent-brand" />
-            Une sélection de biens
+            {f.selected}
           </label>
         </div>
         {errors.listingIds && (
@@ -163,7 +168,7 @@ function Fields({ listings, values, errors }: { listings: RuleListingOption[]; v
                   <span className="min-w-0">
                     <span className="block break-words">{l.title}</span>
                     <span className="block text-caption text-ink-muted">
-                      {l.placeName} · base {formatPrice(l.priceCents)} / nuit
+                      {fill(f.base, { place: l.placeName, price: priceText(l.priceCents, locale) })}
                     </span>
                   </span>
                 </label>
@@ -177,12 +182,12 @@ function Fields({ listings, values, errors }: { listings: RuleListingOption[]; v
 }
 
 /** Deletes the rule (ADMIN), after a confirmation box: prices go back to the other rules or the base price. */
-export function DeleteRuleForm({ action }: { action: (prev: DeleteRuleState, form: FormData) => Promise<DeleteRuleState> }) {
+export function DeleteRuleForm({ action, t }: { action: (prev: DeleteRuleState, form: FormData) => Promise<DeleteRuleState>; t: T["form"] }) {
   const [state, formAction, pending] = useActionState(action, {});
   return (
     <form action={formAction} className="space-y-3 rounded-lg border border-line bg-white p-4 md:p-6">
-      <h2 className="text-title-s font-semibold">Supprimer la règle</h2>
-      <p className="text-ink-muted">Les nuits concernées reprennent le prix des autres règles ou le prix de base. Les réservations déjà enregistrées gardent leur montant.</p>
+      <h2 className="text-title-s font-semibold">{t.deleteTitle}</h2>
+      <p className="text-ink-muted">{t.deleteHelp}</p>
       {state.error && (
         <p role="alert" className="rounded-sm border border-error bg-[#fdecea] p-3 text-error">
           {state.error}
@@ -190,10 +195,10 @@ export function DeleteRuleForm({ action }: { action: (prev: DeleteRuleState, for
       )}
       <label className="flex items-start gap-3">
         <input type="checkbox" name="confirm" className="mt-1 size-4 accent-brand" />
-        <span>Je confirme la suppression</span>
+        <span>{t.confirm}</span>
       </label>
       <Button type="submit" variant="outline" disabled={pending}>
-        {pending ? "Un instant…" : "Supprimer"}
+        {pending ? t.wait : t.delete}
       </Button>
     </form>
   );

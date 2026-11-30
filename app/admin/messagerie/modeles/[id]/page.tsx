@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { DeleteTemplateButton, TemplateForm } from "@/components/admin/messaging/MessagingPanels";
-import { TRIGGER_LABEL } from "@/lib/messaging/labels";
+import { staffMessages } from "@/lib/i18n/staff";
 import { DEFAULT_SEND_MINUTES } from "@/lib/messaging/schedule";
 import { formatTimeOfDay } from "@/lib/operations/schedule";
 import { requireAdminPage } from "@/lib/server/authz";
@@ -27,11 +27,14 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const t = ID_RE.test(id) ? await getTemplate(access.organizationId, id) : null;
   if (!t) notFound();
+  const locale = access.user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const m = st.messaging;
   return (
-    <AdminPage title={t.trigger ? TRIGGER_LABEL[t.trigger] : t.name}>
+    <AdminPage title={t.trigger ? st.bookings.autoTrigger[t.trigger] : t.name} locale={locale}>
       <p className="mb-4">
         <Link href="/admin/messagerie/modeles" className="font-semibold underline underline-offset-2">
-          ← Modèles
+          {m.templates.back}
         </Link>
       </p>
       <TemplateForm
@@ -45,9 +48,12 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           bodies: t.bodies,
           subjects: t.subjects,
         }}
+        texts={m.panels.form}
+        channels={m.templateChannel}
+        placeholders={m.placeholders}
       />
       <div className="mt-6">
-        <DeleteTemplateButton templateId={t.id} />
+        <DeleteTemplateButton templateId={t.id} t={m.panels.deleteTemplate} />
       </div>
     </AdminPage>
   );

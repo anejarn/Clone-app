@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Shown wherever an AI feature would be: the provider's key is missing on the server (Lot 13). */
-export function AiNotConfiguredBanner({ compact = false }: { compact?: boolean }) {
+export function AiNotConfiguredBanner({ compact = false, text }: { compact?: boolean; text?: string }) {
   if (compact) {
     return (
       <p className="text-caption text-ink-muted" data-testid="ai-not-configured">
@@ -11,8 +11,8 @@ export function AiNotConfiguredBanner({ compact = false }: { compact?: boolean }
   }
   return (
     <p role="note" className="rounded-lg border-2 border-error bg-white p-4 font-medium text-error" data-testid="ai-not-configured">
-      IA non configurée : la clé du fournisseur (DEEPSEEK_API_KEY) n&apos;est pas installée sur le serveur. Aucune fonction d&apos;IA ne peut être utilisée et rien n&apos;est envoyé.
-      Voir docs/DEPLOIEMENT.md et la notice ci-dessous.
+      {text ?? <>IA non configurée : la clé du fournisseur (DEEPSEEK_API_KEY) n&apos;est pas installée sur le serveur. Aucune fonction d&apos;IA ne peut être utilisée et rien n&apos;est envoyé.
+      Voir docs/DEPLOIEMENT.md et la notice ci-dessous.</>}
     </p>
   );
 }

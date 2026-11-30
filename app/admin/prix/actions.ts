@@ -1,5 +1,9 @@
 "use server";
 
+import { localizeFieldErrors } from "@/lib/i18n/staff/fields";
+import { requestStaffLocale } from "@/lib/server/request-locale";
+
+import { staffMessages } from "@/lib/i18n/staff";
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { parseRuleForm, ruleFormValues, type RuleFieldErrors, type RuleValues } from "@/lib/admin/price-rule-form";
@@ -26,7 +30,8 @@ export interface DeleteRuleState {
   error?: string;
 }
 
-const NOT_FOUND = "Règle introuvable.";
+/** The flash messages in the member's language (lib/i18n/staff `prices.act`). */
+const texts = (a: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(a.user.locale).prices.act;
 
 /** Refusals and rule violations become a message for the form; anything else is a real error. */
 function failure(e: unknown): { error: string } {
@@ -42,9 +47,10 @@ function changed() {
 export async function createRuleAction(_prev: RuleFormState, form: FormData): Promise<RuleFormState> {
   const access = await requireAdminAction("/admin/prix").catch(failure);
   if ("error" in access) return access;
+  const t = texts(access);
   const values = ruleFormValues(form);
   const parsed = parseRuleForm(values);
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   let id: string;
   try {
     ({ id } = await createPriceRule(access, parsed.input));
@@ -58,10 +64,11 @@ export async function createRuleAction(_prev: RuleFormState, form: FormData): Pr
 export async function updateRuleAction(ruleId: string, _prev: RuleFormState, form: FormData): Promise<RuleFormState> {
   const access = await requireAdminAction("/admin/prix").catch(failure);
   if ("error" in access) return access;
-  if (typeof ruleId !== "string" || !ID_RE.test(ruleId)) return { error: NOT_FOUND };
+  const t = texts(access);
+  if (typeof ruleId !== "string" || !ID_RE.test(ruleId)) return { error: t.notFound };
   const values = ruleFormValues(form);
   const parsed = parseRuleForm(values);
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   try {
     await updatePriceRule(access, ruleId, parsed.input);
   } catch (e) {
@@ -74,8 +81,9 @@ export async function updateRuleAction(ruleId: string, _prev: RuleFormState, for
 export async function deleteRuleAction(ruleId: string, _prev: DeleteRuleState, form: FormData): Promise<DeleteRuleState> {
   const access = await requireAdminAction("/admin/prix").catch(failure);
   if ("error" in access) return access;
-  if (typeof ruleId !== "string" || !ID_RE.test(ruleId)) return { error: NOT_FOUND };
-  if (form.get("confirm") !== "on") return { error: "Cochez la case pour confirmer." };
+  const t = texts(access);
+  if (typeof ruleId !== "string" || !ID_RE.test(ruleId)) return { error: t.notFound };
+  if (form.get("confirm") !== "on") return { error: t.confirm };
   try {
     await deletePriceRule(access, ruleId);
   } catch (e) {

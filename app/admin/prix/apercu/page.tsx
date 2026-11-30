@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { addDays, isoDay, monthLabel, parseDay, weekdayShort } from "@/lib/admin/calendar";
 import { cn } from "@/lib/cn";
-import { formatDate, formatPrice, pluralize } from "@/lib/format";
+import { formatDate } from "@/lib/format";
+import { fill, plural, staffDate, staffMessages, staffPrice, type StaffLocale, type StaffMessages } from "@/lib/i18n/staff";
+import { isolate, staffIntl } from "@/lib/i18n/staff/text";
 import { staffToday } from "@/lib/server/admin/bookings";
 import { DEFAULT_PRICE_CALENDAR_DAYS, PRICE_CALENDAR_SPANS, priceCalendarFor, ruleListingOptions, type PriceCalendarDay } from "@/lib/server/admin/prices";
 import { requireAdminPage } from "@/lib/server/authz";
@@ -27,7 +29,11 @@ export default function Page({ searchParams }: PageProps<"/admin/prix/apercu">) 
  * rule that set it, the minimum stay of a stay including it, and whether it is taken.
  */
 async function Content({ searchParams }: { searchParams: Promise<Search> }) {
-  const { organizationId } = await requireAdminPage("/admin/prix");
+  const { organizationId, user } = await requireAdminPage("/admin/prix");
+  const locale = user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const p = st.prices;
+  const x = p.calendar;
   const sp = await searchParams;
   const listings = await ruleListingOptions(organizationId);
   const bien = listings.some((l) => l.id === one(sp.bien)) ? one(sp.bien) : (listings[0]?.id ?? "");
@@ -43,19 +49,20 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
 
   return (
     <AdminPage
-      title="Calendrier des prix"
+      title={st.titles["Calendrier des prix"]}
+      locale={locale}
       intro={
         <>
           <Link href="/admin/prix" className="underline underline-offset-2">
-            Prix
-          </Link>{" "}
-          · Le prix de chaque nuit tel que le site et la saisie des réservations le calculent, saisons et événements compris.
+            {st.titles["Prix"]}
+          </Link>
+          {x.intro}
         </>
       }
     >
-      <form method="get" aria-label="Choisir le bien et la période" className="grid gap-3 rounded-lg border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[3fr_1fr_1fr_auto] lg:items-end">
+      <form method="get" aria-label={x.formLabel} className="grid gap-3 rounded-lg border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[3fr_1fr_1fr_auto] lg:items-end">
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Bien</span>
+          <span className="mb-1 block text-micro font-medium">{x.listing}</span>
           <select name="bien" defaultValue={bien} className={select}>
             {listings.map((l) => (
               <option key={l.id} value={l.id}>
@@ -65,26 +72,26 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">À partir du</span>
+          <span className="mb-1 block text-micro font-medium">{x.from}</span>
           <input type="date" name="du" defaultValue={isoDay(from)} className={select} />
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Durée</span>
+          <span className="mb-1 block text-micro font-medium">{x.span}</span>
           <select name="jours" defaultValue={String(days)} className={select}>
             {PRICE_CALENDAR_SPANS.map((n) => (
               <option key={n} value={n}>
-                {n} nuits
+                {plural(p.nights, n, locale)}
               </option>
             ))}
           </select>
         </label>
         <button type="submit" className="h-11 rounded-sm bg-ink px-5 font-semibold text-white hover:bg-black">
-          Afficher
+          {x.show}
         </button>
       </form>
 
       {!cal ? (
-        <p className="mt-4 rounded-lg border border-line bg-white p-5 text-ink-muted">Aucun bien : ajoutez d&apos;abord un bien dans Biens.</p>
+        <p className="mt-4 rounded-lg border border-line bg-white p-5 text-ink-muted">{x.noListing}</p>
       ) : (
         <>
           <div className="mt-4 flex flex-col gap-3 rounded-lg border border-line bg-white p-4 md:flex-row md:items-center md:justify-between" data-testid="price-summary">
@@ -93,17 +100,22 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
                 {cal.listing.title}
               </Link>
               <span className="block text-caption text-ink-muted">
-                Prix de base {formatPrice(cal.listing.priceCents)} / nuit · ménage {formatPrice(cal.listing.cleaningFeeCents)} · séjour minimum {pluralize(cal.listing.minNights, "nuit", "nuits")} · du {formatDate(from)} au{" "}
-                {formatDate(addDays(from, days - 1))}
+                {fill(x.summary, {
+                  price: staffPrice(cal.listing.priceCents, locale),
+                  cleaning: staffPrice(cal.listing.cleaningFeeCents, locale),
+                  nights: plural(p.nights, cal.listing.minNights, locale),
+                  from: staffDate(from, locale),
+                  to: staffDate(addDays(from, days - 1), locale),
+                })}
               </span>
             </p>
             <Link href={`/admin/prix/nouvelle?bien=${cal.listing.id}`} className="inline-flex h-11 shrink-0 items-center justify-center rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
-              Nouvelle règle pour ce bien
+              {x.newRule}
             </Link>
           </div>
           {rules.length > 0 && (
             <p className="mt-3 text-ink-muted" data-testid="price-rules-used">
-              Règles appliquées sur la période :{" "}
+              {x.rulesUsed}
               {rules.map((r, i) => (
                 <span key={r.id}>
                   {i > 0 && ", "}
@@ -115,18 +127,19 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
               .
             </p>
           )}
-          <PriceGrid days={cal.days} baseCents={cal.listing.priceCents} baseMin={cal.listing.minNights} />
+          <PriceGrid days={cal.days} baseCents={cal.listing.priceCents} baseMin={cal.listing.minNights} t={p} locale={locale} />
         </>
       )}
     </AdminPage>
   );
 }
 
-function PriceGrid({ days, baseCents, baseMin }: { days: PriceCalendarDay[]; baseCents: number; baseMin: number }) {
+function PriceGrid({ days, baseCents, baseMin, t, locale }: { days: PriceCalendarDay[]; baseCents: number; baseMin: number; t: StaffMessages["prices"]; locale: StaffLocale }) {
+  const intl = locale === "fr" ? undefined : staffIntl(locale);
   // One block per month; within it, one cell per night (7 a row on a computer, 2 on a phone).
   const months: { label: string; days: PriceCalendarDay[] }[] = [];
   for (const d of days) {
-    const label = monthLabel(new Date(`${d.date}T00:00:00Z`));
+    const label = monthLabel(new Date(`${d.date}T00:00:00Z`), intl);
     if (months.at(-1)?.label === label) months.at(-1)!.days.push(d);
     else months.push({ label, days: [d] });
   }
@@ -150,12 +163,12 @@ function PriceGrid({ days, baseCents, baseMin }: { days: PriceCalendarDay[]; bas
                   className={cn("min-w-0 rounded-sm border p-2", d.rule ? "border-brand bg-brand-tint" : "border-line bg-white", d.booked && "bg-surface-3")}
                 >
                   <p className="text-caption text-ink-muted">
-                    {weekdayShort(date)} {formatDate(date).slice(0, 5)}
+                    {weekdayShort(date, intl)} {isolate(formatDate(date).slice(0, 5), locale)}
                   </p>
-                  <p className={cn("font-semibold", up && "text-brand-deep", down && "text-ink")}>{formatPrice(d.priceCents)}</p>
-                  <p className={cn("text-caption", d.minNights > baseMin ? "font-medium text-ink" : "text-ink-muted")}>min. {pluralize(d.minNights, "nuit", "nuits")}</p>
+                  <p className={cn("font-semibold", up && "text-brand-deep", down && "text-ink")}>{staffPrice(d.priceCents, locale)}</p>
+                  <p className={cn("text-caption", d.minNights > baseMin ? "font-medium text-ink" : "text-ink-muted")}>{fill(t.calendar.min, { nights: plural(t.nights, d.minNights, locale) })}</p>
                   {d.rule && <p className="truncate text-caption text-brand-deep" title={d.rule.name}>{d.rule.name}</p>}
-                  {d.booked && <p className="text-caption font-medium">Réservé</p>}
+                  {d.booked && <p className="text-caption font-medium">{t.calendar.booked}</p>}
                 </li>
               );
             })}

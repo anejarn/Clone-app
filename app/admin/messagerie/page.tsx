@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { MessagingTabs } from "@/components/admin/messaging/MessagingTabs";
 import { SourceBadge } from "@/components/admin/bookings/SourceBadge";
-import { formatDate, formatDateTime, pluralize } from "@/lib/format";
-import { CHANNEL_LABEL, CHANNEL_PARAM, CONVERSATION_STATUS_LABEL, CONVERSATION_STATUS_PARAM } from "@/lib/messaging/labels";
+import { fill, plural, staffDate, staffDateTime, staffMessages } from "@/lib/i18n/staff";
+import { CHANNEL_PARAM, CONVERSATION_STATUS_PARAM } from "@/lib/messaging/labels";
 import { requireAdminPage } from "@/lib/server/authz";
 import { db } from "@/lib/server/db";
 import { toSendCount } from "@/lib/server/messaging/auto";
@@ -16,7 +16,7 @@ export const generateMetadata = staffTitle("Messagerie");
 
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
-const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`));
+
 
 /**
  * The unified inbox (Lot 8, associés): every conversation of the organization — WhatsApp, e-mail, the platforms'
@@ -34,6 +34,10 @@ export default function Page({ searchParams }: PageProps<"/admin/messagerie">) {
 async function Content({ searchParams }: { searchParams: Promise<Search> }) {
   const access = await requireAdminPage("/admin/messagerie");
   const { organizationId } = access;
+  const locale = access.user.locale ?? "fr";
+  const t = staffMessages(locale);
+  const m = t.messaging;
+  const day = (iso: string) => staffDate(new Date(`${iso}T00:00:00Z`), locale);
   const sp = await searchParams;
   const canal = Object.hasOwn(CHANNEL_PARAM, one(sp.canal)) ? one(sp.canal) : "";
   const statut = one(sp.statut) === "toutes" || Object.hasOwn(CONVERSATION_STATUS_PARAM, one(sp.statut)) ? one(sp.statut) : "";
@@ -58,36 +62,36 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
   const field = "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 outline-none focus:border-ink focus:ring-1 focus:ring-ink";
 
   return (
-    <AdminPage title="Messagerie" intro="Tous les messages des voyageurs au même endroit : WhatsApp, e-mail et les messages des plateformes reçus par e-mail de notification.">
-      <MessagingTabs current="inbox" toSend={toSend} unread={unread} />
-      <form method="get" role="search" aria-label="Filtrer les conversations" className="grid gap-3 rounded-lg border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr_1fr_auto_auto] lg:items-end">
+    <AdminPage title={t.titles["Messagerie"]} intro={m.inbox.intro} locale={locale}>
+      <MessagingTabs current="inbox" toSend={toSend} unread={unread} t={m.tabs} locale={locale} />
+      <form method="get" role="search" aria-label={m.inbox.filterLabel} className="grid gap-3 rounded-lg border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr_1fr_auto_auto] lg:items-end">
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Statut</span>
+          <span className="mb-1 block text-micro font-medium">{m.inbox.status}</span>
           <select name="statut" defaultValue={statut} className={field}>
-            <option value="">À traiter et en attente</option>
+            <option value="">{m.inbox.activeOnly}</option>
             {Object.entries(CONVERSATION_STATUS_PARAM).map(([k, s]) => (
               <option key={k} value={k}>
-                {CONVERSATION_STATUS_LABEL[s]}
+                {m.status[s]}
               </option>
             ))}
-            <option value="toutes">Toutes</option>
+            <option value="toutes">{m.inbox.allF}</option>
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Canal</span>
+          <span className="mb-1 block text-micro font-medium">{m.inbox.channel}</span>
           <select name="canal" defaultValue={canal} className={field}>
-            <option value="">Tous</option>
+            <option value="">{m.inbox.allM}</option>
             {Object.entries(CHANNEL_PARAM).map(([k, c]) => (
               <option key={k} value={k}>
-                {CHANNEL_LABEL[c]}
+                {m.channel[c]}
               </option>
             ))}
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Bien</span>
+          <span className="mb-1 block text-micro font-medium">{m.inbox.property}</span>
           <select name="bien" defaultValue={bien} className={field}>
-            <option value="">Tous</option>
+            <option value="">{m.inbox.allM}</option>
             {homes.map((h) => (
               <option key={h.id} value={h.id}>
                 {h.title}
@@ -96,10 +100,10 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Chargé</span>
+          <span className="mb-1 block text-micro font-medium">{m.inbox.assignee}</span>
           <select name="charge" defaultValue={charge} className={field}>
-            <option value="">Tous</option>
-            <option value="personne">Personne</option>
+            <option value="">{m.inbox.allM}</option>
+            <option value="personne">{m.inbox.nobody}</option>
             {admins.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -109,21 +113,21 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
         </label>
         <label className="flex h-11 items-center gap-2 font-medium">
           <input type="checkbox" name="nonlues" value="1" defaultChecked={nonLues} className="size-5 accent-brand" />
-          Non lues
+          {m.inbox.unreadOnly}
         </label>
         {reservation && <input type="hidden" name="reservation" value={reservation} />}
         <button type="submit" className="h-11 rounded-sm bg-ink px-5 font-semibold text-white hover:bg-black">
-          Filtrer
+          {m.inbox.filter}
         </button>
       </form>
 
       <p className="mt-4 text-ink-muted" data-testid="conversation-count">
-        {pluralize(items.length, "conversation", "conversations")}
-        {reservation && " de cette réservation"}
-        {truncated && " (liste limitée : affinez les filtres)"}
+        {plural(m.inbox.count, items.length, locale)}
+        {reservation && m.inbox.ofBooking}
+        {truncated && m.inbox.truncated}
       </p>
       {items.length === 0 ? (
-        <p className="mt-3 rounded-lg border border-line bg-white p-5 text-ink-muted">Aucune conversation ne correspond à ces critères.</p>
+        <p className="mt-3 rounded-lg border border-line bg-white p-5 text-ink-muted">{m.inbox.none}</p>
       ) : (
         <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-white">
           {items.map((c) => (
@@ -131,31 +135,31 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <Link href={`/admin/messagerie/${c.id}`} className={`hover:underline ${c.unreadCount ? "font-bold" : "font-semibold"}`}>
-                    {c.guestName ?? (c.platformRef ? `Voyageur (réf. ${c.platformRef})` : "Expéditeur inconnu")}
+                    {c.guestName ?? (c.platformRef ? fill(m.guestRef, { ref: c.platformRef }) : m.unknownSender)}
                   </Link>
-                  {c.unreadCount > 0 && <span className="ml-2 rounded-pill bg-brand px-2 py-0.5 text-micro font-semibold text-white">{c.unreadCount} non lu{c.unreadCount > 1 ? "s" : ""}</span>}
+                  {c.unreadCount > 0 && <span className="ms-2 rounded-pill bg-brand px-2 py-0.5 text-micro font-semibold text-white">{plural(m.inbox.unreadBadge, c.unreadCount, locale)}</span>}
                   <p className="text-caption text-ink-muted">
-                    {c.listing?.title ?? "Sans logement"}
-                    {c.booking && ` · du ${day(c.booking.checkIn)} au ${day(c.booking.checkOut)}`}
+                    {c.listing?.title ?? m.noListing}
+                    {c.booking && fill(m.stay, { from: day(c.booking.checkIn), to: day(c.booking.checkOut) })}
                     {c.assignee && ` · ${c.assignee.name}`}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-caption">
-                  {c.booking && <SourceBadge source={c.booking.source} />}
+                  {c.booking && <SourceBadge source={c.booking.source} label={t.bookings.source[c.booking.source]} />}
                   {c.channels.map((ch) => (
                     <span key={ch} className="rounded-pill border border-line px-2 py-0.5">
-                      {CHANNEL_LABEL[ch]}
+                      {m.channel[ch]}
                     </span>
                   ))}
-                  <span className="text-ink-muted">{CONVERSATION_STATUS_LABEL[c.status]}</span>
+                  <span className="text-ink-muted">{m.status[c.status]}</span>
                   <time dateTime={c.lastMessageAt} className="text-ink-muted">
-                    {formatDateTime(new Date(c.lastMessageAt))}
+                    {staffDateTime(new Date(c.lastMessageAt), locale)}
                   </time>
                 </div>
               </div>
               {c.preview && (
                 <p className="mt-1 truncate text-caption">
-                  <span className="text-ink-muted">{c.preview.channel === "NOTE" ? "Note : " : c.preview.direction === "OUT" ? "Vous : " : ""}</span>
+                  <span className="text-ink-muted">{c.preview.channel === "NOTE" ? m.inbox.notePrefix : c.preview.direction === "OUT" ? m.inbox.youPrefix : ""}</span>
                   {c.preview.text}
                 </p>
               )}

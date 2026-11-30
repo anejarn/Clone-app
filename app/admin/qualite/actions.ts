@@ -1,5 +1,6 @@
 "use server";
 
+import { fill, staffMessages } from "@/lib/i18n/staff";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { QUALITY_PATH } from "@/lib/admin/sections";
@@ -29,6 +30,8 @@ const bad = (e: unknown): { error: string } => {
   throw e;
 };
 const ok = (id: unknown): id is string => typeof id === "string" && ID_RE.test(id);
+/** The flash messages in the member's language (lib/i18n/staff `quality.act`). */
+const texts = (a: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(a.user.locale).quality.act;
 const done = (prev: FormState, message: string): FormState => {
   refresh();
   return { message, saved: (prev.saved ?? 0) + 1 };
@@ -37,46 +40,49 @@ const done = (prev: FormState, message: string): FormState => {
 export async function saveQualitySettingsAction(prev: FormState, form: FormData): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
+  const t = texts(access);
   const full = percentToBps(str(form.get("fullCommission")));
   const remote = percentToBps(str(form.get("remoteCommission")));
   const notice = intField(form.get("noticeDays"), 0, 180);
   const below = intField(form.get("alertBelow"), 0, 100);
   const drop = intField(form.get("dropPoints"), 1, 100);
-  if (full === null || remote === null || notice === null || below === null || drop === null) return { error: "Corrigez les valeurs (commissions en %, préavis 0–180 jours, seuil 0–100, baisse 1–100)." };
+  if (full === null || remote === null || notice === null || below === null || drop === null) return { error: t.badSettings };
   try {
     await saveQualitySettings(access, { defaultCommissionBps: full, remoteCommissionBps: remote, mandateNoticeDays: notice, qualityAlertBelow: below, qualityDropPoints: drop });
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Paramètres enregistrés.");
+  return done(prev, t.settingsSaved);
 }
 
 export async function saveMandateAction(listingId: string, prev: FormState, form: FormData): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
-  if (!ok(listingId)) return { error: "Bien introuvable." };
+  const t = texts(access);
+  if (!ok(listingId)) return { error: t.listingNotFound };
   const type = str(form.get("type")) as MandateType;
   const typed = str(form.get("commission")).trim();
   const commissionBps = typed ? percentToBps(typed) : null;
-  if (typed && commissionBps === null) return { error: "Commission invalide (en %)." };
+  if (typed && commissionBps === null) return { error: t.badCommission };
   try {
     await saveMandate(access, listingId, { type, commissionBps, ownerNameListing: form.get("ownerNameListing") === "on", startsOn: str(form.get("startsOn")) || null });
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Mandat enregistré : la commission et le bénéficiaire du ménage du bien sont à jour.");
+  return done(prev, t.mandateSaved);
 }
 
 export async function cancelTerminationAction(mandateId: string, prev: FormState): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
-  if (!ok(mandateId)) return { error: "Mandat introuvable." };
+  const t = texts(access);
+  if (!ok(mandateId)) return { error: t.mandateNotFound };
   try {
     await cancelTermination(access, mandateId);
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Résiliation annulée : le mandat continue.");
+  return done(prev, t.terminationCancelled);
 }
 
 const roomInput = (form: FormData) => ({ name: str(form.get("name")), instructions: str(form.get("instructions")) });
@@ -84,42 +90,45 @@ const roomInput = (form: FormData) => ({ name: str(form.get("name")), instructio
 export async function addRoomAction(listingId: string, prev: FormState, form: FormData): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
-  if (!ok(listingId)) return { error: "Bien introuvable." };
+  const t = texts(access);
+  if (!ok(listingId)) return { error: t.listingNotFound };
   try {
     await addRoom(access, listingId, roomInput(form));
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Pièce ajoutée.");
+  return done(prev, t.roomAdded);
 }
 
 export async function updateRoomAction(roomId: string, prev: FormState, form: FormData): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
-  if (!ok(roomId)) return { error: "Pièce introuvable." };
+  const t = texts(access);
+  if (!ok(roomId)) return { error: t.roomNotFound };
   try {
     await updateRoom(access, roomId, roomInput(form));
     const file = form.get("photo");
     if (file instanceof File && file.size > 0) {
-      if (file.size > MAX_PHOTO_BYTES) return { error: `Photo trop lourde : ${MAX_PHOTO_BYTES / 1024 / 1024} Mo au maximum.` };
+      if (file.size > MAX_PHOTO_BYTES) return { error: fill(t.photoTooBig, { max: MAX_PHOTO_BYTES / 1024 / 1024 }) };
       await setReferencePhoto(access, roomId, new Uint8Array(await file.arrayBuffer()));
     }
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Pièce enregistrée.");
+  return done(prev, t.roomSaved);
 }
 
 export async function deleteRoomAction(roomId: string, prev: FormState): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
-  if (!ok(roomId)) return { error: "Pièce introuvable." };
+  const t = texts(access);
+  if (!ok(roomId)) return { error: t.roomNotFound };
   try {
     await deleteRoom(access, roomId);
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Pièce supprimée.");
+  return done(prev, t.roomDeleted);
 }
 
 function planInput(form: FormData): PlanInput | null {
@@ -132,68 +141,73 @@ function planInput(form: FormData): PlanInput | null {
 export async function addPlanAction(listingId: string, prev: FormState, form: FormData): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
-  if (!ok(listingId)) return { error: "Bien introuvable." };
+  const t = texts(access);
+  if (!ok(listingId)) return { error: t.listingNotFound };
   const input = planInput(form);
-  if (!input) return { error: "Fréquence (1–3 660 jours) et rappel (0–90 jours) en nombres entiers." };
+  if (!input) return { error: t.badPlan };
   try {
     await addPlan(access, listingId, input);
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Plan de maintenance ajouté.");
+  return done(prev, t.planAdded);
 }
 
 export async function updatePlanAction(planId: string, prev: FormState, form: FormData): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
-  if (!ok(planId)) return { error: "Plan introuvable." };
+  const t = texts(access);
+  if (!ok(planId)) return { error: t.planNotFound };
   const input = planInput(form);
-  if (!input) return { error: "Fréquence (1–3 660 jours) et rappel (0–90 jours) en nombres entiers." };
+  if (!input) return { error: t.badPlan };
   try {
     await updatePlan(access, planId, input);
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Plan de maintenance enregistré.");
+  return done(prev, t.planSaved);
 }
 
 export async function deletePlanAction(planId: string, prev: FormState): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
-  if (!ok(planId)) return { error: "Plan introuvable." };
+  const t = texts(access);
+  if (!ok(planId)) return { error: t.planNotFound };
   try {
     await deletePlan(access, planId);
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Plan supprimé.");
+  return done(prev, t.planDeleted);
 }
 
 export async function addStockItemAction(listingId: string, prev: FormState, form: FormData): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
-  if (!ok(listingId)) return { error: "Bien introuvable." };
+  const t = texts(access);
+  if (!ok(listingId)) return { error: t.listingNotFound };
   const quantity = intField(form.get("quantity"), 0, 100_000, 0);
   const minQuantity = intField(form.get("minQuantity"), 0, 100_000, 0);
-  if (quantity === null || minQuantity === null) return { error: "Quantités en nombres entiers." };
+  if (quantity === null || minQuantity === null) return { error: t.badQuantities };
   try {
     await addStockItem(access, listingId, { name: str(form.get("name")), category: (str(form.get("category")) || "OTHER") as StockCategory, unit: str(form.get("unit")), minQuantity, quantity });
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Article ajouté.");
+  return done(prev, t.itemAdded);
 }
 
 export async function deleteStockItemAction(itemId: string, prev: FormState): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
-  if (!ok(itemId)) return { error: "Article introuvable." };
+  const t = texts(access);
+  if (!ok(itemId)) return { error: t.itemNotFound };
   try {
     await deleteStockItem(access, itemId);
   } catch (e) {
     return bad(e);
   }
-  return done(prev, "Article supprimé.");
+  return done(prev, t.itemDeleted);
 }
 
 export async function drawSpotCheckAction(): Promise<FormState> {
@@ -211,6 +225,7 @@ export async function drawSpotCheckAction(): Promise<FormState> {
 export async function computeScoresAction(prev: FormState): Promise<FormState> {
   const access = await requireAdminAction(QUALITY_PATH).catch(bad);
   if ("error" in access) return access;
+  const t = texts(access);
   const r = await runQualityScores(undefined, { organizationId: access.organizationId });
-  return done(prev, `Scores calculés pour ${r.homes} bien(s)${r.alerts ? `, ${r.alerts} alerte(s)` : ""}.`);
+  return done(prev, `${fill(t.scores, { homes: r.homes })}${r.alerts ? fill(t.alerts, { n: r.alerts }) : ""}.`);
 }

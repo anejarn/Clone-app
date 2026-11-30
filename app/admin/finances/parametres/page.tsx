@@ -4,7 +4,7 @@ import { FinanceSettingsForm, ListingTermsForm } from "@/components/admin/financ
 import { BrandingForm } from "@/components/admin/finances/StatementForms";
 import { formatRate } from "@/lib/finance/fx";
 import { FinanceTabs } from "@/components/admin/finances/FinanceViews";
-import { MANAGEMENT_LABEL } from "@/lib/finance/labels";
+import { fill, staffMessages, staffNumber } from "@/lib/i18n/staff";
 import { PLATFORM_SOURCES } from "@/lib/finance/platform-fees";
 import { bpsToPercent, centimesToDirhams } from "@/lib/money";
 import { requireAdminPage } from "@/lib/server/authz";
@@ -25,6 +25,10 @@ export default function Page() {
 
 async function Content() {
   const access = await requireAdminPage("/admin/finances");
+  const locale = access.user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const fin = st.finances;
+  const pct = (bps: number) => staffNumber(`${bpsToPercent(bps)} %`, locale);
   const [s, listings, b] = await Promise.all([getFinanceSettings(access.organizationId), listingTerms(access.organizationId), organizationBranding(access.organizationId)]);
   const defaults: Record<string, string> = {
     cleaningBeneficiary: s.cleaningBeneficiary,
@@ -33,33 +37,33 @@ async function Content() {
     ...Object.fromEntries(PLATFORM_SOURCES.map((p) => [`fee_${p}`, bpsToPercent(s.platformFeeBps[p])])),
   };
   return (
-    <AdminPage title="Paramètres financiers" intro="Règles à confirmer avec le comptable de Sigma. Elles s'appliquent aux réservations calculées ensuite ; une réservation déjà calculée garde les siennes (bouton « Réappliquer » sur sa page).">
-      <FinanceTabs current="/admin/finances/parametres" />
+    <AdminPage title={st.titles["Paramètres financiers"]} intro={fin.settings.intro} locale={locale}>
+      <FinanceTabs current="/admin/finances/parametres" locale={locale} />
       <div className="space-y-6">
-        <FinanceSettingsForm defaults={defaults} />
+        <FinanceSettingsForm defaults={defaults} t={fin.forms} labels={fin} />
         <BrandingForm
+          t={fin.forms}
           defaults={{ legalName: b.legalName, legalAddress: b.legalAddress, ice: b.ice, rcNumber: b.rcNumber, taxIdNumber: b.taxIdNumber, eurRate: b.eurRateMicros ? formatRate(b.eurRateMicros) : "", hasLogo: b.hasLogo }}
         />
         <section aria-labelledby="terms-title" className="rounded-lg border border-line bg-white p-4 md:p-6">
           <h2 id="terms-title" className="text-title-s font-semibold">
-            Conditions par bien
+            {fin.settings.terms}
           </h2>
-          <p className="mt-1 text-caption text-ink-muted">
-            Commission par défaut de l&apos;organisation : {bpsToPercent(s.defaultCommissionBps)} % (la commission d&apos;un bien se règle sur sa fiche, Biens). Mandat « gestion à distance » : choisir « Le propriétaire » pour le ménage.
-          </p>
+          <p className="mt-1 text-caption text-ink-muted">{fill(fin.settings.termsText, { rate: staffNumber(bpsToPercent(s.defaultCommissionBps), locale) })}</p>
           <ul className="mt-4 divide-y divide-line-soft">
             {listings.map((l) => (
               <li key={l.listingId} className="space-y-2 py-3">
                 <p>
                   <span className="font-medium">{l.title}</span>{" "}
                   <span className="text-caption text-ink-muted">
-                    · {MANAGEMENT_LABEL[l.managementType]}
-                    {l.managementType === "MANAGED" && ` ${bpsToPercent(l.commissionBps)} %`} · {l.ownerName}
+                    · {fin.management[l.managementType]}
+                    {l.managementType === "MANAGED" && ` ${pct(l.commissionBps)}`} · {l.ownerName}
                   </span>
                 </p>
                 <ListingTermsForm
                   listingId={l.listingId}
                   sublease={l.managementType === "SUBLEASE"}
+                  t={fin.forms}
                   defaults={{ cleaningFeeBeneficiary: l.cleaningFeeBeneficiary ?? "", subleaseRent: l.subleaseRentCents === null ? "" : centimesToDirhams(l.subleaseRentCents), subleaseRentFrom: l.subleaseRentFrom ?? "" }}
                 />
               </li>

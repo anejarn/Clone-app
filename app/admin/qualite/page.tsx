@@ -4,10 +4,9 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { ActionForm, fieldClass, labelClass } from "@/components/quality/ActionForm";
 import { addDays } from "@/lib/admin/calendar";
 import { todayInTimeZone } from "@/lib/dates";
-import { formatDate, formatMad } from "@/lib/format";
+import { fill, staffDate, staffMad, staffMessages, staffNumber } from "@/lib/i18n/staff";
 import { bpsToPercent } from "@/lib/money";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
-import { MANDATE_STATUS_LABEL } from "@/lib/quality/labels";
 import { requireAdminPage } from "@/lib/server/authz";
 import { pendingApprovals } from "@/lib/server/quality/approvals";
 import { listMandates } from "@/lib/server/quality/mandates";
@@ -19,8 +18,6 @@ import { computeScoresAction, drawSpotCheckAction, saveQualitySettingsAction } f
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Qualité");
-
-const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`));
 
 /**
  * Qualité (Lot 11, associés): the alerts (scores in decline, consumables to restock, maintenance due, expenses waiting
@@ -36,7 +33,12 @@ export default function Page() {
 }
 
 async function Content() {
-  const { organizationId } = await requireAdminPage("/admin/qualite");
+  const { organizationId, user } = await requireAdminPage("/admin/qualite");
+  const locale = user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const x = st.quality.home;
+  const day = (iso: string) => staffDate(new Date(`${iso}T00:00:00Z`), locale);
+  const formatMad = (c: number) => staffMad(c, locale);
   const today = todayInTimeZone(MARRAKECH_TIMEZONE);
   const [scores, settings, low, due, approvals, mandates] = await Promise.all([
     latestScores(organizationId),
@@ -49,65 +51,75 @@ async function Content() {
   const declining = scores.filter((s) => s.score !== null && (s.score < settings.qualityAlertBelow || (s.previous !== null && s.previous - s.score >= settings.qualityDropPoints)));
   const terminations = mandates.filter((m) => m.status === "TERMINATION_REQUESTED");
   return (
-    <AdminPage title="Qualité et mandats" intro="Score qualité des logements, contrôles aléatoires, stocks, maintenance préventive, mandats des propriétaires et leurs validations.">
+    <AdminPage title={x.title} intro={x.intro} locale={locale}>
       <section aria-labelledby="alerts" className="space-y-2 rounded-lg border border-line bg-white p-4 md:p-6" data-testid="quality-alerts">
         <h2 id="alerts" className="text-title-s font-semibold">
-          Alertes
+          {x.alerts}
         </h2>
         {declining.length + low.length + due.length + approvals.length + terminations.length === 0 ? (
-          <p className="text-ink-muted">Aucune alerte.</p>
+          <p className="text-ink-muted">{x.noAlert}</p>
         ) : (
           <ul className="list-disc space-y-1 ps-5">
             {declining.map((s) => (
               <li key={`q-${s.listingId}`}>
-                Score qualité de <Link href={`/admin/qualite/${s.listingId}`} className="underline">{s.listingTitle}</Link> : {s.score}/100{s.previous !== null && ` (avant : ${s.previous})`}
+                {x.score}
+                <Link href={`/admin/qualite/${s.listingId}`} className="underline">
+                  {s.listingTitle}
+                </Link>
+                {fill(x.scoreValue, { score: s.score ?? "–" })}
+                {s.previous !== null && fill(x.before, { score: s.previous })}
               </li>
             ))}
             {low.map((i) => (
               <li key={`s-${i.id}`}>
-                À réapprovisionner : {i.name} ({i.quantity} {i.unit}, minimum {i.minQuantity}) — {i.listingTitle}
+                {fill(x.restock, { name: i.name, quantity: i.quantity, unit: i.unit, min: i.minQuantity, listing: i.listingTitle })}
               </li>
             ))}
             {due.map((p) => (
               <li key={`m-${p.id}`}>
-                Maintenance {p.label} — {p.listingTitle} : prévue le {day(p.nextDueOn)}
-                {p.openTaskId ? " (tâche créée)" : ""}
+                {fill(x.maintenance, { label: p.label, listing: p.listingTitle, date: day(p.nextDueOn) })}
+                {p.openTaskId ? x.taskCreated : ""}
               </li>
             ))}
             {approvals.map((a) => (
               <li key={`a-${a.id}`}>
-                Dépense en attente du propriétaire : <Link href={`/admin/finances/depenses/${a.id}`} className="underline">{a.description}</Link> ({formatMad(a.amountCents)}) — {a.listingTitle}
+                {x.approval}
+                <Link href={`/admin/finances/depenses/${a.id}`} className="underline">{a.description}</Link> ({formatMad(a.amountCents)}) — {a.listingTitle}
               </li>
             ))}
             {terminations.map((m) => (
               <li key={`t-${m.id}`}>
-                Mandat résilié par {m.ownerName} : <Link href={`/admin/qualite/${m.listingId}`} className="underline">{m.listingTitle}</Link>, fin le {day(m.terminationEffectiveOn!)}
-                {m.ownerKeepsListing ? " (annonce à son nom : il la garde avec ses avis)" : " (annonces Sigma à retirer des plateformes)"}
+                {fill(x.terminated, { owner: m.ownerName })}
+                <Link href={`/admin/qualite/${m.listingId}`} className="underline">
+                  {m.listingTitle}
+                </Link>
+                {fill(x.endsOn, { date: day(m.terminationEffectiveOn!) })}
+                {m.ownerKeepsListing ? x.ownerKeeps : x.removeListings}
               </li>
             ))}
           </ul>
         )}
         <div className="flex flex-wrap gap-3 pt-2">
-          <ActionForm action={drawSpotCheckAction} submit="Tirer au sort un contrôle" variant="outline" label="Contrôle aléatoire" className="space-y-2" />
-          <ActionForm action={computeScoresAction} submit="Recalculer les scores" variant="outline" label="Recalculer les scores" className="space-y-2" />
+          <ActionForm action={drawSpotCheckAction} submit={x.draw} variant="outline" label={x.drawLabel} className="space-y-2" />
+          <ActionForm action={computeScoresAction} submit={x.compute} variant="outline" label={x.compute} className="space-y-2" />
         </div>
       </section>
 
       <section aria-labelledby="scores" className="mt-8">
         <h2 id="scores" className="mb-3 text-title-s font-semibold">
-          Score qualité par logement
+          {x.scores}
         </h2>
-        <p className="mb-3 text-caption text-ink-muted">Sur 90 jours : avis (40 %), pannes signalées (25 %), ménages à l&apos;heure (20 %), inspections conformes (15 %). Calculé chaque nuit.</p>
+        <p className="mb-3 text-caption text-ink-muted">{x.scoresHelp}</p>
         <div className="overflow-x-auto rounded-lg border border-line bg-white">
           <table className="w-full min-w-[640px] text-body" data-testid="quality-scores">
             <thead>
               <tr className="border-b border-line text-caption text-ink-muted">
-                <th className="px-3 py-2 text-start font-medium">Logement</th>
-                <th className="px-3 py-2 text-end font-medium">Score</th>
-                <th className="px-3 py-2 text-end font-medium">Avis</th>
-                <th className="px-3 py-2 text-end font-medium">Pannes</th>
-                <th className="px-3 py-2 text-end font-medium">Ménage</th>
-                <th className="px-3 py-2 text-end font-medium">Inspections</th>
+                <th className="px-3 py-2 text-start font-medium">{x.listing}</th>
+                <th className="px-3 py-2 text-end font-medium">{x.scoreCol}</th>
+                <th className="px-3 py-2 text-end font-medium">{x.reviews}</th>
+                <th className="px-3 py-2 text-end font-medium">{x.problems}</th>
+                <th className="px-3 py-2 text-end font-medium">{x.cleaning}</th>
+                <th className="px-3 py-2 text-end font-medium">{x.inspections}</th>
               </tr>
             </thead>
             <tbody>
@@ -133,10 +145,10 @@ async function Content() {
 
       <section aria-labelledby="mandates" className="mt-8">
         <h2 id="mandates" className="mb-3 text-title-s font-semibold">
-          Mandats
+          {x.mandates}
         </h2>
         {mandates.length === 0 ? (
-          <p className="text-ink-muted">Aucun mandat enregistré : ouvrez la fiche qualité d&apos;un logement.</p>
+          <p className="text-ink-muted">{x.noMandate}</p>
         ) : (
           <ul className="divide-y divide-line-soft rounded-lg border border-line bg-white" data-testid="mandates">
             {mandates.map((m) => (
@@ -144,7 +156,8 @@ async function Content() {
                 <Link href={`/admin/qualite/${m.listingId}`} className="font-semibold underline underline-offset-2">
                   {m.listingTitle}
                 </Link>{" "}
-                · {m.ownerName} · {m.typeLabel} · {bpsToPercent(m.commissionBps)} %{m.ownerNameListing && " · annonces au nom du propriétaire"} · {MANDATE_STATUS_LABEL[m.status]}
+                · {m.ownerName} · {st.quality.mandateType[m.type]} · {staffNumber(`${bpsToPercent(m.commissionBps)} %`, locale)}
+                {m.ownerNameListing && x.ownerName} · {st.qualityLabels.mandateStatus[m.status]}
               </li>
             ))}
           </ul>
@@ -153,37 +166,37 @@ async function Content() {
 
       <section aria-labelledby="settings" className="mt-8 max-w-2xl rounded-lg border border-line bg-white p-4 md:p-6">
         <h2 id="settings" className="mb-3 text-title-s font-semibold">
-          Paramètres
+          {x.settings}
         </h2>
-        <ActionForm action={saveQualitySettingsAction} submit="Enregistrer" label="Paramètres qualité et mandats">
+        <ActionForm action={saveQualitySettingsAction} submit={x.save} label={x.settingsLabel}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="q-full" className={labelClass}>
-                Commission par défaut, gestion complète (%)
+                {x.fullCommission}
               </label>
               <input id="q-full" name="fullCommission" defaultValue={bpsToPercent(settings.defaultCommissionBps)} className={fieldClass} inputMode="decimal" />
             </div>
             <div>
               <label htmlFor="q-remote" className={labelClass}>
-                Commission par défaut, gestion à distance (%)
+                {x.remoteCommission}
               </label>
               <input id="q-remote" name="remoteCommission" defaultValue={bpsToPercent(settings.remoteCommissionBps)} className={fieldClass} inputMode="decimal" />
             </div>
             <div>
               <label htmlFor="q-notice" className={labelClass}>
-                Préavis de résiliation (jours, à valider avec l&apos;avocat)
+                {x.notice}
               </label>
               <input id="q-notice" name="noticeDays" defaultValue={settings.mandateNoticeDays} className={fieldClass} inputMode="numeric" />
             </div>
             <div>
               <label htmlFor="q-below" className={labelClass}>
-                Alerte sous le score
+                {x.alertBelow}
               </label>
               <input id="q-below" name="alertBelow" defaultValue={settings.qualityAlertBelow} className={fieldClass} inputMode="numeric" />
             </div>
             <div>
               <label htmlFor="q-drop" className={labelClass}>
-                Alerte sur une baisse de (points)
+                {x.dropPoints}
               </label>
               <input id="q-drop" name="dropPoints" defaultValue={settings.qualityDropPoints} className={fieldClass} inputMode="numeric" />
             </div>

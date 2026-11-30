@@ -3,7 +3,9 @@
 import { RotateCw, XCircle } from "lucide-react";
 import { useState, useTransition } from "react";
 import { resendInvitationAction, revokeInvitationAction, type IssuedLink } from "@/app/admin/utilisateurs/actions";
-import { INVITATION_STATUS_LABEL, ROLE_LABEL, type InvitationStatus } from "@/lib/admin/users";
+import type { InvitationStatus } from "@/lib/admin/users";
+import type { StaffMessages } from "@/lib/i18n/staff";
+import { fill } from "@/lib/i18n/staff/text";
 import { cn } from "@/lib/cn";
 import type { Role } from "@/lib/generated/prisma/enums";
 import { IssuedLinkCard } from "./IssuedLinkCard";
@@ -18,7 +20,7 @@ export interface InvitationItem {
 }
 
 /** Open invitations: resend (new link, the old one stops working) or revoke. */
-export function InvitationList({ items }: { items: InvitationItem[] }) {
+export function InvitationList({ items, t, roles, statuses }: { items: InvitationItem[]; t: StaffMessages["users"]["forms"]; roles: Record<Role, string>; statuses: StaffMessages["users"]["invitationStatus"] }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<IssuedLink | null>(null);
@@ -40,15 +42,16 @@ export function InvitationList({ items }: { items: InvitationItem[] }) {
           {error}
         </p>
       )}
-      {issued && <IssuedLinkCard issued={issued} />}
+      {issued && <IssuedLinkCard issued={issued} t={t} />}
       <ul className="divide-y divide-line rounded-lg border border-line bg-white" data-testid="invitation-rows">
         {items.map((i) => (
           <li key={i.id} className="flex flex-col gap-2 p-3 md:flex-row md:items-center md:gap-4 md:p-4" data-invitation-email={i.email}>
             <div className="min-w-0 flex-1">
               <p className="break-all font-semibold">{i.email}</p>
               <p className="text-caption text-ink-muted">
-                {ROLE_LABEL[i.role]}
-                {i.invitedBy && ` · invité·e par ${i.invitedBy}`} · {i.status === "EXPIRED" ? "expirée depuis le" : "expire le"} {i.expires}
+                {roles[i.role]}
+                {i.invitedBy && fill(t.invitedBy, { name: i.invitedBy })}
+                {fill(i.status === "EXPIRED" ? t.expiredSince : t.expires, { date: i.expires })}
               </p>
             </div>
             <span
@@ -57,7 +60,7 @@ export function InvitationList({ items }: { items: InvitationItem[] }) {
                 i.status === "EXPIRED" ? "bg-[#fff4e5] text-[#8a4b00]" : "bg-brand-tint text-brand-strong",
               )}
             >
-              {INVITATION_STATUS_LABEL[i.status]}
+              {statuses[i.status]}
             </span>
             <div className="flex flex-wrap gap-2">
               <button
@@ -65,22 +68,22 @@ export function InvitationList({ items }: { items: InvitationItem[] }) {
                 disabled={pending}
                 onClick={() => run(() => resendInvitationAction(i.id))}
                 className="inline-flex h-10 items-center gap-1.5 rounded-sm border border-ink bg-white px-3 font-semibold hover:bg-surface-2 disabled:opacity-50"
-                aria-label={`Renvoyer l'invitation de ${i.email}`}
+                aria-label={fill(t.resendLabel, { email: i.email })}
               >
                 <RotateCw className="size-4" aria-hidden="true" />
-                Renvoyer
+                {t.resend}
               </button>
               <button
                 type="button"
                 disabled={pending}
                 onClick={() => {
-                  if (window.confirm(`Révoquer l'invitation de ${i.email} ? Le lien ne fonctionnera plus.`)) run(() => revokeInvitationAction(i.id));
+                  if (window.confirm(fill(t.confirmRevoke, { email: i.email }))) run(() => revokeInvitationAction(i.id));
                 }}
                 className="inline-flex h-10 items-center gap-1.5 rounded-sm border border-line bg-white px-3 font-semibold text-error hover:bg-[#fdecea] disabled:opacity-50"
-                aria-label={`Révoquer l'invitation de ${i.email}`}
+                aria-label={fill(t.revokeLabel, { email: i.email })}
               >
                 <XCircle className="size-4" aria-hidden="true" />
-                Révoquer
+                {t.revoke}
               </button>
             </div>
           </li>

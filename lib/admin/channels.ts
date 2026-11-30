@@ -1,5 +1,7 @@
 import { formatDateTime } from "../format";
 import type { ChannelConflictResolution, ChannelSyncOutcome, ChannelSyncTrigger } from "../generated/prisma/enums";
+import type { StaffLocale, StaffMessages } from "../i18n/staff";
+import { dateTimeText, fill } from "../i18n/staff/text";
 
 /** Labels of the calendar synchronisation in the back-office (Lot 7). */
 
@@ -18,6 +20,28 @@ export function feedStatus(f: { health: FeedHealthKey; lastSuccessAt: Date | nul
       return { tone: "error", text: `Erreur : ${f.lastError ?? "lecture impossible"} · ${last}` };
     case "STALE":
       return { tone: "error", text: `Non lu depuis plus d'une heure · ${last}${f.lastError ? ` · ${f.lastError}` : ""}` };
+  }
+}
+
+/** feedStatus in the member's language (lib/i18n/staff `sync.status`); the platform's error text stays as received. */
+export function feedStatusText(
+  f: { health: FeedHealthKey; lastSuccessAt: Date | null; lastError: string | null },
+  t: StaffMessages["sync"]["status"],
+  locale: StaffLocale,
+): { tone: "ok" | "warn" | "error" | "none"; text: string } {
+  if (locale === "fr") return feedStatus(f);
+  const last = f.lastSuccessAt ? fill(t.lastRead, { date: dateTimeText(f.lastSuccessAt, locale) }) : t.never;
+  switch (f.health) {
+    case "NONE":
+      return { tone: "none", text: t.NONE };
+    case "OK":
+      return { tone: "ok", text: fill(t.OK, { last }) };
+    case "PENDING":
+      return { tone: "warn", text: t.PENDING };
+    case "FAILING":
+      return { tone: "error", text: fill(t.FAILING, { error: f.lastError ?? t.unreadable, last }) };
+    case "STALE":
+      return { tone: "error", text: `${fill(t.STALE, { last })}${f.lastError ? ` · ${f.lastError}` : ""}` };
   }
 }
 

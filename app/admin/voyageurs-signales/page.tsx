@@ -3,8 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { DeleteGuestFlagButton, EraseForm, RetentionDaysForm } from "@/components/admin/guest-flags/GuestFlagForms";
-import { formatDate, formatDateTime, pluralize } from "@/lib/format";
-import { GUEST_FLAG_CATEGORY_LABEL, GUEST_FLAG_NOTICE } from "@/lib/guest-flags/form";
+import { fill, plural, staffDate, staffDateTime, staffMessages } from "@/lib/i18n/staff";
 import { guestFlagRetention, listGuestFlags } from "@/lib/server/admin/guest-flags";
 import { requireAdminPage } from "@/lib/server/authz";
 import { staffTitle } from "@/lib/server/staff-metadata";
@@ -29,24 +28,25 @@ export default function Page() {
 async function Content() {
   const access = await requireAdminPage("/admin/voyageurs-signales");
   const [flags, days] = await Promise.all([listGuestFlags(access), guestFlagRetention(access.organizationId)]);
+  const locale = access.user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const x = st.guestFlags;
+  const d = (v: Date) => staffDate(v, locale);
   return (
-    <AdminPage title="Voyageurs signalés" intro="Liste interne des voyageurs avec qui un problème s'est produit, pour prévenir l'équipe si l'un d'eux réserve à nouveau.">
+    <AdminPage title={st.titles["Voyageurs signalés"]} intro={x.intro} locale={locale}>
       <div className="space-y-8">
         <p role="note" className="rounded-lg border-2 border-error bg-white p-4 text-error" data-testid="guest-flag-notice">
-          <strong>Loi 09-08 — </strong>
-          {GUEST_FLAG_NOTICE}
+          <strong>{x.law}</strong>
+          {x.notice}
         </p>
-        <p className="text-ink-muted">
-          Pour inscrire un voyageur, ouvrez sa réservation (Réservations → la réservation → « Signaler ce voyageur »). Une nouvelle réservation avec le même e-mail ou le même téléphone affiche un
-          avertissement sur sa page et dans le tableau de bord. Ni l&apos;e-mail ni le téléphone ne sont conservés en clair : seule une empreinte permet de reconnaître le voyageur.
-        </p>
+        <p className="text-ink-muted">{x.how}</p>
         <section aria-labelledby="flags-title" className="space-y-3">
           <h2 id="flags-title" className="text-title-m font-semibold">
-            {pluralize(flags.length, "inscription", "inscriptions")}
+            {plural(x.count, flags.length, locale)}
           </h2>
           {flags.length === 0 ? (
             <p className="text-ink-muted" data-testid="guest-flags-empty">
-              Aucun voyageur inscrit.
+              {x.none}
             </p>
           ) : (
             <ul className="space-y-3" data-testid="guest-flag-list">
@@ -56,23 +56,23 @@ async function Content() {
                     <div className="min-w-0">
                       <p className="flex items-center gap-2 font-semibold">
                         <ShieldAlert className="size-4 text-error" aria-hidden="true" />
-                        {GUEST_FLAG_CATEGORY_LABEL[f.category]} · le {formatDate(f.incidentDate)}
+                        {fill(x.on, { category: st.bookings.flagCategory[f.category], date: d(f.incidentDate) })}
                       </p>
                       <p className="text-caption text-ink-muted">
-                        Inscrit par {f.authorName ?? "un ancien associé"} le {formatDateTime(f.createdAt)}
+                        {fill(x.by, { name: f.authorName ?? x.formerPartner, date: staffDateTime(f.createdAt, locale) })}
                         {f.booking && (
                           <>
                             {" · "}
                             <Link href={`/admin/reservations/${f.booking.id}`} className="underline underline-offset-2">
-                              {f.booking.guestName ?? "Voyageur"} · {f.booking.listingTitle}, du {formatDate(f.booking.checkIn)} au {formatDate(f.booking.checkOut)}
+                              {fill(x.stay, { guest: f.booking.guestName ?? st.common.guest, listing: f.booking.listingTitle, from: d(f.booking.checkIn), to: d(f.booking.checkOut) })}
                             </Link>
                           </>
                         )}
                       </p>
                     </div>
-                    <DeleteGuestFlagButton flagId={f.id} />
+                    <DeleteGuestFlagButton flagId={f.id} t={x.forms} />
                   </div>
-                  <p className="mt-2 whitespace-pre-line">{f.note ?? "Note illisible (clé de chiffrement inconnue)."}</p>
+                  <p className="mt-2 whitespace-pre-line">{f.note ?? x.unreadable}</p>
                 </li>
               ))}
             </ul>
@@ -80,20 +80,20 @@ async function Content() {
         </section>
         <section aria-labelledby="erase-title" className={`${card} space-y-3`}>
           <h2 id="erase-title" className="text-title-s font-semibold">
-            Droit à l&apos;effacement
+            {x.erase}
           </h2>
-          <p className="text-ink-muted">Un voyageur demande l&apos;effacement de ses données : tapez son e-mail ou son téléphone, toutes ses inscriptions sont supprimées. Ce que vous tapez n&apos;est pas conservé.</p>
-          <EraseForm />
+          <p className="text-ink-muted">{x.eraseHelp}</p>
+          <EraseForm t={x.forms} />
         </section>
         <section aria-labelledby="retention-title" className={`${card} space-y-3`}>
           <h2 id="retention-title" className="text-title-s font-semibold">
-            Conservation
+            {x.retention}
           </h2>
           <p className="text-ink-muted">
-            Chaque inscription est supprimée automatiquement ce nombre de jours après la date du fait (tâche quotidienne du traitement en arrière-plan). Par défaut 730 jours (deux ans) :{" "}
-            <strong>valeur provisoire, à confirmer par l&apos;avocat.</strong>
+            {x.retentionHelp}
+            <strong>{x.provisional}</strong>
           </p>
-          <RetentionDaysForm days={days} />
+          <RetentionDaysForm days={days} t={x.forms} />
         </section>
       </div>
     </AdminPage>

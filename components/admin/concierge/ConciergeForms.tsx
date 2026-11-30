@@ -14,10 +14,11 @@ import {
   type ConciergeFormState,
 } from "@/app/admin/conciergerie/actions";
 import { Feedback } from "@/components/admin/guide/GuideForms";
-import { PARTNER_CHANNEL_LABEL, PARTNER_CHANNELS, PRICING_MODEL_LABEL, PRICING_MODELS, SERVICE_CATEGORIES, SERVICE_CATEGORY_LABEL } from "@/lib/concierge/catalog";
+import { PARTNER_CHANNELS, PRICING_MODELS, SERVICE_CATEGORIES } from "@/lib/concierge/catalog";
 import { CONCIERGE_LIMITS, MAX_OPTIONS, STAY_ADJUST_LIMITS } from "@/lib/concierge/form";
 import { marginBps } from "@/lib/concierge/pricing";
-import { formatMad } from "@/lib/format";
+import type { StaffLocale, StaffMessages } from "@/lib/i18n/staff";
+import { fill, madText } from "@/lib/i18n/staff/text";
 import type { PartnerChannel, ServiceCategory, ServicePricingModel, StayAdjustment } from "@/lib/generated/prisma/enums";
 import { GUEST_LOCALES, type GuestLocale } from "@/lib/i18n/locales";
 import type { Localized } from "@/lib/i18n/localized";
@@ -30,7 +31,9 @@ const input =
   "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-[invalid=true]:border-error";
 const area = "min-h-20 w-full rounded-sm border border-ink-faint bg-white px-3 py-2 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-[invalid=true]:border-error";
 const card = "rounded-lg border border-line bg-white p-4 md:p-6";
-const LANG_NAME: Record<GuestLocale, string> = { fr: "français", es: "espagnol", en: "anglais" };
+/** Texts in the member's language, from the page (lib/i18n/staff `concierge.forms`, labels from `concierge`). */
+type T = StaffMessages["concierge"]["forms"];
+type Labels = Pick<StaffMessages["concierge"], "category" | "pricing" | "partnerChannel" | "languages" | "stayAdjustment">;
 
 function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: (p: { id: string; "aria-invalid"?: boolean; "aria-describedby"?: string }) => ReactNode }) {
   const id = useId();
@@ -50,7 +53,7 @@ function Field({ label, hint, error, children }: { label: string; hint?: string;
 }
 
 /** French field, Spanish and English under « Traductions » (French is shown when a language has none). */
-function LocalizedInput({ name, label, value, errors, max, multiline, required }: { name: string; label: string; value: Localized; errors?: Record<string, string>; max: number; multiline?: boolean; required?: boolean }) {
+function LocalizedInput({ name, label, value, errors, max, multiline, required, t, langs }: { name: string; label: string; value: Localized; errors?: Record<string, string>; max: number; multiline?: boolean; required?: boolean; t: T; langs: Labels["languages"] }) {
   const others = GUEST_LOCALES.filter((l) => l !== "fr");
   const translated = others.filter((l) => value[l]);
   const control = (l: GuestLocale, p: object) =>
@@ -61,16 +64,16 @@ function LocalizedInput({ name, label, value, errors, max, multiline, required }
     );
   return (
     <div className="space-y-2">
-      <Field label={`${label} (français)`} error={errors?.[`${name}_fr`]}>
+      <Field label={`${label} (${langs.fr})`} error={errors?.[`${name}_fr`]}>
         {(p) => control("fr", p)}
       </Field>
       <details className="rounded-sm border border-line-soft p-3" open={translated.length > 0}>
         <summary className="cursor-pointer text-caption font-semibold">
-          {label} : traductions {translated.length ? `(${translated.map((l) => LANG_NAME[l]).join(", ")})` : "(sinon le français est affiché)"}
+          {fill(t.translations, { label })} {translated.length ? `(${translated.map((l) => langs[l]).join(", ")})` : t.orFrench}
         </summary>
         <div className="mt-3 space-y-3">
           {others.map((l) => (
-            <Field key={l} label={`${label} (${LANG_NAME[l]})`} error={errors?.[`${name}_${l}`]}>
+            <Field key={l} label={`${label} (${langs[l]})`} error={errors?.[`${name}_${l}`]}>
               {(p) => control(l, p)}
             </Field>
           ))}
@@ -96,7 +99,7 @@ export interface PartnerFormValues {
 
 const EMPTY_PARTNER: PartnerFormValues = { name: "", type: "ACTIVITY", phone: "", whatsapp: "", email: "", preferredChannel: "WHATSAPP", notes: "", active: true };
 
-export function PartnerForm({ partner }: { partner?: PartnerFormValues }) {
+export function PartnerForm({ partner, t, labels }: { partner?: PartnerFormValues; t: T; labels: Labels }) {
   const editing = !!partner?.id;
   const [state, action, pending] = useActionState<ConciergeFormState, FormData>(editing ? updatePartnerAction.bind(null, partner!.id!) : createPartnerAction, {});
   const p0 = partner ?? EMPTY_PARTNER;
@@ -104,55 +107,55 @@ export function PartnerForm({ partner }: { partner?: PartnerFormValues }) {
   const e = state.fieldErrors ?? {};
   return (
     <form action={action} noValidate className={`${card} space-y-4`} data-testid="partner-form">
-      <h2 className="text-title-s font-semibold">{editing ? "Modifier le partenaire" : "Ajouter un partenaire"}</h2>
+      <h2 className="text-title-s font-semibold">{editing ? t.editPartner : t.addPartner}</h2>
       <Feedback state={state} />
       <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Nom du partenaire" error={e.name}>
+        <Field label={t.partnerName} error={e.name}>
           {(p) => <input {...p} name="name" required maxLength={CONCIERGE_LIMITS.partnerName} defaultValue={v("name")} className={input} />}
         </Field>
-        <Field label="Activité" error={e.type}>
+        <Field label={t.activity} error={e.type}>
           {(p) => (
             <select {...p} name="type" defaultValue={v("type")} className={input}>
               {SERVICE_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
-                  {SERVICE_CATEGORY_LABEL[c]}
+                  {labels.category[c]}
                 </option>
               ))}
             </select>
           )}
         </Field>
-        <Field label="WhatsApp" hint="Format international, par exemple +212 6 00 00 00 00" error={e.whatsapp}>
+        <Field label={t.whatsapp} hint={t.whatsappHint} error={e.whatsapp}>
           {(p) => <input {...p} name="whatsapp" type="tel" inputMode="tel" maxLength={CONCIERGE_LIMITS.phone} defaultValue={v("whatsapp")} className={input} />}
         </Field>
-        <Field label="Téléphone" error={e.phone}>
+        <Field label={t.phone} error={e.phone}>
           {(p) => <input {...p} name="phone" type="tel" inputMode="tel" maxLength={CONCIERGE_LIMITS.phone} defaultValue={v("phone")} className={input} />}
         </Field>
-        <Field label="E-mail" error={e.email}>
+        <Field label={t.email} error={e.email}>
           {(p) => <input {...p} name="email" type="email" inputMode="email" maxLength={CONCIERGE_LIMITS.email} defaultValue={v("email")} className={input} />}
         </Field>
-        <Field label="Canal préféré" error={e.preferredChannel}>
+        <Field label={t.preferred} error={e.preferredChannel}>
           {(p) => (
             <select {...p} name="preferredChannel" defaultValue={v("preferredChannel")} className={input}>
               {PARTNER_CHANNELS.map((c) => (
                 <option key={c} value={c}>
-                  {PARTNER_CHANNEL_LABEL[c]}
+                  {labels.partnerChannel[c]}
                 </option>
               ))}
             </select>
           )}
         </Field>
       </div>
-      <Field label="Notes internes" hint="Conditions, horaires, personne à contacter… Jamais montrées aux voyageurs." error={e.notes}>
+      <Field label={t.notes} hint={t.notesHint} error={e.notes}>
         {(p) => <textarea {...p} name="notes" rows={3} maxLength={CONCIERGE_LIMITS.partnerNotes} defaultValue={v("notes")} className={area} />}
       </Field>
       {editing && (
         <label className="flex items-center gap-2">
           <input type="checkbox" name="active" defaultChecked={state.values ? state.values.active === "on" : p0.active} className="size-4 accent-brand" />
-          Partenaire actif
+          {t.partnerActive}
         </label>
       )}
       <button type="submit" disabled={pending} className="inline-flex h-11 items-center rounded-sm bg-brand px-5 font-semibold text-white hover:bg-brand-strong disabled:opacity-60">
-        {editing ? "Enregistrer le partenaire" : "Ajouter le partenaire"}
+        {editing ? t.savePartner : t.createPartner}
       </button>
     </form>
   );
@@ -227,21 +230,22 @@ const EMPTY_SERVICE: ServiceFormValues = {
 const money = (c: number | null) => (c === null ? "" : centimesToDirhams(c));
 
 /** Live margin of the typed prices (display only; the server computes the stored one). */
-function MarginPreview({ sale, partner }: { sale: string; partner: string }) {
+function MarginPreview({ sale, partner, t, locale }: { sale: string; partner: string; t: T; locale: StaffLocale }) {
   const s = dirhamsToCentimes(sale);
   const p = dirhamsToCentimes(partner);
-  if (s === null || p === null) return <p className="text-caption text-ink-muted">Marge : saisissez les deux prix.</p>;
-  if (p > s) return <p className="text-caption font-semibold text-error">Marge négative : le prix partenaire dépasse le prix de vente.</p>;
+  if (s === null || p === null) return <p className="text-caption text-ink-muted">{t.marginMissing}</p>;
+  if (p > s) return <p className="text-caption font-semibold text-error">{t.marginNegative}</p>;
   const bps = marginBps(s, s - p);
   return (
     <p className="text-caption" data-testid="margin-preview">
-      Marge : <strong>{formatMad(s - p)}</strong>
-      {bps !== null && ` (${bpsToPercent(bps)} % du prix de vente)`}
+      {t.margin}
+      <strong>{madText(s - p, locale)}</strong>
+      {bps !== null && fill(t.marginPct, { rate: locale === "en" ? bpsToPercent(bps).replace(",", ".") : bpsToPercent(bps) })}
     </p>
   );
 }
 
-export function ServiceForm({ service, partners }: { service?: ServiceFormValues; partners: { id: string; name: string; active: boolean }[] }) {
+export function ServiceForm({ service, partners, t, labels, locale = "fr" }: { service?: ServiceFormValues; partners: { id: string; name: string; active: boolean }[]; t: T; labels: Labels; locale?: StaffLocale }) {
   const editing = !!service?.id;
   const [state, action, pending] = useActionState<ConciergeFormState, FormData>(editing ? updateServiceAction.bind(null, service!.id!) : createServiceAction, {});
   const s0 = service ?? { ...EMPTY_SERVICE, partnerId: partners[0]?.id ?? "" };
@@ -258,89 +262,89 @@ export function ServiceForm({ service, partners }: { service?: ServiceFormValues
     <form action={action} noValidate className={`${card} space-y-5`} data-testid="service-form">
       <Feedback state={state} />
       <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Catégorie" error={e.category}>
+        <Field label={t.category} error={e.category}>
           {(p) => (
             <select {...p} name="category" defaultValue={sv?.category ?? s0.category} className={input}>
               {SERVICE_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
-                  {SERVICE_CATEGORY_LABEL[c]}
+                  {labels.category[c]}
                 </option>
               ))}
             </select>
           )}
         </Field>
-        <Field label="Partenaire" error={e.partnerId}>
+        <Field label={t.partner} error={e.partnerId}>
           {(p) => (
             <select {...p} name="partnerId" defaultValue={sv?.partnerId ?? s0.partnerId} className={input}>
               {partners.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
-                  {x.active ? "" : " (désactivé)"}
+                  {x.active ? "" : t.partnerOff}
                 </option>
               ))}
             </select>
           )}
         </Field>
       </div>
-      <LocalizedInput name="title" label="Titre" value={loc("title", s0.title)} errors={e} max={CONCIERGE_LIMITS.title} required />
-      <LocalizedInput name="description" label="Description" value={loc("description", s0.description)} errors={e} max={CONCIERGE_LIMITS.description} multiline />
-      <LocalizedInput name="availability" label="Disponibilités" value={loc("availability", s0.availability)} errors={e} max={CONCIERGE_LIMITS.availability} />
+      <LocalizedInput name="title" label={t.title} value={loc("title", s0.title)} errors={e} max={CONCIERGE_LIMITS.title} required t={t} langs={labels.languages} />
+      <LocalizedInput name="description" label={t.description} value={loc("description", s0.description)} errors={e} max={CONCIERGE_LIMITS.description} multiline t={t} langs={labels.languages} />
+      <LocalizedInput name="availability" label={t.availability} value={loc("availability", s0.availability)} errors={e} max={CONCIERGE_LIMITS.availability} t={t} langs={labels.languages} />
 
       <fieldset className="space-y-4 rounded-md border border-line-soft p-4">
-        <legend className="px-1 font-semibold">Prix (MAD)</legend>
-        <Field label="Tarification" error={e.pricingModel}>
+        <legend className="px-1 font-semibold">{t.prices}</legend>
+        <Field label={t.pricing} error={e.pricingModel}>
           {(p) => (
             <select {...p} name="pricingModel" value={model} onChange={(ev) => setModel(ev.target.value)} className={input}>
               {PRICING_MODELS.map((m) => (
                 <option key={m} value={m}>
-                  {PRICING_MODEL_LABEL[m]}
+                  {labels.pricing[m]}
                 </option>
               ))}
             </select>
           )}
         </Field>
         {quote ? (
-          <p className="text-caption text-ink-muted">Sur devis : pas de prix au catalogue, vous fixez le prix final sur chaque demande avant de la confirmer.</p>
+          <p className="text-caption text-ink-muted">{t.quote}</p>
         ) : (
           <>
             <div className="grid gap-4 md:grid-cols-2">
-              <Field label="Prix de vente (MAD)" hint="Ce que paie le voyageur, par unité de la tarification." error={e.salePrice}>
+              <Field label={t.sale} hint={t.saleHint} error={e.salePrice}>
                 {(p) => <input {...p} name="salePrice" inputMode="decimal" value={sale} onChange={(ev) => setSale(ev.target.value)} className={input} />}
               </Field>
-              <Field label="Prix partenaire (MAD)" hint="Ce que la conciergerie paie au partenaire. Jamais montré au voyageur." error={e.partnerPrice}>
+              <Field label={t.partnerPrice} hint={t.partnerPriceHint} error={e.partnerPrice}>
                 {(p) => <input {...p} name="partnerPrice" inputMode="decimal" value={partner} onChange={(ev) => setPartner(ev.target.value)} className={input} />}
               </Field>
             </div>
-            <MarginPreview sale={sale} partner={partner} />
+            <MarginPreview sale={sale} partner={partner} t={t} locale={locale} />
           </>
         )}
       </fieldset>
 
       <fieldset className="space-y-3 rounded-md border border-line-soft p-4">
-        <legend className="px-1 font-semibold">Options (facultatif)</legend>
-        <p className="text-caption text-ink-muted">Par exemple « Prise en charge à l&apos;aéroport », « Siège bébé ». Une option sans libellé français est ignorée.</p>
+        <legend className="px-1 font-semibold">{t.options}</legend>
+        <p className="text-caption text-ink-muted">{t.optionsHelp}</p>
         {rows.map((o, i) => {
           const p = `option${i}_`;
           const val = (k: string, d: string) => sv?.[`${p}${k}`] ?? d;
           return (
             <div key={i} className="grid gap-3 rounded-sm bg-surface-2 p-3 md:grid-cols-[2fr_1fr_1fr_auto] md:items-end" data-testid="option-row">
               <input type="hidden" name={`${p}id`} value={o?.id ?? ""} />
-              <Field label={`Option ${i + 1} : libellé (français)`} error={e[`${p}label_fr`]}>
+              <Field label={fill(t.optionLabel, { n: i + 1, language: labels.languages.fr })} error={e[`${p}label_fr`]}>
                 {(pp) => <input {...pp} name={`${p}label_fr`} maxLength={CONCIERGE_LIMITS.optionLabel} defaultValue={val("label_fr", o?.label.fr ?? "")} className={input} />}
               </Field>
-              <Field label={`Option ${i + 1} : prix de vente (MAD)`} error={e[`${p}sale`]}>
+              <Field label={fill(t.optionSale, { n: i + 1 })} error={e[`${p}sale`]}>
                 {(pp) => <input {...pp} name={`${p}sale`} inputMode="decimal" defaultValue={val("sale", o ? money(o.saleCents) : "")} className={input} />}
               </Field>
-              <Field label={`Option ${i + 1} : prix partenaire (MAD)`} error={e[`${p}partner`]}>
+              <Field label={fill(t.optionPartner, { n: i + 1 })} error={e[`${p}partner`]}>
                 {(pp) => <input {...pp} name={`${p}partner`} inputMode="decimal" defaultValue={val("partner", o ? money(o.partnerCents) : "")} className={input} />}
               </Field>
               <label className="flex h-11 items-center gap-2 text-caption">
                 <input type="checkbox" name={`${p}perUnit`} defaultChecked={sv ? sv[`${p}perUnit`] === "on" : !!o?.perUnit} className="size-4 accent-brand" />
-                Par unité
+                {t.perUnit}
               </label>
               <div className="md:col-span-4 grid gap-3 md:grid-cols-2">
                 {(["es", "en"] as const).map((l) => (
-                  <Field key={l} label={`Option ${i + 1} : libellé (${LANG_NAME[l]})`} error={e[`${p}label_${l}`]}>
+                  <Field key={l} label={fill(t.optionLabel, { n: i + 1, language: labels.languages[l] })} error={e[`${p}label_${l}`]}>
                     {(pp) => <input {...pp} lang={l} name={`${p}label_${l}`} maxLength={CONCIERGE_LIMITS.optionLabel} defaultValue={val(`label_${l}`, o?.label[l] ?? "")} className={input} />}
                   </Field>
                 ))}
@@ -351,67 +355,64 @@ export function ServiceForm({ service, partners }: { service?: ServiceFormValues
       </fieldset>
 
       <fieldset className="space-y-3 rounded-md border border-line-soft p-4" data-testid="stay-adjust-fields">
-        <legend className="px-1 font-semibold">Arrivée anticipée ou départ tardif (facultatif)</legend>
-        <p className="text-caption text-ink-muted">
-          Vendu comme un service : demandé pour le jour d&apos;arrivée (ou de départ), à l&apos;heure décalée, une seule fois par séjour. Il n&apos;est proposé au voyageur que si le planning de ménage le
-          permet (départ du voyageur précédent, arrivée du suivant, temps de préparation) ; à la confirmation, les tâches du jour sont décalées. Tarification à l&apos;unité ou au trajet.
-        </p>
+        <legend className="px-1 font-semibold">{t.stay}</legend>
+        <p className="text-caption text-ink-muted">{t.stayHelp}</p>
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Type" error={e.stayAdjustment}>
+          <Field label={t.type} error={e.stayAdjustment}>
             {(p) => (
               <select {...p} name="stayAdjustment" defaultValue={sv?.stayAdjustment ?? s0.stayAdjustment ?? ""} className={input}>
-                <option value="">Service ordinaire</option>
-                <option value="EARLY_CHECKIN">Arrivée anticipée</option>
-                <option value="LATE_CHECKOUT">Départ tardif</option>
+                <option value="">{t.ordinary}</option>
+                <option value="EARLY_CHECKIN">{labels.stayAdjustment.EARLY_CHECKIN}</option>
+                <option value="LATE_CHECKOUT">{labels.stayAdjustment.LATE_CHECKOUT}</option>
               </select>
             )}
           </Field>
-          <Field label="Décalage (minutes)" hint={`De ${STAY_ADJUST_LIMITS.minMinutes} à ${STAY_ADJUST_LIMITS.maxMinutes} : 120 = deux heures plus tôt (ou plus tard).`} error={e.stayAdjustMinutes}>
+          <Field label={t.shift} hint={fill(t.shiftHint, { min: STAY_ADJUST_LIMITS.minMinutes, max: STAY_ADJUST_LIMITS.maxMinutes })} error={e.stayAdjustMinutes}>
             {(p) => <input {...p} name="stayAdjustMinutes" inputMode="numeric" defaultValue={sv?.stayAdjustMinutes ?? (s0.stayAdjustMinutes === null ? "" : String(s0.stayAdjustMinutes))} className={input} />}
           </Field>
         </div>
       </fieldset>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Field label="Délai de prévenance (heures)" hint="Le voyageur ne peut pas demander le service plus tôt." error={e.leadTimeHours}>
+        <Field label={t.leadTime} hint={t.leadTimeHint} error={e.leadTimeHours}>
           {(p) => <input {...p} name="leadTimeHours" inputMode="numeric" defaultValue={sv?.leadTimeHours ?? String(s0.leadTimeHours)} className={input} />}
         </Field>
-        <Field label="Ordre d'affichage" hint="Les plus petits d'abord, dans la catégorie." error={e.position}>
+        <Field label={t.position} hint={t.positionHint} error={e.position}>
           {(p) => <input {...p} name="position" inputMode="numeric" defaultValue={sv?.position ?? String(s0.position)} className={input} />}
         </Field>
         <label className="flex items-center gap-2 md:mt-6">
           <input type="checkbox" name="active" defaultChecked={sv ? sv.active === "on" : s0.active} className="size-4 accent-brand" />
-          Proposé dans les guides d&apos;accueil
+          {t.active}
         </label>
       </div>
       <button type="submit" disabled={pending} className="inline-flex h-11 items-center rounded-sm bg-brand px-5 font-semibold text-white hover:bg-brand-strong disabled:opacity-60">
-        {editing ? "Enregistrer le service" : "Créer le service"}
+        {editing ? t.saveService : t.createService}
       </button>
     </form>
   );
 }
 
-export function ServicePhotoForm({ serviceId, photoUrl }: { serviceId: string; photoUrl: string | null }) {
+export function ServicePhotoForm({ serviceId, photoUrl, t }: { serviceId: string; photoUrl: string | null; t: T }) {
   const [state, action, pending] = useActionState<ConciergeFormState, FormData>(setServicePhotoAction.bind(null, serviceId), {});
   const [removing, start] = useTransition();
   const [removeState, setRemoveState] = useState<ConciergeFormState>({});
   return (
     <div className={`${card} space-y-3`}>
-      <h2 className="text-title-s font-semibold">Photo</h2>
+      <h2 className="text-title-s font-semibold">{t.photo}</h2>
       <Feedback state={removeState.error || removeState.message ? removeState : state} />
       {photoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={photoUrl} alt="Photo du service" className="aspect-[4/3] w-full max-w-xs rounded-md border border-line object-cover" />
+        <img src={photoUrl} alt={t.photoAlt} className="aspect-[4/3] w-full max-w-xs rounded-md border border-line object-cover" />
       ) : (
-        <p className="text-ink-muted">Pas encore de photo.</p>
+        <p className="text-ink-muted">{t.noPhoto}</p>
       )}
       <form action={action} className="flex flex-wrap items-end gap-3">
-        <Field label="Choisir une photo" hint={`JPEG, PNG ou WebP, ${MAX_PHOTO_BYTES / 1024 / 1024} Mo au maximum.`}>
+        <Field label={t.choosePhoto} hint={fill(t.photoHint, { max: MAX_PHOTO_BYTES / 1024 / 1024 })}>
           {(p) => <input {...p} name="photo" type="file" accept="image/jpeg,image/png,image/webp" className="block text-body" />}
         </Field>
         <button type="submit" disabled={pending} className="inline-flex h-10 items-center gap-2 rounded-sm bg-ink px-4 font-semibold text-white hover:bg-black disabled:opacity-60">
           <ImagePlus className="size-4" aria-hidden="true" />
-          Enregistrer la photo
+          {t.savePhoto}
         </button>
         {photoUrl && (
           <button
@@ -420,7 +421,7 @@ export function ServicePhotoForm({ serviceId, photoUrl }: { serviceId: string; p
             onClick={() => start(async () => setRemoveState(await removeServicePhotoAction(serviceId)))}
             className="inline-flex h-10 items-center rounded-sm border border-ink bg-white px-4 font-semibold text-ink hover:bg-surface-2"
           >
-            Retirer la photo
+            {t.removePhoto}
           </button>
         )}
       </form>

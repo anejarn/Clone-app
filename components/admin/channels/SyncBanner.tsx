@@ -1,5 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
+import { plural, STAFF_LOCALE_INFO, staffMessages } from "@/lib/i18n/staff";
 import { checkAccess } from "@/lib/server/authz";
 import { syncAlerts } from "@/lib/server/channels/conflicts";
 
@@ -15,23 +16,25 @@ export async function SyncBanner() {
   const a = await syncAlerts(access.organizationId);
   const broken = a.failing + a.stale;
   if (!a.openConflicts && !broken && !a.emailsPending) return null;
+  const locale = access.user.locale ?? "fr";
+  const b = staffMessages(locale).sync.banner;
   return (
-    <section aria-label="Alertes de synchronisation" className="border-b-2 border-error bg-[#fdecea] px-4 py-3 text-error md:px-8" data-testid="sync-banner">
+    <section aria-label={b.label} lang={locale} dir={STAFF_LOCALE_INFO[locale].dir} className="border-b-2 border-error bg-[#fdecea] px-4 py-3 text-error md:px-8" data-testid="sync-banner">
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-4 gap-y-1">
         <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
         {a.openConflicts > 0 && (
           <Link href="/admin/synchronisation/conflits" className="font-semibold underline underline-offset-2">
-            {a.openConflicts === 1 ? "1 double réservation à résoudre" : `${a.openConflicts} doubles réservations à résoudre`}
+            {plural(b.conflicts, a.openConflicts, locale)}
           </Link>
         )}
         {a.emailsPending > 0 && (
           <Link href="/admin/synchronisation/emails" className="font-semibold underline underline-offset-2">
-            {a.emailsPending === 1 ? "1 e-mail de réservation à traiter" : `${a.emailsPending} e-mails de réservation à traiter`}
+            {plural(b.emails, a.emailsPending, locale)}
           </Link>
         )}
         {broken > 0 && (
           <Link href="/admin/synchronisation" className="font-semibold underline underline-offset-2">
-            {broken === 1 ? "1 calendrier de plateforme ne se synchronise plus" : `${broken} calendriers de plateformes ne se synchronisent plus`}
+            {plural(b.broken, broken, locale)}
           </Link>
         )}
       </div>

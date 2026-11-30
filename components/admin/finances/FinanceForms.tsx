@@ -22,16 +22,21 @@ import {
   type SimpleResult,
 } from "@/app/admin/finances/actions";
 import { Button } from "@/components/ui/Button";
-import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABEL } from "@/lib/finance/expense-form";
-import { ALLOCATION_LABEL, BENEFICIARY_LABEL, COMMISSION_BASE_LABEL } from "@/lib/finance/labels";
+import { EXPENSE_CATEGORIES } from "@/lib/finance/expense-form";
 import { PLATFORM_SOURCES } from "@/lib/finance/platform-fees";
+import type { StaffMessages } from "@/lib/i18n/staff";
+import { fill } from "@/lib/i18n/staff/text";
 
-/** Finances' forms (ADMIN). The server actions check everything again (app/admin/finances/actions.ts). */
+/**
+ * Finances' forms (ADMIN). The server actions check everything again (app/admin/finances/actions.ts). Their texts
+ * come from the page, in the member's language (lib/i18n/staff `finances.forms`, labels from `finances`).
+ */
+type T = StaffMessages["finances"]["forms"];
+export type FinanceLabels = Pick<StaffMessages["finances"], "beneficiary" | "commissionBase" | "allocation" | "platforms" | "expenseCategory">;
 
 const input =
   "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-[invalid=true]:border-error";
 const card = "rounded-lg border border-line bg-white p-4 md:p-6";
-const PLATFORM_NAME: Record<(typeof PLATFORM_SOURCES)[number], string> = { AIRBNB: "Airbnb", BOOKING: "Booking.com", AGODA: "Agoda", TRIPCOM: "Trip.com", EXPEDIA: "Expedia / Vrbo", OTHER: "Autres plateformes" };
 
 export function Notice({ state }: { state: { error?: string; message?: string } }) {
   if (state.error)
@@ -111,25 +116,25 @@ export interface ExpenseDefaults {
 }
 
 /** New expense (with its receipt) or a draft's changes. */
-export function ExpenseForm({ listings, today, expenseId, defaults = {} }: { listings: { id: string; title: string }[]; today: string; expenseId?: string; defaults?: ExpenseDefaults }) {
+export function ExpenseForm({ listings, today, expenseId, defaults = {}, t, categories }: { listings: { id: string; title: string }[]; today: string; expenseId?: string; defaults?: ExpenseDefaults; t: T; categories: FinanceLabels["expenseCategory"] }) {
   const action = expenseId ? updateExpenseAction.bind(null, expenseId) : createExpenseAction;
   const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(action, {});
   const v = (k: keyof ExpenseDefaults, d = "") => state.values?.[k] ?? defaults[k] ?? d;
   const e = (state.fieldErrors ?? {}) as Record<string, string>;
   return (
-    <form action={formAction} key={expenseId ? undefined : (state.saved ?? 0)} noValidate className={`${card} space-y-4`} data-testid="expense-form" aria-label={expenseId ? "Modifier la dépense" : "Nouvelle dépense"}>
-      <h2 className="text-title-s font-semibold">{expenseId ? "Modifier le brouillon" : "Nouvelle dépense"}</h2>
+    <form action={formAction} key={expenseId ? undefined : (state.saved ?? 0)} noValidate className={`${card} space-y-4`} data-testid="expense-form" aria-label={expenseId ? t.editExpense : t.newExpense}>
+      <h2 className="text-title-s font-semibold">{expenseId ? t.editDraft : t.newExpense}</h2>
       <Notice state={state} />
       {state.id && !expenseId && (
         <p>
           <Link href={`/admin/finances/depenses/${state.id}`} className="font-semibold underline underline-offset-2" data-testid="expense-created-link">
-            Ouvrir la dépense pour la valider
+            {t.openToValidate}
           </Link>
         </p>
       )}
       <input type="hidden" name="ticketId" value={v("ticketId")} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Bien" error={e.listingId}>
+        <Field label={t.listing} error={e.listingId}>
           {(p) => (
             <select {...p} name="listingId" defaultValue={v("listingId")} className={input}>
               <option value="">—</option>
@@ -141,59 +146,59 @@ export function ExpenseForm({ listings, today, expenseId, defaults = {} }: { lis
             </select>
           )}
         </Field>
-        <Field label="Date (facture, achat)" error={e.date}>
+        <Field label={t.date} error={e.date}>
           {(p) => <input {...p} name="date" type="date" max={today} defaultValue={v("date", today)} className={input} />}
         </Field>
-        <Field label="Catégorie" error={e.category}>
+        <Field label={t.category} error={e.category}>
           {(p) => (
             <select {...p} name="category" defaultValue={v("category", "REPAIR")} className={input}>
               {EXPENSE_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
-                  {EXPENSE_CATEGORY_LABEL[c]}
+                  {categories[c]}
                 </option>
               ))}
             </select>
           )}
         </Field>
-        <Field label="Montant TTC (MAD)" hint="Deux décimales au plus, ex. 349,90." error={e.amount}>
+        <Field label={t.amountTtc} hint={t.amountHint} error={e.amount}>
           {(p) => <input {...p} name="amount" inputMode="decimal" defaultValue={v("amount")} className={input} />}
         </Field>
         <div className="sm:col-span-2">
-          <Field label="Description" error={e.description}>
+          <Field label={t.description} error={e.description}>
             {(p) => <input {...p} name="description" maxLength={500} defaultValue={v("description")} className={input} />}
           </Field>
         </div>
-        <Field label="Fournisseur (facultatif)" error={e.supplier}>
+        <Field label={t.supplier} error={e.supplier}>
           {(p) => <input {...p} name="supplier" maxLength={120} defaultValue={v("supplier")} className={input} />}
         </Field>
-        <Field label="Payée par" error={e.paidBy}>
+        <Field label={t.paidBy} error={e.paidBy}>
           {(p) => (
             <select {...p} name="paidBy" defaultValue={v("paidBy", "SIGMA")} className={input}>
               <option value="SIGMA">Sigma</option>
-              <option value="OWNER">Le propriétaire</option>
+              <option value="OWNER">{t.theOwner}</option>
             </select>
           )}
         </Field>
         <label className="flex min-h-11 items-center gap-2 sm:col-span-2">
           <input type="checkbox" name="rebillToOwner" defaultChecked={v("rebillToOwner", "on") === "on"} className="size-5 accent-brand" />
-          À la charge du propriétaire (refacturée, déduite de son relevé)
+          {t.rebill}
         </label>
         {!expenseId && (
           <div className="sm:col-span-2">
-            <Field label="Justificatif (photo ou PDF, 5 Mo au plus)" hint="Facture, ticket de caisse… Il peut aussi être ajouté plus tard.">
+            <Field label={t.receipt} hint={t.receiptHint}>
               {(p) => <input {...p} name="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="block w-full text-body" />}
             </Field>
           </div>
         )}
       </div>
       <Button type="submit" variant="primary" disabled={pending}>
-        {expenseId ? "Enregistrer les modifications" : "Enregistrer en brouillon"}
+        {expenseId ? t.saveChanges : t.saveDraft}
       </Button>
     </form>
   );
 }
 
-export function ReceiptUpload({ expenseId, replace }: { expenseId: string; replace: boolean }) {
+export function ReceiptUpload({ expenseId, replace, t }: { expenseId: string; replace: boolean; t: T }) {
   const { pending, result, run } = useRun();
   const id = useId();
   return (
@@ -208,19 +213,19 @@ export function ReceiptUpload({ expenseId, replace }: { expenseId: string; repla
       data-testid="receipt-upload"
     >
       <label htmlFor={id} className="block text-micro font-medium">
-        {replace ? "Remplacer le justificatif" : "Ajouter le justificatif"} (photo ou PDF, 5 Mo au plus)
+        {replace ? t.replaceReceipt : t.addReceipt}
       </label>
       <input id={id} name="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="block w-full text-body" />
       <Button type="submit" variant="outline" size="sm" disabled={pending}>
         <Paperclip className="size-4" aria-hidden="true" />
-        Envoyer
+        {t.send}
       </Button>
       <Result r={result} />
     </form>
   );
 }
 
-export function ExpenseButtons({ expenseId, status }: { expenseId: string; status: "DRAFT" | "VALIDATED" | "REVERSED" }) {
+export function ExpenseButtons({ expenseId, status, t }: { expenseId: string; status: "DRAFT" | "VALIDATED" | "REVERSED"; t: T }) {
   const { pending, result, run } = useRun();
   const router = useRouter();
   const [reason, setReason] = useState("");
@@ -229,25 +234,25 @@ export function ExpenseButtons({ expenseId, status }: { expenseId: string; statu
     <div className="space-y-3" aria-live="polite">
       {status === "DRAFT" && (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="primary" size="sm" disabled={pending} onClick={() => confirm("Valider cette dépense ? Elle sera passée au journal et ne pourra plus être modifiée.") && run(() => validateExpenseAction(expenseId))} data-testid="expense-validate">
+          <Button type="button" variant="primary" size="sm" disabled={pending} onClick={() => confirm(t.confirmValidate) && run(() => validateExpenseAction(expenseId))} data-testid="expense-validate">
             <Check className="size-4" aria-hidden="true" />
-            Valider
+            {t.validate}
           </Button>
-          <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => confirm("Supprimer ce brouillon ?") && run(() => deleteExpenseAction(expenseId), (r) => !r.error && router.push("/admin/finances/depenses"))}>
+          <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => confirm(t.confirmDelete) && run(() => deleteExpenseAction(expenseId), (r) => !r.error && router.push("/admin/finances/depenses"))}>
             <Trash2 className="size-4" aria-hidden="true" />
-            Supprimer le brouillon
+            {t.deleteDraft}
           </Button>
         </div>
       )}
       {status === "VALIDATED" && (
         <div className="space-y-2">
           <label htmlFor={reasonId} className="block text-micro font-medium">
-            Raison de la contre-passation
+            {t.reverseReason}
           </label>
           <input id={reasonId} value={reason} onChange={(ev) => setReason(ev.target.value)} maxLength={500} className={input} />
-          <Button type="button" variant="outline" size="sm" disabled={pending || reason.trim().length < 2} onClick={() => confirm("Contre-passer cette dépense ? Une écriture inverse sera passée au journal.") && run(() => reverseExpenseAction(expenseId, reason))}>
+          <Button type="button" variant="outline" size="sm" disabled={pending || reason.trim().length < 2} onClick={() => confirm(t.confirmReverse) && run(() => reverseExpenseAction(expenseId, reason))}>
             <Undo2 className="size-4" aria-hidden="true" />
-            Contre-passer
+            {t.reverse}
           </Button>
         </div>
       )}
@@ -258,7 +263,7 @@ export function ExpenseButtons({ expenseId, status }: { expenseId: string; statu
 
 // ---------- Closing ----------
 
-export function MonthClosing({ month, label, closed, closable, warnings }: { month: string; label: string; closed: boolean; closable: boolean; warnings: string[] }) {
+export function MonthClosing({ month, label, closed, closable, warnings, t }: { month: string; label: string; closed: boolean; closable: boolean; warnings: string[]; t: T }) {
   const { pending, result, run } = useRun();
   const [reason, setReason] = useState("");
   const reasonId = useId();
@@ -268,13 +273,13 @@ export function MonthClosing({ month, label, closed, closable, warnings }: { mon
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-60 flex-1">
             <label htmlFor={reasonId} className="mb-1 block text-micro font-medium">
-              Raison de la réouverture
+              {t.reopenReason}
             </label>
             <input id={reasonId} value={reason} onChange={(ev) => setReason(ev.target.value)} maxLength={500} className={input} />
           </div>
-          <Button type="button" variant="outline" size="sm" disabled={pending || reason.trim().length < 2} onClick={() => confirm(`Rouvrir ${label} ? Ses écritures pourront de nouveau changer.`) && run(() => reopenMonthAction(month, reason))}>
+          <Button type="button" variant="outline" size="sm" disabled={pending || reason.trim().length < 2} onClick={() => confirm(fill(t.confirmReopen, { month: label })) && run(() => reopenMonthAction(month, reason))}>
             <Unlock className="size-4" aria-hidden="true" />
-            Rouvrir le mois
+            {t.reopen}
           </Button>
         </div>
       ) : closable ? (
@@ -284,13 +289,13 @@ export function MonthClosing({ month, label, closed, closable, warnings }: { mon
           size="sm"
           disabled={pending}
           data-testid="close-month"
-          onClick={() => confirm(`Clôturer ${label} ?${warnings.length ? `\n\nAttention : ${warnings.join(" ; ")}.` : ""}\n\nLes loyers de sous-location du mois seront passés et ses écritures ne changeront plus : toute modification ultérieure ira en ajustement sur le premier mois ouvert.`) && run(() => closeMonthAction(month))}
+          onClick={() => confirm(`${fill(t.confirmClose, { month: label })}${warnings.length ? `\n\n${fill(t.closeWarning, { warnings: warnings.join(" ; ") })}` : ""}\n\n${t.closeText}`) && run(() => closeMonthAction(month))}
         >
           <Lock className="size-4" aria-hidden="true" />
-          Clôturer {label}
+          {fill(t.close, { month: label })}
         </Button>
       ) : (
-        <p className="text-caption text-ink-muted">Le mois pourra être clôturé une fois terminé.</p>
+        <p className="text-caption text-ink-muted">{t.notClosable}</p>
       )}
       <Result r={result} />
     </div>
@@ -299,48 +304,48 @@ export function MonthClosing({ month, label, closed, closable, warnings }: { mon
 
 // ---------- A booking's split ----------
 
-export function SplitInputsForm({ bookingId, defaults, foreignCurrency, direct }: { bookingId: string; defaults: { gross: string; platformFee: string; fxRate: string; note: string }; foreignCurrency: string | null; direct: boolean }) {
+export function SplitInputsForm({ bookingId, defaults, foreignCurrency, direct, t }: { bookingId: string; defaults: { gross: string; platformFee: string; fxRate: string; note: string }; foreignCurrency: string | null; direct: boolean; t: T }) {
   const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(setSplitInputsAction.bind(null, bookingId), {});
   const v = (k: keyof typeof defaults) => state.values?.[k] ?? defaults[k];
   const e = (state.fieldErrors ?? {}) as Record<string, string>;
   return (
-    <form action={formAction} noValidate className="space-y-3 rounded-sm border border-line-soft p-3" data-testid="split-inputs" aria-label="Saisie de la répartition">
-      <p className="text-caption text-ink-muted">Laisser vide = valeur de la réservation (ou estimation). Chaque saisie recalcule la répartition et passe les écarts au journal.</p>
+    <form action={formAction} noValidate className="space-y-3 rounded-sm border border-line-soft p-3" data-testid="split-inputs" aria-label={t.splitLabel}>
+      <p className="text-caption text-ink-muted">{t.splitHelp}</p>
       <Notice state={state} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Revenu brut payé par le voyageur (MAD)" hint="Hors taxe de séjour, ménage compris." error={e.gross}>
+        <Field label={t.grossPaid} hint={t.grossHint} error={e.gross}>
           {(p) => <input {...p} name="gross" inputMode="decimal" defaultValue={v("gross")} className={input} />}
         </Field>
         {!direct && (
-          <Field label="Frais de plateforme (MAD)" hint="D'après le relevé de la plateforme." error={e.platformFee}>
+          <Field label={t.fee} hint={t.feeHint} error={e.platformFee}>
             {(p) => <input {...p} name="platformFee" inputMode="decimal" defaultValue={v("platformFee")} className={input} />}
           </Field>
         )}
         {foreignCurrency && (
-          <Field label={`Taux de change : MAD pour 1 ${foreignCurrency}`} hint="Taux retenu avec le comptable (relevé de la plateforme, banque du jour du versement…)." error={e.fxRate}>
+          <Field label={fill(t.fxRate, { currency: foreignCurrency })} hint={t.fxHint} error={e.fxRate}>
             {(p) => <input {...p} name="fxRate" inputMode="decimal" defaultValue={v("fxRate")} className={input} />}
           </Field>
         )}
         <div className="sm:col-span-2">
-          <Field label="Note (facultatif)" error={e.note}>
+          <Field label={t.note} error={e.note}>
             {(p) => <input {...p} name="note" maxLength={500} defaultValue={v("note")} className={input} />}
           </Field>
         </div>
       </div>
       <Button type="submit" variant="outline" size="sm" disabled={pending}>
-        Recalculer avec ces valeurs
+        {t.recompute}
       </Button>
     </form>
   );
 }
 
-export function ReapplyTermsButton({ bookingId }: { bookingId: string }) {
+export function ReapplyTermsButton({ bookingId, t }: { bookingId: string; t: T }) {
   const { pending, result, run } = useRun();
   return (
     <div className="space-y-1" aria-live="polite">
-      <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => confirm("Remplacer les conditions gardées sur cette réservation par celles du bien aujourd'hui ?") && run(() => reapplyTermsAction(bookingId))}>
+      <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => confirm(t.confirmReapply) && run(() => reapplyTermsAction(bookingId))}>
         <RefreshCw className="size-4" aria-hidden="true" />
-        Réappliquer les conditions du bien
+        {t.reapply}
       </Button>
       <Result r={result} />
     </div>
@@ -349,43 +354,43 @@ export function ReapplyTermsButton({ bookingId }: { bookingId: string }) {
 
 // ---------- Settings ----------
 
-export function FinanceSettingsForm({ defaults }: { defaults: Record<string, string> }) {
+export function FinanceSettingsForm({ defaults, t, labels }: { defaults: Record<string, string>; t: T; labels: FinanceLabels }) {
   const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(saveFinanceSettingsAction, {});
   const v = (k: string) => state.values?.[k] ?? defaults[k] ?? "";
   const e = (state.fieldErrors ?? {}) as Record<string, string>;
   return (
-    <form action={formAction} noValidate className={`${card} space-y-4`} data-testid="finance-settings" aria-label="Paramètres financiers">
-      <h2 className="text-title-s font-semibold">Règles de répartition de l&apos;organisation</h2>
+    <form action={formAction} noValidate className={`${card} space-y-4`} data-testid="finance-settings" aria-label={t.settingsLabel}>
+      <h2 className="text-title-s font-semibold">{t.rules}</h2>
       <Notice state={state} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Frais de ménage gardés par (par défaut)" hint="Un bien peut avoir sa propre règle (ex. gestion à distance)." error={e.cleaningBeneficiary}>
+        <Field label={t.cleaningBy} hint={t.cleaningHint} error={e.cleaningBeneficiary}>
           {(p) => (
             <select {...p} name="cleaningBeneficiary" defaultValue={v("cleaningBeneficiary")} className={input}>
               {(["SIGMA", "OWNER"] as const).map((b) => (
                 <option key={b} value={b}>
-                  {BENEFICIARY_LABEL[b]}
+                  {labels.beneficiary[b]}
                 </option>
               ))}
             </select>
           )}
         </Field>
-        <Field label="Base de la commission" error={e.commissionBase}>
+        <Field label={t.base} error={e.commissionBase}>
           {(p) => (
             <select {...p} name="commissionBase" defaultValue={v("commissionBase")} className={input}>
               {(["NET_EXCL_CLEANING", "GROSS_EXCL_CLEANING"] as const).map((b) => (
                 <option key={b} value={b}>
-                  {COMMISSION_BASE_LABEL[b]}
+                  {labels.commissionBase[b]}
                 </option>
               ))}
             </select>
           )}
         </Field>
-        <Field label="Séjour à cheval sur deux mois" error={e.allocation}>
+        <Field label={t.straddle} error={e.allocation}>
           {(p) => (
             <select {...p} name="allocation" defaultValue={v("allocation")} className={input}>
               {(["NIGHTS", "CHECKOUT"] as const).map((b) => (
                 <option key={b} value={b}>
-                  {ALLOCATION_LABEL[b]}
+                  {labels.allocation[b]}
                 </option>
               ))}
             </select>
@@ -393,24 +398,24 @@ export function FinanceSettingsForm({ defaults }: { defaults: Record<string, str
         </Field>
       </div>
       <fieldset className="space-y-2">
-        <legend className="font-semibold">Frais de plateforme par défaut (%)</legend>
-        <p className="text-caption text-ink-muted">Utilisés seulement quand les vrais frais ne sont pas connus (estimation affichée comme telle). Valeurs de départ provisoires, à remplacer par celles des contrats de Sigma.</p>
+        <legend className="font-semibold">{t.fees}</legend>
+        <p className="text-caption text-ink-muted">{t.feesHelp}</p>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {PLATFORM_SOURCES.map((p) => (
-            <Field key={p} label={PLATFORM_NAME[p]} error={e[`fee_${p}`]}>
+            <Field key={p} label={labels.platforms[p]} error={e[`fee_${p}`]}>
               {(f) => <input {...f} name={`fee_${p}`} inputMode="decimal" defaultValue={v(`fee_${p}`)} className={input} />}
             </Field>
           ))}
         </div>
       </fieldset>
       <Button type="submit" variant="primary" disabled={pending}>
-        Enregistrer
+        {t.save}
       </Button>
     </form>
   );
 }
 
-export function ListingTermsForm({ listingId, sublease, defaults }: { listingId: string; sublease: boolean; defaults: { cleaningFeeBeneficiary: string; subleaseRent: string; subleaseRentFrom: string } }) {
+export function ListingTermsForm({ listingId, sublease, defaults, t }: { listingId: string; sublease: boolean; defaults: { cleaningFeeBeneficiary: string; subleaseRent: string; subleaseRentFrom: string }; t: T }) {
   const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(saveListingTermsAction.bind(null, listingId), {});
   const v = (k: keyof typeof defaults) => state.values?.[k] ?? defaults[k];
   const e = (state.fieldErrors ?? {}) as Record<string, string>;
@@ -418,12 +423,12 @@ export function ListingTermsForm({ listingId, sublease, defaults }: { listingId:
     <form action={formAction} noValidate className="flex flex-wrap items-end gap-3" data-testid="listing-terms" data-listing={listingId}>
       {!sublease && (
         <div className="min-w-48">
-          <Field label="Ménage gardé par" error={e.cleaningFeeBeneficiary}>
+          <Field label={t.cleaningKept} error={e.cleaningFeeBeneficiary}>
             {(p) => (
               <select {...p} name="cleaningFeeBeneficiary" defaultValue={v("cleaningFeeBeneficiary")} className={input}>
-                <option value="">Règle de l&apos;organisation</option>
+                <option value="">{t.orgRule}</option>
                 <option value="SIGMA">Sigma</option>
-                <option value="OWNER">Le propriétaire</option>
+                <option value="OWNER">{t.theOwner}</option>
               </select>
             )}
           </Field>
@@ -432,19 +437,19 @@ export function ListingTermsForm({ listingId, sublease, defaults }: { listingId:
       {sublease && (
         <>
           <div className="w-40">
-            <Field label="Loyer mensuel (MAD)" error={e.subleaseRent}>
+            <Field label={t.rent} error={e.subleaseRent}>
               {(p) => <input {...p} name="subleaseRent" inputMode="decimal" defaultValue={v("subleaseRent")} className={input} />}
             </Field>
           </div>
           <div className="w-44">
-            <Field label="À partir du" error={e.subleaseRentFrom}>
+            <Field label={t.rentFrom} error={e.subleaseRentFrom}>
               {(p) => <input {...p} name="subleaseRentFrom" type="date" defaultValue={v("subleaseRentFrom")} className={input} />}
             </Field>
           </div>
         </>
       )}
       <Button type="submit" variant="outline" size="sm" disabled={pending}>
-        Enregistrer
+        {t.save}
       </Button>
       {(state.error || state.message) && (
         <div className="w-full">
@@ -455,17 +460,17 @@ export function ListingTermsForm({ listingId, sublease, defaults }: { listingId:
   );
 }
 
-export function AdjustmentForm({ listings, months }: { listings: { id: string; title: string }[]; months: string[] }) {
+export function AdjustmentForm({ listings, months, t }: { listings: { id: string; title: string }[]; months: string[]; t: T }) {
   const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(addAdjustmentAction, {});
   const v = (k: string, d = "") => state.values?.[k] ?? d;
   const e = (state.fieldErrors ?? {}) as Record<string, string>;
   return (
-    <form action={formAction} key={state.saved ?? 0} noValidate className={`${card} space-y-4`} data-testid="adjustment-form" aria-label="Ajustement manuel">
-      <h2 className="text-title-s font-semibold">Ajustement manuel</h2>
-      <p className="text-caption text-ink-muted">Geste commercial, régularisation convenue avec un propriétaire… Passé au journal dans un mois ouvert, jamais modifiable.</p>
+    <form action={formAction} key={state.saved ?? 0} noValidate className={`${card} space-y-4`} data-testid="adjustment-form" aria-label={t.adjustment}>
+      <h2 className="text-title-s font-semibold">{t.adjustment}</h2>
+      <p className="text-caption text-ink-muted">{t.adjustmentHelp}</p>
       <Notice state={state} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Bien" error={e.listingId}>
+        <Field label={t.listing} error={e.listingId}>
           {(p) => (
             <select {...p} name="listingId" defaultValue={v("listingId")} className={input}>
               <option value="">—</option>
@@ -477,7 +482,7 @@ export function AdjustmentForm({ listings, months }: { listings: { id: string; t
             </select>
           )}
         </Field>
-        <Field label="Mois" error={e.month}>
+        <Field label={t.month} error={e.month}>
           {(p) => (
             <select {...p} name="month" defaultValue={v("month", months[0])} className={input}>
               {months.map((m) => (
@@ -488,25 +493,25 @@ export function AdjustmentForm({ listings, months }: { listings: { id: string; t
             </select>
           )}
         </Field>
-        <Field label="Sens" error={e.direction}>
+        <Field label={t.direction} error={e.direction}>
           {(p) => (
             <select {...p} name="direction" defaultValue={v("direction", "credit")} className={input}>
-              <option value="credit">En faveur du propriétaire</option>
-              <option value="debit">À la charge du propriétaire</option>
+              <option value="credit">{t.credit}</option>
+              <option value="debit">{t.debit}</option>
             </select>
           )}
         </Field>
-        <Field label="Montant (MAD)" error={e.amount}>
+        <Field label={t.amount} error={e.amount}>
           {(p) => <input {...p} name="amount" inputMode="decimal" defaultValue={v("amount")} className={input} />}
         </Field>
         <div className="sm:col-span-2">
-          <Field label="Raison" error={e.reason}>
+          <Field label={t.reason} error={e.reason}>
             {(p) => <input {...p} name="reason" maxLength={300} defaultValue={v("reason")} className={input} />}
           </Field>
         </div>
       </div>
       <Button type="submit" variant="primary" disabled={pending}>
-        Passer l&apos;ajustement
+        {t.postAdjustment}
       </Button>
     </form>
   );

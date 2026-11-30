@@ -1,10 +1,10 @@
 "use server";
 
+import { fill, staffDateTime, staffMessages } from "@/lib/i18n/staff";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { fieldErrorsOf, invitationText, inviteSchema, roleSchema, whatsappShareLink, type FieldErrors } from "@/lib/admin/users";
-import { formatDateTime } from "@/lib/format";
 import { notifier } from "@/lib/notifications";
 import {
   changeUserRole,
@@ -55,8 +55,8 @@ export interface LinkResult {
   issued?: IssuedLink;
 }
 
-const USER_NOT_FOUND = "Utilisateur introuvable.";
-const INVITATION_NOT_FOUND = "Invitation introuvable.";
+/** The flash messages in the member's language (lib/i18n/staff `users.act`). */
+const texts = (a: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(a.user.locale).users.act;
 
 function failure(e: unknown): { error: string } {
   if (e instanceof AppError) return { error: e.message };
@@ -90,7 +90,7 @@ async function share(access: Authorized, inv: IssuedInvitation): Promise<IssuedL
     email: inv.email,
     link,
     whatsapp: whatsappShareLink(message.text, inv.phone),
-    expires: formatDateTime(inv.expiresAt),
+    expires: staffDateTime(inv.expiresAt, access.user.locale ?? "fr"),
     delivered: result.delivered,
   };
 }
@@ -98,6 +98,7 @@ async function share(access: Authorized, inv: IssuedInvitation): Promise<IssuedL
 export async function inviteUserAction(_prev: InviteState, form: FormData): Promise<InviteState> {
   const access = await requireAdminAction("/admin/utilisateurs").catch(failure);
   if ("error" in access) return access;
+  const t = texts(access);
   const values = {
     email: String(form.get("email") ?? ""),
     role: String(form.get("role") ?? ""),
@@ -106,7 +107,7 @@ export async function inviteUserAction(_prev: InviteState, form: FormData): Prom
   const parsed = inviteSchema.safeParse(values);
   if (!parsed.success)
     return {
-      error: "Corrigez les champs signalés.",
+      error: t.fixFields,
       fieldErrors: fieldErrorsOf(parsed.error),
       values,
     };
@@ -123,7 +124,8 @@ export async function inviteUserAction(_prev: InviteState, form: FormData): Prom
 export async function resendInvitationAction(invitationId: string): Promise<LinkResult> {
   const access = await requireAdminAction("/admin/utilisateurs").catch(failure);
   if ("error" in access) return access;
-  if (typeof invitationId !== "string" || !ID_RE.test(invitationId)) return { error: INVITATION_NOT_FOUND };
+  const t = texts(access);
+  if (typeof invitationId !== "string" || !ID_RE.test(invitationId)) return { error: t.invitationNotFound };
   try {
     const issued = await share(access, await resendInvitation(access, invitationId));
     refresh();
@@ -136,22 +138,24 @@ export async function resendInvitationAction(invitationId: string): Promise<Link
 export async function revokeInvitationAction(invitationId: string): Promise<ActionState> {
   const access = await requireAdminAction("/admin/utilisateurs").catch(failure);
   if ("error" in access) return access;
-  if (typeof invitationId !== "string" || !ID_RE.test(invitationId)) return { error: INVITATION_NOT_FOUND };
+  const t = texts(access);
+  if (typeof invitationId !== "string" || !ID_RE.test(invitationId)) return { error: t.invitationNotFound };
   try {
     await revokeInvitation(access, invitationId);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Invitation révoquée." };
+  return { message: t.revoked };
 }
 
 export async function changeRoleAction(userId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
   const access = await requireAdminAction("/admin/utilisateurs").catch(failure);
   if ("error" in access) return access;
-  if (typeof userId !== "string" || !ID_RE.test(userId)) return { error: USER_NOT_FOUND };
+  const t = texts(access);
+  if (typeof userId !== "string" || !ID_RE.test(userId)) return { error: t.userNotFound };
   const role = roleSchema.safeParse(form.get("role"));
-  if (!role.success) return { error: "Rôle inconnu." };
+  if (!role.success) return { error: t.unknownRole };
   let result: { changed: boolean; self: boolean };
   try {
     result = await changeUserRole(access, userId, role.data);
@@ -162,17 +166,18 @@ export async function changeRoleAction(userId: string, _prev: ActionState, form:
   if (result.self && result.changed) redirect("/login");
   refresh();
   return {
-    message: result.changed ? "Rôle modifié. La personne a été déconnectée de ses appareils." : "Le rôle était déjà celui-ci.",
+    message: result.changed ? t.roleChanged : t.roleSame,
   };
 }
 
 export async function resetTwoFactorAction(userId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
   const access = await requireAdminAction("/admin/utilisateurs").catch(failure);
   if ("error" in access) return access;
-  if (typeof userId !== "string" || !ID_RE.test(userId)) return { error: USER_NOT_FOUND };
-  if (form.get("confirm") !== "on") return { error: "Cochez la case pour confirmer." };
+  const t = texts(access);
+  if (typeof userId !== "string" || !ID_RE.test(userId)) return { error: t.userNotFound };
+  if (form.get("confirm") !== "on") return { error: t.confirm };
   const password = form.get("password");
-  if (typeof password !== "string" || !password) return { error: "Saisissez votre mot de passe." };
+  if (typeof password !== "string" || !password) return { error: t.password };
   // The acting admin's own password, checked by Better Auth against their session.
   try {
     await auth.api.verifyPassword({
@@ -180,7 +185,7 @@ export async function resetTwoFactorAction(userId: string, _prev: ActionState, f
       headers: await headers(),
     });
   } catch {
-    return { error: "Mot de passe incorrect." };
+    return { error: t.wrongPassword };
   }
   try {
     await resetUserTwoFactor(access, userId);
@@ -189,16 +194,17 @@ export async function resetTwoFactorAction(userId: string, _prev: ActionState, f
   }
   refresh();
   return {
-    message: "Double authentification réinitialisée : la personne la réactivera à sa prochaine connexion.",
+    message: t.reset,
   };
 }
 
 export async function setUserActiveAction(userId: string, active: boolean, _prev: ActionState, form: FormData): Promise<ActionState> {
   const access = await requireAdminAction("/admin/utilisateurs").catch(failure);
   if ("error" in access) return access;
-  if (typeof userId !== "string" || !ID_RE.test(userId)) return { error: USER_NOT_FOUND };
-  if (typeof active !== "boolean") return { error: "Action inconnue." };
-  if (!active && form.get("confirm") !== "on") return { error: "Cochez la case pour confirmer." };
+  const t = texts(access);
+  if (typeof userId !== "string" || !ID_RE.test(userId)) return { error: t.userNotFound };
+  if (typeof active !== "boolean") return { error: t.unknownAction };
+  if (!active && form.get("confirm") !== "on") return { error: t.confirm };
   try {
     await setUserActive(access, userId, active);
   } catch (e) {
@@ -206,7 +212,7 @@ export async function setUserActiveAction(userId: string, active: boolean, _prev
   }
   refresh();
   return {
-    message: active ? "Compte réactivé." : "Compte désactivé : la personne ne peut plus se connecter.",
+    message: active ? t.reactivated : t.deactivated,
   };
 }
 
@@ -219,10 +225,11 @@ export interface DocumentState extends ActionState {
 export async function addOwnerDocumentAction(ownerId: string, prev: DocumentState, form: FormData): Promise<DocumentState> {
   const access = await requireAdminAction("/admin/utilisateurs").catch(failure);
   if ("error" in access) return access;
-  if (typeof ownerId !== "string" || !ID_RE.test(ownerId)) return { error: USER_NOT_FOUND };
+  const t = texts(access);
+  if (typeof ownerId !== "string" || !ID_RE.test(ownerId)) return { error: t.userNotFound };
   const file = form.get("file");
-  if (!(file instanceof File) || file.size === 0) return { error: "Choisissez le fichier (PDF ou photo)." };
-  if (file.size > MAX_OWNER_DOCUMENT_BYTES) return { error: `Fichier trop lourd : ${MAX_OWNER_DOCUMENT_BYTES / 1024 / 1024} Mo au maximum.` };
+  if (!(file instanceof File) || file.size === 0) return { error: t.chooseFile };
+  if (file.size > MAX_OWNER_DOCUMENT_BYTES) return { error: fill(t.fileTooBig, { max: MAX_OWNER_DOCUMENT_BYTES / 1024 / 1024 }) };
   const listingId = String(form.get("listingId") ?? "");
   const kind = String(form.get("kind") ?? "") as OwnerDocumentKind;
   try {
@@ -231,18 +238,19 @@ export async function addOwnerDocumentAction(ownerId: string, prev: DocumentStat
     return failure(e);
   }
   refresh();
-  return { message: "Document ajouté : le propriétaire le voit dans son espace.", saved: (prev.saved ?? 0) + 1 };
+  return { message: t.docAdded, saved: (prev.saved ?? 0) + 1 };
 }
 
 export async function deleteOwnerDocumentAction(id: string): Promise<ActionState> {
   const access = await requireAdminAction("/admin/utilisateurs").catch(failure);
   if ("error" in access) return access;
-  if (typeof id !== "string" || !ID_RE.test(id)) return { error: "Document introuvable." };
+  const t = texts(access);
+  if (typeof id !== "string" || !ID_RE.test(id)) return { error: t.docNotFound };
   try {
     await deleteOwnerDocument(access, id);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Document supprimé." };
+  return { message: t.docDeleted };
 }

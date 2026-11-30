@@ -1,5 +1,8 @@
 "use server";
 
+import { localizeFieldErrors } from "@/lib/i18n/staff/fields";
+import { requestStaffLocale } from "@/lib/server/request-locale";
+
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import {
@@ -61,7 +64,7 @@ export async function createEntryAction(kind: EntryKind, _prev: EntryState, form
   if (!ENTRY_KINDS.includes(kind)) return { error: t.unknownKind };
   const values = entryFormValues(form);
   const parsed = parseEntryForm(kind, values);
-  if (!parsed.ok) return { error: t.fixFields, fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   let id: string;
   try {
     ({ id } = await createStaffEntry(access, parsed.entry));
@@ -78,7 +81,7 @@ export async function rescheduleBookingAction(bookingId: string, _prev: BookingA
   const t = texts(access);
   if (typeof bookingId !== "string" || !ID_RE.test(bookingId)) return { error: t.notFound };
   const parsed = parseRescheduleForm(entryFormValues(form));
-  if (!parsed.ok) return { error: t.fixFields, fieldErrors: parsed.fieldErrors };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()) };
   try {
     await rescheduleStaffBooking(access, bookingId, parsed.input);
   } catch (e) {

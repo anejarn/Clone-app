@@ -1,5 +1,8 @@
 "use server";
 
+import { localizeFieldErrors } from "@/lib/i18n/staff/fields";
+import { requestStaffLocale } from "@/lib/server/request-locale";
+
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { OPERATIONS_PATH } from "@/lib/admin/sections";
@@ -39,7 +42,7 @@ export async function createTaskAction(_prev: TaskActionState, form: FormData): 
   const t = texts(access);
   const values = taskFormValues(form);
   const parsed = parseManualTaskForm(values);
-  if (!parsed.ok) return { error: t.fixFields, fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   let id: string;
   try {
     ({ id } = await createManualTask(access, parsed.input));
@@ -72,7 +75,7 @@ export async function rescheduleTaskAction(taskId: string, _prev: TaskActionStat
   const t = texts(access);
   if (!validId(taskId)) return { error: t.notFound };
   const parsed = parseTaskTimeForm(taskFormValues(form));
-  if (!parsed.ok) return { error: t.fixFields, fieldErrors: parsed.fieldErrors };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()) };
   try {
     await rescheduleTask(access, taskId, parsed.input);
   } catch (e) {

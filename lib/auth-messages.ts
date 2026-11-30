@@ -16,7 +16,9 @@ export const AUTH_MESSAGES: Record<string, string> = {
   TOO_MANY_REQUESTS: "Trop de tentatives. Patientez quelques secondes, puis réessayez.",
 };
 
-export function authErrorMessage(error: { code?: string; message?: string; status?: number }): string {
-  if (error.status === 429) return AUTH_MESSAGES.TOO_MANY_REQUESTS;
-  return AUTH_MESSAGES[error.code ?? ""] ?? "Une erreur est survenue. Réessayez.";
+/** `messages`: the member's texts in the back-office (lib/i18n/staff `twoFactor.authErrors`); French otherwise (login page, guests). */
+export function authErrorMessage(error: { code?: string; message?: string; status?: number }, messages?: Record<string, string>): string {
+  const m = messages ?? AUTH_MESSAGES;
+  if (error.status === 429) return m.TOO_MANY_REQUESTS ?? AUTH_MESSAGES.TOO_MANY_REQUESTS;
+  return m[error.code ?? ""] ?? (messages ? messages.fallback : undefined) ?? AUTH_MESSAGES[error.code ?? ""] ?? "Une erreur est survenue. Réessayez.";
 }

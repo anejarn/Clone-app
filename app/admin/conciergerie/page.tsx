@@ -2,8 +2,8 @@ import { ImageIcon, Plus, Sparkles, Users } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
-import { canSeePartnerPrices, PRICING_MODEL_LABEL, SERVICE_CATEGORY_LABEL, SERVICE_CATEGORY_PARAM } from "@/lib/concierge/catalog";
-import { formatMad, pluralize } from "@/lib/format";
+import { canSeePartnerPrices, SERVICE_CATEGORY_PARAM } from "@/lib/concierge/catalog";
+import { fill, plural, staffMad, staffMessages, staffNumber } from "@/lib/i18n/staff";
 import { localizedLanguages } from "@/lib/i18n/localized";
 import { bpsToPercent } from "@/lib/money";
 import { requireAdminPage } from "@/lib/server/authz";
@@ -31,64 +31,62 @@ export default function Page({ searchParams }: PageProps<"/admin/conciergerie">)
 async function Content({ searchParams }: { searchParams: Promise<Search> }) {
   const access = await requireAdminPage("/admin/conciergerie");
   const admin = canSeePartnerPrices(access.user.role);
+  const locale = access.user.locale ?? "fr";
+  const st = staffMessages(locale);
+  const c = st.concierge;
+  const x = c.catalog;
+  const formatMad = (n: number) => staffMad(n, locale);
   const sp = await searchParams;
   const categorie = Object.hasOwn(SERVICE_CATEGORY_PARAM, one(sp.categorie)) ? one(sp.categorie) : "";
   const services = await listServices(access, { category: categorie ? SERVICE_CATEGORY_PARAM[categorie] : undefined, includeInactive: true });
   const field = "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 outline-none focus:border-ink focus:ring-1 focus:ring-ink";
 
   return (
-    <AdminPage
-      title="Conciergerie"
-      intro={
-        admin
-          ? "Le catalogue des services proposés aux voyageurs dans leur guide d'accueil : prix de vente, prix partenaire et marge."
-          : "Les services proposés aux voyageurs, avec leur prix de vente."
-      }
-    >
+    <AdminPage title={st.titles["Conciergerie"]} intro={admin ? x.introAdmin : x.introAgent} locale={locale}>
       {sp.supprime === "1" && (
         <p role="status" className="mb-4 rounded-sm bg-brand-tint p-3 font-medium text-brand-deep">
-          Service supprimé.
+          {x.deleted}
         </p>
       )}
       {admin && (
         <div className="mb-4 flex flex-wrap justify-end gap-2">
           <Link href="/admin/conciergerie/propositions" className="inline-flex h-11 items-center gap-2 rounded-sm border border-ink bg-white px-5 font-semibold text-ink hover:bg-surface-2">
             <Sparkles className="size-4" aria-hidden="true" />
-            Ventes au bon moment
+            {x.upsell}
           </Link>
           <Link href="/admin/conciergerie/gestion" className="inline-flex h-11 items-center gap-2 rounded-sm border border-ink bg-white px-5 font-semibold text-ink hover:bg-surface-2">
             <Users className="size-4" aria-hidden="true" />
-            Partenaires
+            {x.partners}
           </Link>
           <Link href="/admin/conciergerie/gestion/services/nouveau" className="inline-flex h-11 items-center gap-2 rounded-sm bg-brand px-5 font-semibold text-white hover:bg-brand-strong">
             <Plus className="size-4" aria-hidden="true" />
-            Nouveau service
+            {x.newService}
           </Link>
         </div>
       )}
 
-      <form method="get" role="search" aria-label="Filtrer les services" className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-white p-4">
+      <form method="get" role="search" aria-label={x.filterLabel} className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-white p-4">
         <label className="block min-w-48 flex-1 sm:flex-none">
-          <span className="mb-1 block text-micro font-medium">Catégorie</span>
+          <span className="mb-1 block text-micro font-medium">{x.category}</span>
           <select name="categorie" defaultValue={categorie} className={field}>
-            <option value="">Toutes</option>
-            {Object.entries(SERVICE_CATEGORY_PARAM).map(([k, c]) => (
+            <option value="">{x.all}</option>
+            {Object.entries(SERVICE_CATEGORY_PARAM).map(([k, cat]) => (
               <option key={k} value={k}>
-                {SERVICE_CATEGORY_LABEL[c]}
+                {c.category[cat]}
               </option>
             ))}
           </select>
         </label>
         <button type="submit" className="h-11 rounded-sm bg-ink px-5 font-semibold text-white hover:bg-black">
-          Filtrer
+          {x.filter}
         </button>
       </form>
 
       <p className="mt-4 text-ink-muted" data-testid="service-count">
-        {pluralize(services.length, "service", "services")}
+        {plural(x.count, services.length, locale)}
       </p>
       {services.length === 0 ? (
-        <p className="mt-3 rounded-lg border border-line bg-white p-5 text-ink-muted">Aucun service dans cette catégorie.</p>
+        <p className="mt-3 rounded-lg border border-line bg-white p-5 text-ink-muted">{x.none}</p>
       ) : (
         <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-white">
           {services.map((s) => (
@@ -102,37 +100,37 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
                   <p className="font-semibold">{s.title.fr}</p>
                 )}
                 <p className="text-caption text-ink-muted">
-                  {SERVICE_CATEGORY_LABEL[s.category]} · {PRICING_MODEL_LABEL[s.pricingModel]}
-                  {s.leadTimeHours > 0 && ` · ${s.leadTimeHours} h à l'avance`}
+                  {c.category[s.category]} · {c.pricing[s.pricingModel]}
+                  {s.leadTimeHours > 0 && fill(x.leadTime, { n: s.leadTimeHours })}
                   {admin && s.partner && ` · ${s.partner.name}`}
                   {` · ${localizedLanguages(s.title).join(", ").toUpperCase()}`}
                 </p>
                 <div className="mt-1 flex flex-wrap gap-2">
-                  {!s.active && <span className="rounded-pill bg-surface-3 px-2.5 py-0.5 text-micro font-semibold text-ink">Désactivé</span>}
+                  {!s.active && <span className="rounded-pill bg-surface-3 px-2.5 py-0.5 text-micro font-semibold text-ink">{c.disabled}</span>}
                   {s.hasPhoto && (
                     <span className="inline-flex items-center gap-1 text-caption text-ink-muted">
                       <ImageIcon className="size-3.5" aria-hidden="true" />
-                      Photo
+                      {x.photo}
                     </span>
                   )}
-                  {s.options.length > 0 && <span className="text-caption text-ink-muted">{pluralize(s.options.length, "option", "options")}</span>}
+                  {s.options.length > 0 && <span className="text-caption text-ink-muted">{plural(x.options, s.options.length, locale)}</span>}
                 </div>
               </div>
-              <dl className="grid shrink-0 grid-cols-3 gap-x-4 text-caption md:text-right" data-testid="service-prices">
+              <dl className="grid shrink-0 grid-cols-3 gap-x-4 text-caption md:text-end" data-testid="service-prices">
                 <div>
-                  <dt className="text-ink-muted">Vente</dt>
-                  <dd className="font-semibold tabular-nums">{s.salePriceCents === null ? "Sur devis" : formatMad(s.salePriceCents)}</dd>
+                  <dt className="text-ink-muted">{x.sale}</dt>
+                  <dd className="font-semibold tabular-nums">{s.salePriceCents === null ? x.onQuote : formatMad(s.salePriceCents)}</dd>
                 </div>
                 {admin && (
                   <>
                     <div>
-                      <dt className="text-ink-muted">Partenaire</dt>
+                      <dt className="text-ink-muted">{x.partner}</dt>
                       <dd className="tabular-nums">{s.partnerPriceCents === null ? "—" : formatMad(s.partnerPriceCents)}</dd>
                     </div>
                     <div>
-                      <dt className="text-ink-muted">Marge</dt>
+                      <dt className="text-ink-muted">{x.margin}</dt>
                       <dd className="font-semibold tabular-nums" data-testid="service-margin">
-                        {s.marginCents === null ? "—" : `${formatMad(s.marginCents)}${s.marginBps === null ? "" : ` (${bpsToPercent(s.marginBps)} %)`}`}
+                        {s.marginCents === null ? "—" : `${formatMad(s.marginCents)}${s.marginBps === null ? "" : ` (${staffNumber(`${bpsToPercent(s.marginBps)} %`, locale)})`}`}
                       </dd>
                     </div>
                   </>
@@ -145,7 +143,7 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
       {admin && (
         <p className="mt-4">
           <Link href="/admin/conciergerie/demandes" className="font-semibold underline underline-offset-2">
-            Voir les demandes des voyageurs
+            {x.requests}
           </Link>
         </p>
       )}

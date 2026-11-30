@@ -10,10 +10,11 @@ const TONE: Record<ServiceRequestStatus, string> = {
   REFUSED: "bg-surface-3 text-ink",
 };
 
-export function RequestStatusBadge({ status }: { status: ServiceRequestStatus }) {
+/** The request's status (French unless the page passes the member's `label`). */
+export function RequestStatusBadge({ status, label = REQUEST_STATUS_LABEL[status] }: { status: ServiceRequestStatus; label?: string }) {
   return (
     <span className={`rounded-pill px-2.5 py-0.5 text-micro font-semibold ${TONE[status]}`} data-testid="request-status">
-      {REQUEST_STATUS_LABEL[status]}
+      {label}
     </span>
   );
 }

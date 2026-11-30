@@ -37,7 +37,7 @@ type Step = { name: "start" } | { name: "scan"; totpURI: string; backupCodes: st
  * Every step goes through Better Auth's twoFactor endpoints (/api/auth/two-factor/*), which check the session. Used by
  * the team (/admin/securite, compulsory) and the owners (/proprietaire/securite, optional): `doneHref` is where to go.
  */
-/** Texts from the server page, in the member's language (lib/i18n/staff `twoFactor`); sign-in errors stay French. */
+/** Texts from the server page, in the member's language (lib/i18n/staff `twoFactor`); sign-in errors too. */
 export function TwoFactorSetup({ enabled, t, doneHref = "/admin", doneLabel = t.done }: { enabled: boolean; t: StaffMessages["twoFactor"]; doneHref?: string; doneLabel?: string }) {
   const [step, setStep] = useState<Step>({ name: "start" });
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export function TwoFactorSetup({ enabled, t, doneHref = "/admin", doneLabel = t.
     setError(null);
     const { data, error } = await fn();
     setBusy(false);
-    if (error) setError(authErrorMessage(error));
+    if (error) setError(authErrorMessage(error, t.authErrors));
     return error ? null : data;
   }
 
