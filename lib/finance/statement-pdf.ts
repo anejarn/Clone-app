@@ -1,6 +1,7 @@
 import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { SOURCE_LABEL } from "../admin/booking-sources";
 import type { BookingSource } from "../generated/prisma/enums";
+import { bpsToPercent } from "../money";
 import { monthShort, monthWindow } from "./months";
 import type { ExpenseLine, ListingSection, SimpleLine, StatementData, StayLine } from "./statement";
 
@@ -167,6 +168,25 @@ function stayCells(s: StayLine): string[] {
   ];
 }
 
+const nightsFr = (n: number) => `${n} nuit${n > 1 ? "s" : ""}`;
+
+/** « Offre de lancement »: the sentence under a home's title, from its first stay line carrying the offer. */
+export function introSentence(i: NonNullable<StayLine["intro"]>): string {
+  const rule =
+    i.basis === "CHECKOUT"
+      ? "Le taux de lancement s'applique aux séjours dont le départ a lieu à cette date ou avant."
+      : "Le taux de lancement s'applique nuit par nuit : un séjour à cheval sur cette date est partagé au prorata de ses nuits.";
+  return `Offre de lancement : commission de ${bpsToPercent(i.commissionBps)} % jusqu'au ${isoToFr(i.endsOn)} inclus, puis ${bpsToPercent(i.normalBps)} %. ${rule}`;
+}
+
+/** The note of a stay line with nights at the introductory rate (which rate applied to how many of its nights). */
+export function introStayNote(s: StayLine): string | null {
+  const i = s.intro;
+  if (!i) return null;
+  const others = s.adjustmentOf ? 0 : Math.max(s.nightsInMonth - i.nights, 0);
+  return `Séjour du ${isoToFr(s.checkIn)} au ${isoToFr(s.checkOut)}${adj(s.adjustmentOf)} : ${nightsFr(i.nights)} au taux de lancement de ${bpsToPercent(i.commissionBps)} %${others ? `, ${nightsFr(others)} à ${bpsToPercent(i.normalBps)} %` : ""}.`;
+}
+
 const EFFECT_LABEL: Record<ExpenseLine["effect"], string> = { REBILLED: "refacturée", ADVANCE: "avancée par vous, remboursée", OWNER_PAID: "payée par vous (information)" };
 
 function section(w: Writer, s: ListingSection) {
@@ -177,6 +197,8 @@ function section(w: Writer, s: ListingSection) {
   if (s.ownerCollects) {
     w.para(`Annonces et encaissements à votre nom : les plateformes vous ont versé ${formatStatementMad(s.collectedCents ?? 0)} (brut - frais de plateforme), déduits du solde.`, 8, { color: MUTED });
   }
+  const offer = s.stays.find((x) => x.intro)?.intro;
+  if (offer) w.para(introSentence(offer), 8, { color: MUTED });
   if (s.managementType === "SUBLEASE" && !s.stays.length) {
     w.line("Séjours : sans objet (sous-location : les séjours sont le revenu de Sigma, vous percevez le loyer convenu).", 8, { color: MUTED });
   }
@@ -188,6 +210,10 @@ function section(w: Writer, s: ListingSection) {
     w.rule();
     const t = s.totals;
     w.row(STAY_COLS, ["Total des séjours", String(t.nights), "", formatAmount(t.grossCents), formatAmount(t.platformFeeCents), formatAmount(t.cleaningCents), formatAmount(t.commissionCents), formatAmount(t.ownerShareCents)], 7.5, true);
+    for (const st of s.stays) {
+      const note = introStayNote(st);
+      if (note) w.para(note, 7.5, { color: MUTED });
+    }
   } else if (s.managementType === "MANAGED") {
     w.line("Aucun séjour ce mois-ci.", 8, { color: MUTED });
   }

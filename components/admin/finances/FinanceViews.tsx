@@ -2,7 +2,7 @@ import Link from "next/link";
 import { formatRate } from "@/lib/finance/fx";
 import { monthShort } from "@/lib/finance/months";
 import { bpsToPercent, centimesToDirhams } from "@/lib/money";
-import { fill, staffDateTime, staffMad, staffMessages, staffNumber, type StaffLocale, type StaffMessages } from "@/lib/i18n/staff";
+import { fill, staffDate, staffDateTime, staffMad, staffMessages, staffNumber, type StaffLocale, type StaffMessages } from "@/lib/i18n/staff";
 import { isolate } from "@/lib/i18n/staff/text";
 import type { BookingFinanceView, FinanceEntryView } from "@/lib/server/finance/bookings";
 import { ReapplyTermsButton, SplitInputsForm } from "./FinanceForms";
@@ -91,6 +91,7 @@ export function SplitCard({ bookingId, f, source, locale = "fr" }: { bookingId: 
   const s = fin.split;
   const pct = (bps: number) => staffNumber(bpsToPercent(bps), locale);
   const dt = (iso: string) => staffDateTime(new Date(iso), locale);
+  const isoDate = (iso: string) => staffDate(new Date(`${iso}T00:00:00Z`), locale);
   const line = (label: string, cents: number, testId: string, hint?: string) => (
     <div className="flex justify-between gap-4 border-t border-line-soft py-1.5" data-testid={testId}>
       <dt>
@@ -109,6 +110,7 @@ export function SplitCard({ bookingId, f, source, locale = "fr" }: { bookingId: 
       <p className="mt-1 text-caption text-ink-muted">
         {fin.splitStatus[f.status]} · {fin.management[f.terms.managementType]}
         {!sublease && fill(s.commission, { rate: pct(f.terms.commissionBps) })}
+        {!sublease && f.terms.intro && <span data-testid="split-intro">{fill(s.intro, { rate: pct(f.terms.intro.commissionBps), date: isoDate(f.terms.intro.endsOn) })}</span>}
         {fill(s.cleaning, { who: sublease ? fin.beneficiary.SIGMA : fin.beneficiary[f.terms.cleaningBeneficiary] })}
       </p>
       {f.status === "MISSING_AMOUNT" && (
@@ -134,7 +136,7 @@ export function SplitCard({ bookingId, f, source, locale = "fr" }: { bookingId: 
           {line(s.fee, f.platformFeeCents, "split-fee", fin.feeSource[f.feeSource])}
           {f.cleaningSigmaCents > 0 && line(s.cleaningSigma, f.cleaningSigmaCents, "split-cleaning-sigma")}
           {f.cleaningOwnerCents > 0 && line(s.cleaningOwner, f.cleaningOwnerCents, "split-cleaning-owner")}
-          {!sublease && line(s.commissionLine, f.commissionCents, "split-commission", fill(s.commissionHint, { rate: pct(f.terms.commissionBps), base: mad(f.commissionBaseCents, locale) }))}
+          {!sublease && line(s.commissionLine, f.commissionCents, "split-commission", f.terms.intro && f.introNights > 0 ? fill(s.introHint, { nights: f.introNights, introRate: pct(f.terms.intro.commissionBps), rate: pct(f.terms.commissionBps), base: mad(f.commissionBaseCents, locale) }) : fill(s.commissionHint, { rate: pct(f.terms.commissionBps), base: mad(f.commissionBaseCents, locale) }))}
           {!sublease && line(s.ownerShare, f.ownerShareCents, "split-owner")}
           {sublease && line(s.rental, f.sigmaRentalCents, "split-sigma-rental", s.rentalHint)}
           {line(s.tax, f.touristTaxCents, "split-tax")}

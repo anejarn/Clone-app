@@ -8,7 +8,7 @@ import { centimesToDirhams } from "@/lib/money";
 import { ownerContext } from "@/lib/server/owner/context";
 import { pendingApprovals } from "@/lib/server/quality/approvals";
 import { listMandates } from "@/lib/server/quality/mandates";
-import { ownerSettings } from "@/lib/server/quality/owner-settings";
+import { organizationOwnerRules, ownerSettings } from "@/lib/server/quality/owner-settings";
 import { decideExpenseAction, saveOwnerSettingsAction, terminateMandateAction } from "../actions";
 
 export const metadata: Metadata = { title: "Mandat" };
@@ -27,7 +27,7 @@ export default function Page() {
 
 async function Content() {
   const { viewer, locale, t } = await ownerContext("/proprietaire/mandat");
-  const [mandates, approvals, settings] = await Promise.all([listMandates(viewer.organizationId, { ownerId: viewer.userId }), pendingApprovals(viewer.organizationId, viewer.userId), ownerSettings(viewer.organizationId, viewer.userId)]);
+  const [mandates, approvals, settings, rules] = await Promise.all([listMandates(viewer.organizationId, { ownerId: viewer.userId }), pendingApprovals(viewer.organizationId, viewer.userId), ownerSettings(viewer.organizationId, viewer.userId), organizationOwnerRules(viewer.organizationId)]);
   const m = t.mandate;
   return (
     <OwnerFrame locale={locale} t={t} active="mandate" here="/proprietaire/mandat" title={m.title} intro={m.intro}>
@@ -45,6 +45,11 @@ async function Content() {
                   {x.listingTitle} · {m.statuses[x.status]}
                 </h3>
                 <p className="mt-1">{fill(m.details, { type: m.types[x.type], pct: ownerPercent(x.commissionBps, locale), date: ownerDate(x.startsOn, locale), days: String(x.noticeDays) })}</p>
+                {x.intro && (
+                  <p className="mt-1" data-testid="owner-mandate-intro">
+                    {fill(m.offer, { pct: ownerPercent(x.intro.commissionBps, locale), date: ownerDate(x.intro.endsOn, locale), normal: ownerPercent(x.commissionBps, locale) })} <span className="text-caption text-ink-muted">{rules.financeAllocation === "CHECKOUT" ? m.offerCheckout : m.offerNights}</span>
+                  </p>
+                )}
                 {x.ownerNameListing && <p className="mt-1 text-caption text-ink-muted">{m.ownerName}</p>}
                 {x.terminationEffectiveOn && (
                   <p className="mt-2">
@@ -116,7 +121,10 @@ async function Content() {
             <label htmlFor="o-threshold" className={labelClass}>
               {m.threshold}
             </label>
-            <input id="o-threshold" name="threshold" inputMode="decimal" dir="ltr" defaultValue={settings.expenseApprovalThresholdCents === null ? "" : centimesToDirhams(settings.expenseApprovalThresholdCents)} className={fieldClass} />
+            <input id="o-threshold" name="threshold" inputMode="decimal" dir="ltr" defaultValue={settings.expenseApprovalThresholdCents === null ? "" : centimesToDirhams(settings.expenseApprovalThresholdCents)} className={fieldClass} aria-describedby="o-threshold-help" />
+            <p id="o-threshold-help" className="mt-1 text-caption text-ink-muted" data-testid="owner-threshold-help">
+              {rules.expenseApprovalDefaultCents === null ? m.thresholdNone : fill(m.thresholdDefault, { amount: ownerAmount(rules.expenseApprovalDefaultCents, locale) })}
+            </p>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>

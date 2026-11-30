@@ -74,16 +74,38 @@ const HIVERNAGE_TYPES: PropertyTypeKey[] = [
   "APARTMENT", "LOFT", "APARTMENT", "HOTEL", "STUDIO", "APARTMENT", "HOUSE", "APARTMENT", "ROOM", "HOTEL", "VILLA", "APARTMENT",
 ];
 const ADJECTIVES = ["lumineux", "cosy", "charmant", "spacieux", "rénové", "calme", "design", "familial"];
+/**
+ * DEMO DATA — the owner's price grid (grille tarifaire, 2026), copied here so that a fresh demo shows it. Nothing in
+ * the application reads these constants: real prices are typed by the associés (Biens, Conciergerie → Catalogue).
+ * Guest-facing cleaning fee of a home, by size: up to 50 m², 50–80 m², 3 bedrooms. The fixtures have no surface, so
+ * the number of bedrooms stands for it (1, 2, 3 and more). The cleaning package per departure (what the cleaning
+ * costs: 220 / 260 / 380 MAD) is the partner price of the demo « Ménage » service below.
+ */
+export const DEMO_GRID_CLEANING_FEE_DH = { small: 260, medium: 310, large: 450 } as const;
+export const DEMO_GRID_CLEANING_PACKAGE_DH = { small: 220, medium: 260, large: 380 } as const;
+/** The guest-facing cleaning fee (centimes) of a demo home with that many bedrooms. */
+export function demoCleaningFeeCents(bedrooms: number): number {
+  const g = DEMO_GRID_CLEANING_FEE_DH;
+  return (bedrooms <= 1 ? g.small : bedrooms === 2 ? g.medium : g.large) * 100;
+}
+/** Activities whose demo price is the grid's, per person, to the dirham (the others keep a drawn price). */
+const GRID_EXPERIENCE_DH: Record<string, number> = {
+  "Dîner sous les étoiles à Agafay": 500,
+  "Quad dans le désert d'Agafay": 450,
+  "Vol en montgolfière au lever du soleil": 700,
+  "Hammam traditionnel et gommage": 450,
+};
+
 /** Activities: [title, price per person in dirhams, neighbourhoods it starts from]. */
 const EXPERIENCES: [string, number, string[]][] = [
   ["Journée dans la vallée de l'Ourika", 450, ["ourika", "hivernage", "gueliz", "agdal"]],
   ["Randonnée aux cascades de Setti Fatma", 550, ["ourika", "targa", "menara"]],
-  ["Dîner sous les étoiles à Agafay", 650, ["agafay", "hivernage", "palmeraie"]],
-  ["Quad dans le désert d'Agafay", 700, ["agafay", "semlalia", "targa"]],
+  ["Dîner sous les étoiles à Agafay", 500, ["agafay", "hivernage", "palmeraie"]],
+  ["Quad dans le désert d'Agafay", 450, ["agafay", "semlalia", "targa"]],
   ["Cours de cuisine marocaine", 500, ["medina", "gueliz", "semlalia", "agdal", "menara"]],
   ["Balade guidée dans la médina et les souks", 300, ["medina", "gueliz", "hivernage", "agdal"]],
-  ["Vol en montgolfière au lever du soleil", 2_200, ["palmeraie", "agafay", "hivernage", "targa", "semlalia", "menara"]],
-  ["Hammam traditionnel et gommage", 350, ["medina", "hivernage", "palmeraie", "gueliz", "semlalia", "targa", "menara", "agdal", "ourika"]],
+  ["Vol en montgolfière au lever du soleil", 700, ["palmeraie", "agafay", "hivernage", "targa", "semlalia", "menara"]],
+  ["Hammam traditionnel et gommage", 450, ["medina", "hivernage", "palmeraie", "gueliz", "semlalia", "targa", "menara", "agdal", "ourika"]],
   ["Balade à dromadaire dans la Palmeraie", 400, ["palmeraie", "ourika", "agafay"]],
 ];
 const REVIEW_BODIES = [
@@ -238,7 +260,9 @@ export function buildFixtures() {
         beds: bedrooms + int(0, 1),
         bathrooms: small ? 1 : int(1, type === "VILLA" ? 5 : 3),
         priceCents: nightlyDh * 100,
-        cleaningFeeCents: (type === "VILLA" ? int(30, 60) : int(12, 30)) * 1_000,
+        // Demo grid: 260 / 310 / 450 MAD by size. The fee was once drawn here; the draw is still made (comma
+        // operator) so that the rest of the demo data is unchanged.
+        cleaningFeeCents: (int(12, 30), demoCleaningFeeCents(bedrooms)),
         isGuestFavorite: rand() > 0.65,
         photos: Array.from({ length: 5 }, (_, k) => img(`home-${n - 1}-${k}`)),
         amenities,
@@ -267,7 +291,8 @@ export function buildFixtures() {
         bedrooms: 0,
         beds: 0,
         bathrooms: 0,
-        priceCents: Math.round((priceDh * (0.9 + rand() * 0.3)) / 10) * 10 * 100,
+        // One draw either way; the grid's activities are at the grid's price exactly.
+        priceCents: ((drawn) => (GRID_EXPERIENCE_DH[title] ?? drawn) * 100)(Math.round((priceDh * (0.9 + rand() * 0.3)) / 10) * 10),
         cleaningFeeCents: 0,
         isGuestFavorite: rand() > 0.7,
         photos: Array.from({ length: 3 }, (_, k) => img(`exp-${id}-${k}`)),
@@ -714,7 +739,15 @@ export const DEMO_PARTNERS = [
 type L = { fr: string; es: string; en: string };
 const o = (id: string, label: L, saleCents: number, partnerCents: number, perUnit: boolean) => ({ id, label, saleCents, partnerCents, perUnit });
 
-/** Demo services, in French, Spanish and English, prices in centimes of dirham (MAD). */
+/**
+ * Demo services, in French, Spanish and English, prices in centimes of dirham (MAD). DEMO DATA: the guest prices are
+ * those of the owner's price grid (2026) — airport transfer 200 (sedan) / 350 (van), city car from 250 a day, compact
+ * SUV from 550 a day, Agafay sunset 500 per person, private chef 600 per person from 4 guests / 900 for two, hammam
+ * 450 per person / 800 with massage, early check-in and late check-out 200, extra cleaning 260 / 310 / 450 by size
+ * (partner price = the cleaning package per departure, 220 / 260 / 380). The partner prices are invented for the
+ * demo's margins. The hot-air balloon (700 per person) and the quad (2 h, 450 per person) are demo activities
+ * (EXPERIENCES above).
+ */
 export const DEMO_SERVICES = [
   {
     id: "svc_demo_voiture",
@@ -724,9 +757,9 @@ export const DEMO_SERVICES = [
     description: { fr: "Voiture climatisée, boîte manuelle, kilométrage illimité, assurance incluse.", es: "Coche con aire acondicionado, cambio manual, kilometraje ilimitado, seguro incluido.", en: "Air-conditioned car, manual gearbox, unlimited mileage, insurance included." },
     availability: { fr: "Tous les jours, remise des clés de 8 h à 20 h.", es: "Todos los días, entrega de llaves de 8 a 20 h.", en: "Every day, keys handed over from 8 am to 8 pm." },
     pricingModel: "PER_DAY" as const,
-    salePriceCents: 35_000,
-    partnerPriceCents: 28_000,
-    options: [o("siegebebe", { fr: "Siège bébé", es: "Silla de bebé", en: "Baby seat" }, 3_000, 2_000, true), o("livraison", { fr: "Livraison au logement", es: "Entrega en el alojamiento", en: "Delivery to your home" }, 10_000, 6_000, false)],
+    salePriceCents: 25_000,
+    partnerPriceCents: 20_000,
+    options: [o("suv", { fr: "SUV compact (au lieu de la citadine)", es: "SUV compacto (en lugar del coche urbano)", en: "Compact SUV (instead of the city car)" }, 30_000, 24_000, true), o("siegebebe", { fr: "Siège bébé", es: "Silla de bebé", en: "Baby seat" }, 3_000, 2_000, true), o("livraison", { fr: "Livraison au logement", es: "Entrega en el alojamiento", en: "Delivery to your home" }, 10_000, 6_000, false)],
     leadTimeHours: 24,
   },
   {
@@ -750,8 +783,8 @@ export const DEMO_SERVICES = [
     description: { fr: "Coucher de soleil dans le désert d'Agafay, dîner et musique, transport compris.", es: "Atardecer en el desierto de Agafay, cena y música, transporte incluido.", en: "Sunset in the Agafay desert, dinner and music, transport included." },
     availability: { fr: "Départ à 16 h.", es: "Salida a las 16 h.", en: "Leaves at 4 pm." },
     pricingModel: "PER_PERSON" as const,
-    salePriceCents: 65_000,
-    partnerPriceCents: 50_000,
+    salePriceCents: 50_000,
+    partnerPriceCents: 38_000,
     options: [],
     leadTimeHours: 48,
   },
@@ -763,9 +796,9 @@ export const DEMO_SERVICES = [
     description: { fr: "Chauffeur privé entre l'aéroport et le logement (jusqu'à 4 personnes avec bagages).", es: "Conductor privado entre el aeropuerto y el alojamiento (hasta 4 personas con equipaje).", en: "Private driver between the airport and your home (up to 4 people with luggage)." },
     availability: { fr: "24 h/24, indiquez votre numéro de vol.", es: "24 h, indique su número de vuelo.", en: "24/7, give us your flight number." },
     pricingModel: "PER_TRIP" as const,
-    salePriceCents: 25_000,
-    partnerPriceCents: 18_000,
-    options: [o("pancarte", { fr: "Accueil avec pancarte", es: "Recibimiento con cartel", en: "Meet and greet with a sign" }, 0, 0, false), o("nuit", { fr: "Trajet de nuit (22 h - 6 h)", es: "Trayecto nocturno (22-6 h)", en: "Night trip (10 pm - 6 am)" }, 5_000, 3_000, true)],
+    salePriceCents: 20_000,
+    partnerPriceCents: 15_000,
+    options: [o("van", { fr: "Van (5 à 7 personnes)", es: "Furgoneta (5 a 7 personas)", en: "Van (5 to 7 people)" }, 15_000, 11_000, false), o("pancarte", { fr: "Accueil avec pancarte", es: "Recibimiento con cartel", en: "Meet and greet with a sign" }, 0, 0, false), o("nuit", { fr: "Trajet de nuit (22 h - 6 h)", es: "Trayecto nocturno (22-6 h)", en: "Night trip (10 pm - 6 am)" }, 5_000, 3_000, true)],
     leadTimeHours: 12,
   },
   {
@@ -776,9 +809,9 @@ export const DEMO_SERVICES = [
     description: { fr: "Salades marocaines, tajine ou couscous, pâtisseries ; courses et service compris.", es: "Ensaladas marroquíes, tajín o cuscús, dulces; compra y servicio incluidos.", en: "Moroccan salads, tagine or couscous, pastries; shopping and service included." },
     availability: { fr: "Le soir, à partir de 19 h.", es: "Por la noche, a partir de las 19 h.", en: "Evenings, from 7 pm." },
     pricingModel: "PER_PERSON" as const,
-    salePriceCents: 40_000,
-    partnerPriceCents: 30_000,
-    options: [],
+    salePriceCents: 60_000,
+    partnerPriceCents: 45_000,
+    options: [o("duo", { fr: "Dîner pour deux (supplément par personne, moins de 4 convives)", es: "Cena para dos (suplemento por persona, menos de 4 comensales)", en: "Dinner for two (supplement per person, fewer than 4 guests)" }, 30_000, 22_000, true)],
     leadTimeHours: 48,
   },
   {
@@ -789,9 +822,9 @@ export const DEMO_SERVICES = [
     description: { fr: "Bain de vapeur, savon noir et gommage au gant kessa, thé à la menthe.", es: "Baño de vapor, jabón negro y exfoliación con guante kessa, té a la menta.", en: "Steam bath, black soap and kessa glove scrub, mint tea." },
     availability: { fr: "De 10 h à 21 h, à 10 minutes du logement.", es: "De 10 a 21 h, a 10 minutos del alojamiento.", en: "10 am to 9 pm, 10 minutes from your home." },
     pricingModel: "PER_PERSON" as const,
-    salePriceCents: 30_000,
-    partnerPriceCents: 22_000,
-    options: [o("massage", { fr: "Massage 30 min", es: "Masaje 30 min", en: "30-min massage" }, 25_000, 18_000, true)],
+    salePriceCents: 45_000,
+    partnerPriceCents: 33_000,
+    options: [o("massage", { fr: "Formule premium : massage", es: "Fórmula premium: masaje", en: "Premium package: massage" }, 35_000, 26_000, true)],
     leadTimeHours: 4,
   },
   {
@@ -802,9 +835,12 @@ export const DEMO_SERVICES = [
     description: { fr: "Ménage complet pendant le séjour, changement du linge compris.", es: "Limpieza completa durante la estancia, cambio de ropa de cama incluido.", en: "Full cleaning during your stay, fresh linen included." },
     availability: { fr: "Entre 10 h et 16 h.", es: "Entre las 10 y las 16 h.", en: "Between 10 am and 4 pm." },
     pricingModel: "PER_UNIT" as const,
-    salePriceCents: 25_000,
-    partnerPriceCents: 18_000,
-    options: [],
+    salePriceCents: DEMO_GRID_CLEANING_FEE_DH.small * 100,
+    partnerPriceCents: DEMO_GRID_CLEANING_PACKAGE_DH.small * 100,
+    options: [
+      o("moyen", { fr: "Logement de 50 à 80 m²", es: "Alojamiento de 50 a 80 m²", en: "Home of 50 to 80 m²" }, (DEMO_GRID_CLEANING_FEE_DH.medium - DEMO_GRID_CLEANING_FEE_DH.small) * 100, (DEMO_GRID_CLEANING_PACKAGE_DH.medium - DEMO_GRID_CLEANING_PACKAGE_DH.small) * 100, false),
+      o("grand", { fr: "Logement de 3 chambres", es: "Alojamiento de 3 dormitorios", en: "3-bedroom home" }, (DEMO_GRID_CLEANING_FEE_DH.large - DEMO_GRID_CLEANING_FEE_DH.small) * 100, (DEMO_GRID_CLEANING_PACKAGE_DH.large - DEMO_GRID_CLEANING_PACKAGE_DH.small) * 100, false),
+    ],
     leadTimeHours: 24,
   },
   // Lot 9b: early check-in and late check-out sold as services, offered only when the cleaning schedule allows it.
@@ -831,8 +867,8 @@ export const DEMO_SERVICES = [
     description: { fr: "Profitez du logement deux heures de plus le jour du départ.", es: "Disfrute del alojamiento dos horas más el día de la salida.", en: "Enjoy your home two more hours on the day you leave." },
     availability: { fr: "Selon l'arrivée suivante.", es: "Según la llegada siguiente.", en: "Depending on the next arrival." },
     pricingModel: "PER_TRIP" as const,
-    salePriceCents: 30_000,
-    partnerPriceCents: 10_000,
+    salePriceCents: 20_000,
+    partnerPriceCents: 8_000,
     options: [],
     leadTimeHours: 12,
     stayAdjustment: "LATE_CHECKOUT" as const,

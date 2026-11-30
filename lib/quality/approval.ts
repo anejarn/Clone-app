@@ -1,8 +1,18 @@
 /**
  * The owner's approval of an expense (Lot 11), pure. An expense needs it when it costs the owner — rebilled to them —
- * and its amount is above the threshold the owner set (OwnerSettings.expenseApprovalThresholdCents; null = the owner
- * asked for no approval). An expense the owner paid themselves, or that Sigma bears, never needs it.
+ * and its amount is above the threshold in force for that owner: the one the owner set
+ * (OwnerSettings.expenseApprovalThresholdCents), else the organization's default
+ * (Organization.expenseApprovalDefaultCents, Qualité → Paramètres), else none (never asked). An expense the owner paid
+ * themselves, or that Sigma bears, never needs it.
  */
+
+/**
+ * The threshold in force for an owner, in centimes: the owner's own value wins (0 included: asked for everything);
+ * an owner who set none (no settings, or an empty threshold) gets the organization's default; null = never asked.
+ */
+export function approvalThreshold(ownerThresholdCents: number | null | undefined, organizationDefaultCents: number | null | undefined): number | null {
+  return ownerThresholdCents ?? organizationDefaultCents ?? null;
+}
 
 export type ApprovalStatus = "NOT_REQUIRED" | "PENDING" | "APPROVED" | "REFUSED";
 
@@ -20,7 +30,7 @@ export function validationGate(e: { rebillToOwner: boolean; amountCents: number;
   if (e.approvalStatus === "PENDING") return { ok: false, ask: false, code: "APPROVAL_PENDING", message: "Cette dépense attend la validation du propriétaire." };
   if (e.approvalStatus === "REFUSED") return { ok: false, ask: false, code: "APPROVAL_REFUSED", message: "Le propriétaire a refusé cette dépense : modifiez-la (il sera de nouveau consulté) ou supprimez-la." };
   if (!needsOwnerApproval(e, thresholdCents)) return { ok: true };
-  return { ok: false, ask: true, code: "APPROVAL_REQUIRED", message: "Au-dessus du seuil fixé par le propriétaire : envoyée pour sa validation." };
+  return { ok: false, ask: true, code: "APPROVAL_REQUIRED", message: "Au-dessus du seuil de validation du propriétaire : envoyée pour sa validation." };
 }
 
 export const APPROVAL_LABEL: Record<ApprovalStatus, string> = {

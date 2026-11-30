@@ -9,7 +9,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ExpenseApproval, ExpenseCategory, ExpensePayer, ExpenseStatus, Role } from "@/lib/generated/prisma/enums";
 import { formatMad } from "@/lib/format";
 import { notifier } from "@/lib/notifications";
-import { validationGate } from "@/lib/quality/approval";
+import { approvalThreshold, validationGate } from "@/lib/quality/approval";
 import { fileStorage } from "@/lib/storage";
 import { MAX_PHOTO_BYTES, sniffImageType } from "@/lib/storage/images";
 import { recordAudit } from "../audit";
@@ -277,8 +277,8 @@ export async function attachReceipt(actor: Authorized, id: string, bytes: Uint8A
 
 /** Posts the draft to the journal and freezes it. */
 /**
- * Validates a draft: posted to the journal and frozen. Lot 11: an expense rebilled to the owner above the threshold the
- * owner set is sent for their approval instead ({ pendingApproval: true }, the owner is told); it is validated when the
+ * Validates a draft: posted to the journal and frozen. Lot 11: an expense rebilled to the owner above the threshold in
+ * force for that owner (their own, else the organization's default) is sent for their approval instead ({ pendingApproval: true }, the owner is told); it is validated when the
  * owner approves it (lib/server/quality/approvals.ts).
  */
 export async function validateExpense(actor: Authorized, id: string): Promise<{ period: string; pendingApproval?: false } | { period: null; pendingApproval: true }> {
@@ -287,11 +287,14 @@ export async function validateExpense(actor: Authorized, id: string): Promise<{ 
     const e = await lockExpense(tx, organizationId, id);
     if (e.status !== "DRAFT") throw new AppError(409, "EXPENSE_VALIDATED", "Cette dépense est déjà validée.");
     const settings = await tx.ownerSettings.findFirst({ where: { organizationId, ownerId: e.listing.ownerId }, select: { expenseApprovalThresholdCents: true } });
-    const gate = validationGate(e, settings?.expenseApprovalThresholdCents ?? null);
+    const org = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { expenseApprovalDefaultCents: true } });
+    // The owner's own threshold, else the organization's default (lib/quality/approval.ts).
+    const thresholdCents = approvalThreshold(settings?.expenseApprovalThresholdCents, org.expenseApprovalDefaultCents);
+    const gate = validationGate(e, thresholdCents);
     if (!gate.ok && !gate.ask) throw new AppError(409, gate.code, gate.message);
     if (!gate.ok) {
       await tx.expense.update({ where: { id }, data: { approvalStatus: "PENDING", approvalRequestedAt: new Date() } });
-      await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "expense.approval_requested", targetType: "expense", targetId: id, details: { amountCents: e.amountCents, thresholdCents: settings!.expenseApprovalThresholdCents } });
+      await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "expense.approval_requested", targetType: "expense", targetId: id, details: { amountCents: e.amountCents, thresholdCents, thresholdFrom: settings?.expenseApprovalThresholdCents != null ? "owner" : "organization" } });
       return { period: null, pendingApproval: true as const, ownerId: e.listing.ownerId, description: e.description, amountCents: e.amountCents };
     }
     return validateLockedExpense(tx, actor, id);
@@ -300,7 +303,7 @@ export async function validateExpense(actor: Authorized, id: string): Promise<{ 
   const owner = await db.user.findFirst({ where: { id: r.ownerId, organizationId }, select: { name: true, email: true, phone: true } });
   if (owner) {
     try {
-      await notifier().send({ kind: "expense_approval", to: owner, subject: "Sigma : une dépense attend votre accord", text: `Une dépense de ${formatMad(r.amountCents)} (« ${r.description} ») dépasse le seuil que vous avez fixé. Validez-la ou refusez-la depuis votre espace propriétaire (Mandat).`, channels: ["email", "whatsapp"] });
+      await notifier().send({ kind: "expense_approval", to: owner, subject: "Sigma : une dépense attend votre accord", text: `Une dépense de ${formatMad(r.amountCents)} (« ${r.description} ») dépasse le seuil de validation de vos dépenses. Validez-la ou refusez-la depuis votre espace propriétaire (Mandat).`, channels: ["email", "whatsapp"] });
     } catch (err) {
       console.error(`approval notification failed: ${(err as Error).message}`);
     }

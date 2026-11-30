@@ -62,19 +62,19 @@ test("on a phone, a guest asks for a hammam from the welcome guide and follows i
   const services = page.locator("#services");
   await expect(services.getByRole("heading", { name: "Services", exact: true })).toBeVisible();
   const hammam = page.getByTestId("guest-service").filter({ hasText: "Hammam traditionnel et gommage" });
-  await expect(hammam.getByTestId("service-price")).toHaveText("300 MAD par personne");
+  await expect(hammam.getByTestId("service-price")).toHaveText("450 MAD par personne");
   // Never a partner's price, margin or name.
   const html = await page.content();
-  for (const secret of ["220 MAD", "Hammam des Jardins", "+212600000105", "marge"]) expect(html).not.toContain(secret);
+  for (const secret of ["330 MAD", "Hammam des Jardins", "+212600000105", "marge"]) expect(html).not.toContain(secret);
   // The seeded requests of this stay: a hammam confirmed and paid, a transfer received.
   await expect(page.getByTestId("guest-requests")).toContainText("Confirmée");
 
   await hammam.getByRole("button", { name: "Demander — Hammam traditionnel et gommage" }).click();
   const f = hammam.getByTestId("service-request-form");
   await f.getByLabel("Nombre de personnes").fill("2");
-  await f.getByLabel("Massage 30 min").check();
-  // 2 × 300 + 2 × 250
-  await expect(f.getByTestId("service-estimate")).toContainText(`1${" "}100 MAD`);
+  await f.getByLabel("Formule premium : massage").check();
+  // 2 × 450 + 2 × 350 (demo grid: hammam 450, premium with massage 800)
+  await expect(f.getByTestId("service-estimate")).toContainText(`1${" "}600 MAD`);
   // Too soon or outside the stay: told in the guest's language.
   await f.getByLabel("Date").fill(localDay(-30));
   await f.getByLabel("Heure").fill("18:00");
@@ -85,13 +85,13 @@ test("on a phone, a guest asks for a hammam from the welcome guide and follows i
   await audit(page, "guide services form");
 
   await f.getByLabel("Date").fill(localDay(1));
-  await f.getByLabel("Massage 30 min").check();
+  await f.getByLabel("Formule premium : massage").check();
   await f.getByRole("button", { name: "Envoyer la demande" }).click();
   await expect(hammam.getByTestId("service-request-sent")).toContainText("Demande envoyée");
   const row = page.getByTestId("guest-request").filter({ hasText: "Hammam traditionnel et gommage" }).filter({ hasText: `Le ${jjmmaaaa(localDay(1))} à 18:00` });
   await expect(row.getByTestId("guest-request-status")).toHaveText("Reçue");
-  await expect(row).toContainText(`Total : 1${" "}100 MAD · À régler sur place ou à la conciergerie`);
-  await expect(row).toContainText("Massage 30 min");
+  await expect(row).toContainText(`Total : 1${" "}600 MAD · À régler sur place ou à la conciergerie`);
+  await expect(row).toContainText("Formule premium : massage");
 
   // In Spanish.
   await page.getByRole("navigation", { name: "Langue" }).getByRole("link", { name: "Español" }).click();

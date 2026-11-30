@@ -8,7 +8,7 @@ import { AppError } from "../errors";
 
 /**
  * An owner's own settings (Lot 11), written by the owner from the portal (/proprietaire/mandat): the approval
- * threshold of the expenses rebilled to them, their residency and the bank account Sigma pays (statements of
+ * threshold of the expenses rebilled to them (empty = the organization's default, lib/quality/approval.ts), their residency and the bank account Sigma pays (statements of
  * non-residents: Office des changes, format to validate with the bank). The account number is encrypted (purpose
  * owner-bank-account, scope = the owner); only its last 4 characters are ever shown. Audited by field names only.
  */
@@ -31,6 +31,15 @@ export async function ownerSettings(organizationId: string, ownerId: string): Pr
     select: { expenseApprovalThresholdCents: true, residency: true, residenceCountry: true, accountHolder: true, bankName: true, bankAccountLast4: true, swiftBic: true },
   });
   return s ?? DEFAULT_OWNER_SETTINGS;
+}
+
+/**
+ * The organization's rules an owner is shown next to their own settings: the default approval threshold (used while
+ * they set none of their own) and how a stay's revenue is attached to months (which decides how a mandate's
+ * introductory commission is applied, lib/finance/split.ts).
+ */
+export async function organizationOwnerRules(organizationId: string): Promise<{ expenseApprovalDefaultCents: number | null; financeAllocation: "NIGHTS" | "CHECKOUT" }> {
+  return db.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { expenseApprovalDefaultCents: true, financeAllocation: true } });
 }
 
 export interface OwnerSettingsInput {

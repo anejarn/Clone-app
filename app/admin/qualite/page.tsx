@@ -5,7 +5,7 @@ import { ActionForm, fieldClass, labelClass } from "@/components/quality/ActionF
 import { addDays } from "@/lib/admin/calendar";
 import { todayInTimeZone } from "@/lib/dates";
 import { fill, staffDate, staffMad, staffMessages, staffNumber } from "@/lib/i18n/staff";
-import { bpsToPercent } from "@/lib/money";
+import { bpsToPercent, centimesToDirhams } from "@/lib/money";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { requireAdminPage } from "@/lib/server/authz";
 import { pendingApprovals } from "@/lib/server/quality/approvals";
@@ -157,6 +157,7 @@ async function Content() {
                   {m.listingTitle}
                 </Link>{" "}
                 · {m.ownerName} · {st.quality.mandateType[m.type]} · {staffNumber(`${bpsToPercent(m.commissionBps)} %`, locale)}
+                {m.intro && fill(x.introTag, { rate: staffNumber(`${bpsToPercent(m.intro.commissionBps)} %`, locale), date: day(m.intro.endsOn) })}
                 {m.ownerNameListing && x.ownerName} · {st.qualityLabels.mandateStatus[m.status]}
               </li>
             ))}
@@ -199,6 +200,12 @@ async function Content() {
                 {x.dropPoints}
               </label>
               <input id="q-drop" name="dropPoints" defaultValue={settings.qualityDropPoints} className={fieldClass} inputMode="numeric" />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="q-approval" className={labelClass}>
+                {x.approvalDefault}
+              </label>
+              <input id="q-approval" name="approvalDefault" defaultValue={settings.expenseApprovalDefaultCents === null ? "" : centimesToDirhams(settings.expenseApprovalDefaultCents)} className={fieldClass} inputMode="decimal" dir="ltr" />
             </div>
           </div>
         </ActionForm>

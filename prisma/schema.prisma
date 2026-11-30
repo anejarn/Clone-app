@@ -79,6 +79,10 @@ model Organization {
   /// at least qualityDropPoints since the previous score. Both 0–100; defaults to confirm with the associés.
   qualityAlertBelow          Int               @default(70)
   qualityDropPoints          Int               @default(10)
+  /// Owner's approval of the expenses rebilled to them (lib/quality/approval.ts): the organization's default threshold,
+  /// in centimes, used for an owner who set none of their own (OwnerSettings.expenseApprovalThresholdCents, which
+  /// wins). Null = no default: such an owner is never asked (organizations_expense_approval_default_check).
+  expenseApprovalDefaultCents Int?
   createdAt                  DateTime          @default(now())
 
   users                User[]
@@ -2148,6 +2152,10 @@ model BookingFinance {
   commissionBase           CommissionBase
   allocation               RevenueAllocation
   platformFeeBps           Int
+  /// The mandate's introductory commission when the split took its terms (both null = none): the rate of the nights
+  /// up to introEndsOn included (allocation NIGHTS), or of the whole stay when it leaves by then (CHECKOUT).
+  introCommissionBps       Int?
+  introEndsOn              DateTime?           @db.Date
   /// Typed by an associé (centimes of dirham / millionths of MAD per unit), with who and when.
   grossOverrideCents       Int?
   platformFeeOverrideCents Int?
@@ -2251,6 +2259,10 @@ model FinancialEntry {
   /// French, for the journal and the export (« Séjour du 30/10/2026 au 02/11/2026 », « Dépense : … »). Never a guest's
   /// contact details.
   description      String        @default("")
+  /// A stay's COMMISSION entry written while nights of its month are at a mandate's introductory commission
+  /// (lib/finance/split.ts): { nights, commissionBps, normalBps, endsOn, basis } — the rate that applied, kept with the
+  /// amount so that a statement says it whatever the mandate becomes later. Null otherwise.
+  intro            Json?
 
   @@index([organizationId, period])
   @@index([organizationId, listingId, period])
@@ -2700,6 +2712,11 @@ model ManagementMandate {
   owner                    User          @relation(fields: [ownerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   type                     MandateType   @default(FULL_MANAGEMENT)
   ownerNameListing         Boolean       @default(false)
+  /// « Offre de lancement » (lib/quality/mandate.ts, lib/finance/split.ts): an introductory commission, in basis
+  /// points, applied up to introEndsOn included (the last day at that rate), then the home's normal commission
+  /// (Listing.commissionBps). Both null = none; both set otherwise (management_mandates_intro_check).
+  introCommissionBps       Int?
+  introEndsOn              DateTime?     @db.Date
   noticeDays               Int           @default(30)
   startsOn                 DateTime      @db.Date
   status                   MandateStatus @default(ACTIVE)

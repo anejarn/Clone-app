@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { card, OwnerFallback, OwnerFrame } from "@/components/owner/OwnerFrame";
 import { sourceLabel } from "@/components/owner/labels";
-import { ownerAmount, ownerDate, ownerInstantDate, ownerMonth } from "@/lib/i18n/bidi";
+import { ownerAmount, ownerDate, ownerInstantDate, ownerMonth, ownerPercent } from "@/lib/i18n/bidi";
 import { fill, type OwnerLocale } from "@/lib/i18n/owner";
 import { ID_RE } from "@/lib/ids";
 import { statementDetail } from "@/lib/server/finance/statements";
@@ -80,6 +80,11 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
                         <td className="px-3 py-1.5 whitespace-nowrap">
                           {ownerDate(st.checkIn, locale)} – {ownerDate(st.checkOut, locale)}
                           {adj(st.adjustmentOf)}
+                          {st.intro && (
+                            <span className="block whitespace-normal text-ink-muted" data-testid="stay-intro">
+                              {fill(t.statement.introNote, { nights: st.intro.nights, pct: ownerPercent(st.intro.commissionBps, locale), date: ownerDate(st.intro.endsOn, locale), normal: ownerPercent(st.intro.normalBps, locale) })}
+                            </span>
+                          )}
                         </td>
                         <td className="px-3 py-1.5 text-end">{st.adjustmentOf ? "–" : st.nightsInMonth === st.nights ? st.nights : `${st.nightsInMonth}/${st.nights}`}</td>
                         <td className="px-3 py-1.5">{sourceLabel(st.source, t)}</td>

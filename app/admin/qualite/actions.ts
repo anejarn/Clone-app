@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { QUALITY_PATH } from "@/lib/admin/sections";
 import type { EquipmentKind, MandateType, StockCategory } from "@/lib/generated/prisma/enums";
-import { percentToBps } from "@/lib/money";
+import { dirhamsToCentimes, percentToBps } from "@/lib/money";
 import { intField, str, type FormState } from "@/lib/quality/form-state";
 import { requireAdminAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
@@ -47,8 +47,12 @@ export async function saveQualitySettingsAction(prev: FormState, form: FormData)
   const below = intField(form.get("alertBelow"), 0, 100);
   const drop = intField(form.get("dropPoints"), 1, 100);
   if (full === null || remote === null || notice === null || below === null || drop === null) return { error: t.badSettings };
+  // The default approval threshold of rebilled expenses, in dirhams; empty = none.
+  const approvalTyped = str(form.get("approvalDefault")).trim();
+  const approvalDefault = approvalTyped ? dirhamsToCentimes(approvalTyped) : null;
+  if (approvalTyped && approvalDefault === null) return { error: t.badApprovalDefault };
   try {
-    await saveQualitySettings(access, { defaultCommissionBps: full, remoteCommissionBps: remote, mandateNoticeDays: notice, qualityAlertBelow: below, qualityDropPoints: drop });
+    await saveQualitySettings(access, { defaultCommissionBps: full, remoteCommissionBps: remote, mandateNoticeDays: notice, qualityAlertBelow: below, qualityDropPoints: drop, expenseApprovalDefaultCents: approvalDefault });
   } catch (e) {
     return bad(e);
   }
@@ -64,8 +68,13 @@ export async function saveMandateAction(listingId: string, prev: FormState, form
   const typed = str(form.get("commission")).trim();
   const commissionBps = typed ? percentToBps(typed) : null;
   if (typed && commissionBps === null) return { error: t.badCommission };
+  // « Offre de lancement »: both fields empty = none.
+  const introTyped = str(form.get("introCommission")).trim();
+  const introBps = introTyped ? percentToBps(introTyped) : null;
+  if (introTyped && introBps === null) return { error: t.badIntro };
+  const introEndsOn = str(form.get("introEndsOn")).trim() || null;
   try {
-    await saveMandate(access, listingId, { type, commissionBps, ownerNameListing: form.get("ownerNameListing") === "on", startsOn: str(form.get("startsOn")) || null });
+    await saveMandate(access, listingId, { type, commissionBps, ownerNameListing: form.get("ownerNameListing") === "on", startsOn: str(form.get("startsOn")) || null, intro: introTyped || introEndsOn ? { commissionBps: introBps, endsOn: introEndsOn } : null });
   } catch (e) {
     return bad(e);
   }

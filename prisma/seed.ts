@@ -67,6 +67,8 @@ import { encryptFlagNote, guestFlagKeys } from "../lib/secrets/guest-flags";
 const DEMO_DOMAINS = ["@demo.sigma.test", "@demo.nidou.fr"];
 /** Demo only: 10,80 MAD per euro (millionths of MAD), shown as indicative EUR amounts (statements, public listing page). */
 const DEMO_EUR_RATE_MICROS = 10_800_000;
+/** Demo: the organization's default threshold of the owner's approval of rebilled expenses, 500 MAD. */
+const DEMO_APPROVAL_DEFAULT_CENTS = 50_000;
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 async function main() {
@@ -149,8 +151,10 @@ async function main() {
     where: { slug: SIGMA_ORG.slug },
     // Demo EUR rate (Finances → Paramètres): 10,80 MAD per euro, so that a fresh demo shows the EUR amounts. The
     // associés set the real rate themselves; a real organization starts without one (MAD only).
-    create: { ...SIGMA_ORG, statementEurRateMicros: DEMO_EUR_RATE_MICROS },
-    update: { name: SIGMA_ORG.name, statementEurRateMicros: DEMO_EUR_RATE_MICROS },
+    // Demo default of the owner's approval of rebilled expenses: 500 MAD (Qualité → Paramètres), used for the owners
+    // who set no threshold of their own; a real organization starts without one.
+    create: { ...SIGMA_ORG, statementEurRateMicros: DEMO_EUR_RATE_MICROS, expenseApprovalDefaultCents: DEMO_APPROVAL_DEFAULT_CENTS },
+    update: { name: SIGMA_ORG.name, statementEurRateMicros: DEMO_EUR_RATE_MICROS, expenseApprovalDefaultCents: DEMO_APPROVAL_DEFAULT_CENTS },
     select: { id: true, defaultCommissionBps: true },
   });
   const organizationId = org.id;

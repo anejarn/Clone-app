@@ -1,6 +1,6 @@
 import "server-only";
 import { isoDay } from "@/lib/admin/calendar";
-import { syncBookingFinance } from "@/lib/finance/post";
+import { introOf, syncBookingFinance } from "@/lib/finance/post";
 import type { MonthSplit } from "@/lib/finance/split";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { CommissionBase, FeeBeneficiary, FinanceFeeSource, FinanceGrossSource, FinanceSplitStatus, LedgerAccount, LedgerKind, ManagementType, RevenueAllocation } from "@/lib/generated/prisma/enums";
@@ -37,7 +37,9 @@ export interface BookingFinanceView {
   grossSource: FinanceGrossSource | null;
   feeSource: FinanceFeeSource;
   foreignAmount: { cents: number; currency: string } | null;
-  terms: { managementType: ManagementType; commissionBps: number; cleaningBeneficiary: FeeBeneficiary; commissionBase: CommissionBase; allocation: RevenueAllocation; platformFeeBps: number };
+  terms: { managementType: ManagementType; commissionBps: number; cleaningBeneficiary: FeeBeneficiary; commissionBase: CommissionBase; allocation: RevenueAllocation; platformFeeBps: number; intro: { commissionBps: number; endsOn: string } | null };
+  /** Nights of the stay at the introductory rate (0 without one). */
+  introNights: number;
   /** The home's terms now differ from those kept on the split. */
   termsOutdated: boolean;
   inputs: { grossCents: number | null; platformFeeCents: number | null; fxRateMicros: number | null; note: string; updatedAt: string | null; updatedByName: string | null };
@@ -80,7 +82,7 @@ export async function entryViews(rows: { id: string; seq: number; createdAt: Dat
 export async function getBookingFinance(organizationId: string, bookingId: string): Promise<BookingFinanceView | null> {
   const f = await db.bookingFinance.findFirst({
     where: { bookingId, organizationId },
-    include: { booking: { select: { platformCurrency: true, listing: { select: { managementType: true, commissionBps: true, cleaningFeeBeneficiary: true, ownerId: true } } } } },
+    include: { booking: { select: { platformCurrency: true, listing: { select: { managementType: true, commissionBps: true, cleaningFeeBeneficiary: true, ownerId: true, mandates: { where: { status: { not: "TERMINATED" } }, select: { introCommissionBps: true, introEndsOn: true }, take: 1 } } } } } },
   });
   if (!f) return null;
   const [entries, closings, org, updater] = await Promise.all([
@@ -92,7 +94,12 @@ export async function getBookingFinance(organizationId: string, bookingId: strin
   const closed = new Set(closings.map((c) => c.month));
   const l = f.booking.listing;
   const sublease = l.managementType === "SUBLEASE";
+  const intro = introOf(f, f.managementType);
+  const introNow = introOf(l.mandates[0], l.managementType);
+  const months = f.months as unknown as MonthSplit[];
   const termsOutdated =
+    intro?.commissionBps !== introNow?.commissionBps ||
+    intro?.endsOn !== introNow?.endsOn ||
     f.managementType !== l.managementType ||
     f.commissionBps !== (sublease ? 0 : l.commissionBps) ||
     f.cleaningBeneficiary !== (sublease ? "SIGMA" : (l.cleaningFeeBeneficiary ?? org.financeCleaningBeneficiary)) ||
@@ -104,7 +111,8 @@ export async function getBookingFinance(organizationId: string, bookingId: strin
     grossSource: f.grossSource,
     feeSource: f.feeSource,
     foreignAmount: f.foreignAmountCents !== null && f.foreignCurrency ? { cents: f.foreignAmountCents, currency: f.foreignCurrency } : null,
-    terms: { managementType: f.managementType, commissionBps: f.commissionBps, cleaningBeneficiary: f.cleaningBeneficiary, commissionBase: f.commissionBase, allocation: f.allocation, platformFeeBps: f.platformFeeBps },
+    terms: { managementType: f.managementType, commissionBps: f.commissionBps, cleaningBeneficiary: f.cleaningBeneficiary, commissionBase: f.commissionBase, allocation: f.allocation, platformFeeBps: f.platformFeeBps, intro },
+    introNights: months.reduce((s, m) => s + (m.introNights ?? 0), 0),
     termsOutdated,
     inputs: { grossCents: f.grossOverrideCents, platformFeeCents: f.platformFeeOverrideCents, fxRateMicros: f.fxRateMicros, note: f.inputsNote, updatedAt: f.inputsUpdatedAt?.toISOString() ?? null, updatedByName: updater?.name ?? null },
     nights: f.nights,
@@ -117,7 +125,7 @@ export async function getBookingFinance(organizationId: string, bookingId: strin
     ownerShareCents: f.ownerShareCents,
     sigmaRentalCents: f.sigmaRentalCents,
     touristTaxCents: f.touristTaxCents,
-    months: (f.months as unknown as MonthSplit[]).map((m) => ({ ...m, closed: closed.has(m.month) })),
+    months: months.map((m) => ({ ...m, closed: closed.has(m.month) })),
     computedAt: f.computedAt.toISOString(),
     version: f.version,
     entries: await entryViews(entries),
@@ -168,10 +176,10 @@ export async function reapplyBookingTerms(actor: Authorized, bookingId: string):
   const { organizationId } = actor;
   await db.$transaction(
     async (tx) => {
-      const f = await tx.bookingFinance.findFirst({ where: { bookingId, organizationId }, select: { managementType: true, commissionBps: true, cleaningBeneficiary: true, commissionBase: true, allocation: true, platformFeeBps: true, ownerId: true } });
+      const f = await tx.bookingFinance.findFirst({ where: { bookingId, organizationId }, select: { managementType: true, commissionBps: true, cleaningBeneficiary: true, commissionBase: true, allocation: true, platformFeeBps: true, ownerId: true, introCommissionBps: true, introEndsOn: true } });
       if (!f) throw notFound();
       const r = await syncBookingFinance(tx, bookingId, { actorId: actor.user.id, reapplyTerms: true });
-      const after = await tx.bookingFinance.findUniqueOrThrow({ where: { bookingId }, select: { managementType: true, commissionBps: true, cleaningBeneficiary: true, commissionBase: true, allocation: true, platformFeeBps: true, ownerId: true } });
+      const after = await tx.bookingFinance.findUniqueOrThrow({ where: { bookingId }, select: { managementType: true, commissionBps: true, cleaningBeneficiary: true, commissionBase: true, allocation: true, platformFeeBps: true, ownerId: true, introCommissionBps: true, introEndsOn: true } });
       await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "finance.terms_reapplied", targetType: "booking", targetId: bookingId, details: { from: f, to: after, entries: r?.written ?? 0 } });
     },
     { timeout: 20_000 },

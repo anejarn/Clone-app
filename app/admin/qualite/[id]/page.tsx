@@ -73,6 +73,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
               {mandate ? (
                 <p>
                   {fill(x.mandateLine, { type: q.mandateType[mandate.type], date: day(mandate.startsOn), rate: pct(listing.commissionBps), days: mandate.noticeDays })}
+                  {mandate.intro && <span data-testid="mandate-intro">{fill(x.introLine, { rate: pct(mandate.intro.commissionBps), date: day(mandate.intro.endsOn), normal: pct(listing.commissionBps) })}</span>}
                   <strong>{L.mandateStatus[mandate.status]}</strong>
                   {mandate.terminationEffectiveOn && fill(x.endsOn, { date: day(mandate.terminationEffectiveOn), keeps: mandate.ownerKeepsListing ? x.keeps : "" })}
                 </p>
@@ -102,6 +103,21 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
                     <input id="m-commission" name="commission" defaultValue={mandate ? bpsToPercent(listing.commissionBps) : ""} className={fieldClass} inputMode="decimal" />
                   </div>
                   <div>
+                    <label htmlFor="m-intro" className={labelClass}>
+                      {x.introRate}
+                    </label>
+                    <input id="m-intro" name="introCommission" defaultValue={mandate?.intro ? bpsToPercent(mandate.intro.commissionBps) : ""} className={fieldClass} inputMode="decimal" />
+                  </div>
+                  <div>
+                    <label htmlFor="m-intro-end" className={labelClass}>
+                      {x.introEnds}
+                    </label>
+                    <input id="m-intro-end" name="introEndsOn" type="date" defaultValue={mandate?.intro?.endsOn ?? ""} className={fieldClass} aria-describedby="m-intro-help" />
+                    <p id="m-intro-help" className="mt-1 text-caption text-ink-muted">
+                      {settings.financeAllocation === "CHECKOUT" ? x.introHelpCheckout : x.introHelpNights} {x.introHelpKept}
+                    </p>
+                  </div>
+                  <div>
                     <label htmlFor="m-start" className={labelClass}>
                       {x.start}
                     </label>
@@ -118,7 +134,14 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           <p className="text-caption text-ink-muted">
             {fill(x.owner, { residency: L.residency[owner.residency] })}
             {owner.residenceCountry && ` (${owner.residenceCountry})`}
-            {fill(x.approval, { rule: owner.expenseApprovalThresholdCents === null ? x.notAsked : fill(x.above, { amount: formatMad(owner.expenseApprovalThresholdCents) }) })}
+            {fill(x.approval, {
+              rule:
+                owner.expenseApprovalThresholdCents !== null
+                  ? fill(x.above, { amount: formatMad(owner.expenseApprovalThresholdCents) })
+                  : settings.expenseApprovalDefaultCents !== null
+                    ? fill(x.aboveDefault, { amount: formatMad(settings.expenseApprovalDefaultCents) })
+                    : x.notAsked,
+            })}
             {owner.bankAccountLast4 && fill(x.account, { last4: owner.bankAccountLast4 })}
           </p>
         </section>

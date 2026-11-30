@@ -14,7 +14,12 @@ import { monthLabel } from "./months";
  *   across two months shows e.g. 2 of 3 nights, NIGHTS allocation); columns: gross, platform fees, cleaning kept by
  *   Sigma, Sigma's commission, owner's share (owner share + cleaning kept by the owner). gross = fees + cleaning +
  *   commission + owner's share on every line. A sub-let's stays are Sigma's revenue: not listed (« sans objet »), the
- *   owner gets the rent instead;
+ *   owner gets the rent instead. A stay with nights at a mandate's introductory commission (« offre de lancement »,
+ *   lib/finance/split.ts) carries `intro`: that rate, the normal one, the offer's last day, how it was applied
+ *   (night by night, or by the departure date) and the nights of this line at that rate — read from the line's own
+ *   commission entries (FinancialEntry.intro, the latest one), like its amounts: the owner sees which rate applied,
+ *   and a month's lines say the same whatever the mandate or the split became later. Lines without it are at the
+ *   normal rate, and a statement without any such stay is exactly what it was before the offer existed;
  * - **expenses**: rebilled to the owner (deducted), advanced by the owner (reimbursed), paid by the owner (for
  *   information, no effect); their reversals; each with its receipt reference (the expense's own code);
  * - **rents** (sub-let) and **adjustments** (manual, with their reason).
@@ -58,6 +63,8 @@ export interface StatementEntryInput {
   bookingId: string | null;
   expenseId: string | null;
   description: string;
+  /** A stay's COMMISSION entry written with nights at an introductory commission (FinancialEntry.intro); entries are given in journal order. */
+  intro?: StayIntro | null;
 }
 
 export interface StatementListingInput {
@@ -149,6 +156,20 @@ export interface StayLine {
   cleaningCents: number;
   commissionCents: number;
   ownerShareCents: number;
+  /** « Offre de lancement »: `nights` of this line are at `commissionBps` (up to `endsOn` included), the others at `normalBps`. */
+  intro?: StayIntro;
+}
+
+export interface StayIntro {
+  /** The introductory rate and the normal one, basis points. */
+  commissionBps: number;
+  normalBps: number;
+  /** yyyy-MM-dd, the last day at the introductory rate. */
+  endsOn: string;
+  /** NIGHTS: night by night; CHECKOUT: the whole stay, by its departure date. */
+  basis: "NIGHTS" | "CHECKOUT";
+  /** Nights of this line at the introductory rate (> 0). */
+  nights: number;
 }
 
 export type ExpenseEffect = "REBILLED" | "ADVANCE" | "OWNER_PAID";
@@ -253,6 +274,15 @@ export function madToEur(cents: number, rateMicros: number): number {
 
 export class StatementMismatchError extends Error {}
 
+/** A journal entry's `intro` (JSON) as a StayIntro, or null when it isn't one. */
+export function parseStayIntro(v: unknown): StayIntro | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const int = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0;
+  if (!int(o.nights) || o.nights === 0 || !int(o.commissionBps) || !int(o.normalBps) || typeof o.endsOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(o.endsOn) || (o.basis !== "NIGHTS" && o.basis !== "CHECKOUT")) return null;
+  return { nights: o.nights, commissionBps: o.commissionBps, normalBps: o.normalBps, endsOn: o.endsOn, basis: o.basis };
+}
+
 export function assembleStatement(input: StatementInput): StatementData {
   const rows = input.entries.filter((e) => e.period === input.month);
   if (rows.length !== input.entries.length) throw new RangeError("entries of another month were given");
@@ -289,6 +319,8 @@ export function assembleStatement(input: StatementInput): StatementData {
       const [bookingId, origin] = k.split("|");
       const b = bookings.get(bookingId);
       const forMonth = origin || input.month;
+      // The rate that applied: what the line's latest commission entry says.
+      const intro = g.filter((r) => r.account === "COMMISSION").at(-1)?.intro;
       stays.push({
         bookingId,
         checkIn: b?.checkIn ?? "",
@@ -303,6 +335,7 @@ export function assembleStatement(input: StatementInput): StatementData {
         cleaningCents: line.cleaningCents,
         commissionCents: line.commissionCents,
         ownerShareCents: line.ownerShareCents,
+        ...(intro && { intro: { commissionBps: intro.commissionBps, normalBps: intro.normalBps, endsOn: intro.endsOn, basis: intro.basis, nights: intro.nights } }),
       });
     }
     stays.sort((a, b) => (a.checkIn === b.checkIn ? (a.adjustmentOf ?? "").localeCompare(b.adjustmentOf ?? "") || a.bookingId.localeCompare(b.bookingId) : a.checkIn < b.checkIn ? -1 : 1));

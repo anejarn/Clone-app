@@ -47,6 +47,39 @@ export function mandateTerms(type: MandateType, org: MandateOrgDefaults, commiss
   };
 }
 
+/**
+ * « Offre de lancement » (offre propriétaires fondateurs): an introductory commission typed on a mandate — a rate and
+ * the last day it applies (included) —, then the mandate's normal commission. Nothing is hard-coded: both values are
+ * typed per mandate. The split applies it by date (lib/finance/split.ts): night by night when a stay's revenue is
+ * shared between months by nights, by the departure date when it is attached to the month of the departure.
+ */
+export interface MandateIntro {
+  /** Basis points, 0–10000, at most the mandate's commission. */
+  commissionBps: number;
+  /** yyyy-MM-dd, the last day at the introductory rate; not before the mandate's start. */
+  endsOn: string;
+}
+
+export type IntroProblem = "INCOMPLETE" | "RATE" | "ABOVE_NORMAL" | "DATE" | "BEFORE_START";
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const realDay = (iso: string) => ISO_DAY.test(iso) && !Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) && new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) === iso;
+
+/** What is wrong with an introductory offer for a mandate at `commissionBps` starting on `startsOn`, or null. */
+export function introProblem(intro: { commissionBps: number | null; endsOn: string | null }, commissionBps: number, startsOn: string): IntroProblem | null {
+  if (intro.commissionBps === null || !intro.endsOn) return "INCOMPLETE";
+  if (!Number.isInteger(intro.commissionBps) || intro.commissionBps < 0 || intro.commissionBps > 10_000) return "RATE";
+  if (intro.commissionBps > commissionBps) return "ABOVE_NORMAL";
+  if (!realDay(intro.endsOn)) return "DATE";
+  if (intro.endsOn < startsOn) return "BEFORE_START";
+  return null;
+}
+
+/** The commission in force on `day` (yyyy-MM-dd): the introductory rate up to its last day included, then the normal one. */
+export function commissionBpsOn(day: string, commissionBps: number, intro: MandateIntro | null): number {
+  return intro && day <= intro.endsOn ? intro.commissionBps : commissionBps;
+}
+
 /** yyyy-MM-dd + n days (n ≥ 0). */
 export function addIsoDays(iso: string, n: number): string {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);

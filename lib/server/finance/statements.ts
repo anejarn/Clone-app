@@ -5,7 +5,7 @@ import { todayInTimeZone } from "@/lib/dates";
 import { ownerEffect, postingPeriod, type LedgerAccount } from "@/lib/finance/ledger";
 import { FINANCE_TIMEZONE, isMonth, localMonth, monthOfDay, monthShort } from "@/lib/finance/months";
 import { closedMonths, lockForPosting } from "@/lib/finance/post";
-import { assembleStatement, type StatementBranding, type StatementData, type StatementInput } from "@/lib/finance/statement";
+import { assembleStatement, parseStayIntro, type StatementBranding, type StatementData, type StatementInput } from "@/lib/finance/statement";
 import { mergePdfs, renderStatementPdf, statementFileName } from "@/lib/finance/statement-pdf";
 import type { MonthSplit } from "@/lib/finance/split";
 import type { Prisma } from "@/lib/generated/prisma/client";
@@ -71,7 +71,7 @@ export async function statementInput(organizationId: string, ownerId: string, mo
     db.financeMonthClosing.findUnique({ where: { organizationId_month: { organizationId, month } }, select: { closed: true } }),
     db.financialEntry.findMany({
       where: { organizationId, ownerId, period: month },
-      select: { id: true, kind: true, account: true, period: true, originPeriod: true, amountCents: true, listingId: true, bookingId: true, expenseId: true, description: true },
+      select: { id: true, kind: true, account: true, period: true, originPeriod: true, amountCents: true, listingId: true, bookingId: true, expenseId: true, description: true, intro: true },
       orderBy: { seq: "asc" },
     }),
     db.financialEntry.groupBy({ by: ["account"], where: { organizationId, ownerId, period: { lt: month } }, _sum: { amountCents: true } }),
@@ -124,7 +124,7 @@ export async function statementInput(organizationId: string, ownerId: string, mo
       const m = mandateOf.get(l.id);
       return { id: l.id, title: l.title, managementType: l.managementType, ...(m && { mandateType: m.type }), ...(m?.ownerNameListing && { ownerCollects: true }) };
     }),
-    entries: entries.map((e) => ({ kind: e.kind, account: e.account, period: e.period, originPeriod: e.originPeriod, amountCents: e.amountCents, listingId: e.listingId, bookingId: e.bookingId, expenseId: e.expenseId, description: e.description })),
+    entries: entries.map((e) => ({ kind: e.kind, account: e.account, period: e.period, originPeriod: e.originPeriod, amountCents: e.amountCents, listingId: e.listingId, bookingId: e.bookingId, expenseId: e.expenseId, description: e.description, ...(e.intro !== null && { intro: parseStayIntro(e.intro) }) })),
     bookings: bookings.map((b) => {
       const months = ((b.finance?.months ?? []) as unknown as MonthSplit[]).map((m) => [m.month, m.nights] as const);
       return { id: b.id, checkIn: isoDay(b.checkIn), checkOut: isoDay(b.checkOut), source: b.source, nights: b.finance?.nights ?? 0, monthNights: Object.fromEntries(months) };

@@ -4,7 +4,7 @@ import { todayInTimeZone } from "@/lib/dates";
 import type { MandateStatus, MandateType } from "@/lib/generated/prisma/enums";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { notifier } from "@/lib/notifications";
-import { MANDATE_TYPE_LABEL, mandateTerms, MANDATE_TYPES, terminationPlan } from "@/lib/quality/mandate";
+import { introProblem, MANDATE_TYPE_LABEL, mandateTerms, MANDATE_TYPES, terminationPlan, type IntroProblem, type MandateIntro } from "@/lib/quality/mandate";
 import { recordAudit } from "../audit";
 import type { Authorized } from "../authz";
 import { db } from "../db";
@@ -15,7 +15,10 @@ import { AppError } from "../errors";
  * organization's parameters —, « annonces et encaissements au nom du propriétaire »); saving copies the terms onto the
  * home (Listing.commissionBps and, for « gestion à distance », the owner as the cleaning fees' beneficiary), which the
  * financial split reads for the bookings computed from then on (« Réappliquer les conditions du bien » for earlier
- * ones). The owner terminates it from the portal, without fees: confirmation required, effective after the notice
+ * ones). A mandate may carry an « offre de lancement »: an introductory commission up to a date included, then the
+ * normal one — typed per mandate, applied by the split by date (lib/finance/split.ts); like the commission, it is
+ * taken by the splits computed from then on (months already closed and statements already issued never change).
+ * The owner terminates it from the portal, without fees: confirmation required, effective after the notice
  * (noticeDays), audited, the associés told; with « au nom du propriétaire » the owner keeps the platforms' listing and
  * its reviews (recorded: ownerKeepsListing). The worker makes due terminations effective (home back to draft: off the
  * site). Associés see every mandate of their organization; an owner only theirs; anything else is « introuvable ».
@@ -30,6 +33,8 @@ export interface MandateView {
   type: MandateType;
   typeLabel: string;
   commissionBps: number;
+  /** « Offre de lancement »: the introductory commission and its last day (included); null = none. */
+  intro: MandateIntro | null;
   ownerNameListing: boolean;
   noticeDays: number;
   startsOn: string;
@@ -51,11 +56,13 @@ const SELECT = {
   terminationRequestedAt: true,
   terminationEffectiveOn: true,
   ownerKeepsListing: true,
+  introCommissionBps: true,
+  introEndsOn: true,
   listing: { select: { title: true, commissionBps: true } },
   owner: { select: { name: true } },
 } as const;
 
-type Row = { id: string; listingId: string; ownerId: string; type: MandateType; ownerNameListing: boolean; noticeDays: number; startsOn: Date; status: MandateStatus; terminationRequestedAt: Date | null; terminationEffectiveOn: Date | null; ownerKeepsListing: boolean | null; listing: { title: string; commissionBps: number }; owner: { name: string } };
+type Row = { id: string; listingId: string; ownerId: string; type: MandateType; ownerNameListing: boolean; noticeDays: number; startsOn: Date; status: MandateStatus; terminationRequestedAt: Date | null; terminationEffectiveOn: Date | null; ownerKeepsListing: boolean | null; introCommissionBps: number | null; introEndsOn: Date | null; listing: { title: string; commissionBps: number }; owner: { name: string } };
 
 const view = (m: Row): MandateView => ({
   id: m.id,
@@ -66,6 +73,7 @@ const view = (m: Row): MandateView => ({
   type: m.type,
   typeLabel: MANDATE_TYPE_LABEL[m.type],
   commissionBps: m.listing.commissionBps,
+  intro: m.introCommissionBps !== null && m.introEndsOn ? { commissionBps: m.introCommissionBps, endsOn: isoDay(m.introEndsOn) } : null,
   ownerNameListing: m.ownerNameListing,
   noticeDays: m.noticeDays,
   startsOn: isoDay(m.startsOn),
@@ -97,6 +105,24 @@ export interface MandateInput {
   ownerNameListing: boolean;
   /** yyyy-MM-dd; null = today. */
   startsOn: string | null;
+  /** « Offre de lancement »: rate (basis points) and last day (yyyy-MM-dd, included); null = none; absent = unchanged. */
+  intro?: { commissionBps: number | null; endsOn: string | null } | null;
+}
+
+/** The refusal of an offer that can't be saved (lib/quality/mandate.ts introProblem). */
+function introError(problem: IntroProblem): AppError {
+  switch (problem) {
+    case "INCOMPLETE":
+      return new AppError(422, "INVALID_INTRO_INCOMPLETE", "Offre de lancement : saisissez le taux et le dernier jour ensemble.");
+    case "RATE":
+      return new AppError(422, "INVALID_INTRO_RATE", "Taux de lancement entre 0 et 100 %.");
+    case "ABOVE_NORMAL":
+      return new AppError(422, "INVALID_INTRO_ABOVE_NORMAL", "Le taux de lancement ne peut pas dépasser la commission du mandat.");
+    case "DATE":
+      return new AppError(422, "INVALID_INTRO_DATE", "Dernier jour de l'offre de lancement invalide.");
+    case "BEFORE_START":
+      return new AppError(422, "INVALID_INTRO_BEFORE_START", "L'offre de lancement ne peut pas finir avant le début du mandat.");
+  }
 }
 
 /** Creates the home's mandate, or changes its open one; writes the terms on the home. Associés. */
@@ -112,18 +138,28 @@ export async function saveMandate(actor: Authorized, listingId: string, input: M
     if (listing.managementType === "SUBLEASE") throw new AppError(409, "SUBLEASE", "Un bien en sous-location n'a pas de mandat de gestion (Sigma verse un loyer).");
     const org = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { defaultCommissionBps: true, remoteCommissionBps: true, mandateNoticeDays: true } });
     const terms = mandateTerms(input.type, org, input.commissionBps);
-    const current = await tx.managementMandate.findFirst({ where: { organizationId, listingId, status: { not: "TERMINATED" } }, select: { id: true, type: true, ownerNameListing: true, status: true, ownerId: true } });
+    const current = await tx.managementMandate.findFirst({ where: { organizationId, listingId, status: { not: "TERMINATED" } }, select: { id: true, type: true, ownerNameListing: true, status: true, ownerId: true, startsOn: true, introCommissionBps: true, introEndsOn: true } });
     if (current?.status === "TERMINATION_REQUESTED") throw new AppError(409, "TERMINATION_REQUESTED", "Le propriétaire a résilié ce mandat : annulez la résiliation avant de le modifier.");
+    const startsOn = input.startsOn ?? (current ? isoDay(current.startsOn) : isoDay(todayInTimeZone(MARRAKECH_TIMEZONE)));
+    // The offer after this save: what was typed, or (absent) the mandate's own, checked against the terms saved now.
+    const before: MandateIntro | null = current && current.introCommissionBps !== null && current.introEndsOn ? { commissionBps: current.introCommissionBps, endsOn: isoDay(current.introEndsOn) } : null;
+    const typed = input.intro === undefined ? before : input.intro;
+    let intro: MandateIntro | null = null;
+    if (typed && (typed.commissionBps !== null || typed.endsOn)) {
+      const problem = introProblem(typed, terms.commissionBps, startsOn);
+      if (problem) throw introError(problem);
+      intro = { commissionBps: typed.commissionBps!, endsOn: typed.endsOn! };
+    }
+    const introData = { introCommissionBps: intro?.commissionBps ?? null, introEndsOn: intro ? new Date(`${intro.endsOn}T00:00:00Z`) : null };
     await tx.listing.update({ where: { id: listing.id }, data: { commissionBps: terms.commissionBps, cleaningFeeBeneficiary: terms.cleaningFeeBeneficiary } });
-    const details = { listingId, type: input.type, commissionBps: { from: listing.commissionBps, to: terms.commissionBps }, cleaningFeeBeneficiary: { from: listing.cleaningFeeBeneficiary, to: terms.cleaningFeeBeneficiary }, ownerNameListing: input.ownerNameListing };
+    const details = { listingId, type: input.type, commissionBps: { from: listing.commissionBps, to: terms.commissionBps }, cleaningFeeBeneficiary: { from: listing.cleaningFeeBeneficiary, to: terms.cleaningFeeBeneficiary }, ownerNameListing: input.ownerNameListing, intro: { from: before && { ...before }, to: intro && { ...intro } } };
     if (current) {
-      await tx.managementMandate.update({ where: { id: current.id }, data: { type: input.type, ownerNameListing: input.ownerNameListing, ...(input.startsOn && { startsOn: new Date(`${input.startsOn}T00:00:00Z`) }) } });
+      await tx.managementMandate.update({ where: { id: current.id }, data: { type: input.type, ownerNameListing: input.ownerNameListing, ...introData, ...(input.startsOn && { startsOn: new Date(`${input.startsOn}T00:00:00Z`) }) } });
       await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "mandate.updated", targetType: "mandate", targetId: current.id, details });
       return { id: current.id };
     }
-    const startsOn = input.startsOn ?? isoDay(todayInTimeZone(MARRAKECH_TIMEZONE));
     const m = await tx.managementMandate.create({
-      data: { organizationId, listingId, ownerId: listing.ownerId, type: input.type, ownerNameListing: input.ownerNameListing, noticeDays: org.mandateNoticeDays, startsOn: new Date(`${startsOn}T00:00:00Z`), createdById: actor.user.id },
+      data: { organizationId, listingId, ownerId: listing.ownerId, type: input.type, ownerNameListing: input.ownerNameListing, noticeDays: org.mandateNoticeDays, startsOn: new Date(`${startsOn}T00:00:00Z`), ...introData, createdById: actor.user.id },
       select: { id: true },
     });
     await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "mandate.created", targetType: "mandate", targetId: m.id, details: { ...details, noticeDays: org.mandateNoticeDays, startsOn } });

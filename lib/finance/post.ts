@@ -6,7 +6,7 @@ import { monthTotals, type TaxNight } from "../tax/engine";
 import { bookingPostings, diffPostings, expenseAccount, postedTotals, postingKey, postingPeriod, type LedgerAccount, type LedgerKind, type PostingKey } from "./ledger";
 import { localMonth, monthOfDay, monthShort } from "./months";
 import { platformFeeBpsFor } from "./platform-fees";
-import { computeSplit, type BookingSplit, type SplitTerms } from "./split";
+import { computeSplit, type BookingSplit, type IntroTerms, type SplitTerms } from "./split";
 
 /**
  * Writes the finances (Lot 6) inside the caller's transaction: the booking's split snapshot (BookingFinance) and the
@@ -67,6 +67,8 @@ interface Reconcile {
   party: Party;
   refs: Pick<Prisma.FinancialEntryUncheckedCreateInput, "bookingId" | "serviceRequestId">;
   describe: (account: LedgerAccount, month: string) => string;
+  /** What explains an amount of the current party, kept on its entry (FinancialEntry.intro); undefined = nothing. */
+  annotate?: (account: LedgerAccount, month: string) => Prisma.InputJsonObject | undefined;
   closed?: Set<string>;
 }
 
@@ -88,10 +90,12 @@ async function reconcile(tx: Tx, r: Reconcile): Promise<number> {
   const data: Prisma.FinancialEntryCreateManyInput[] = [];
   for (const [k, g] of byParty) {
     const posted = postedTotals(g.rows.map((e) => ({ month: e.originPeriod ?? e.period, account: e.account, amountCents: e.amountCents })));
-    const desired = k === partyKey(r.party) ? r.desired : new Map<PostingKey, number>();
+    const current = k === partyKey(r.party);
+    const desired = current ? r.desired : new Map<PostingKey, number>();
     for (const w of diffPostings(desired, posted)) {
       const period = postingPeriod(w.month, closed);
       const adjusted = period !== w.month;
+      const intro = current ? r.annotate?.(w.account, w.month) : undefined;
       data.push({
         organizationId: r.organizationId,
         actorId: r.actorId,
@@ -103,6 +107,7 @@ async function reconcile(tx: Tx, r: Reconcile): Promise<number> {
         listingId: g.party.listingId,
         ownerId: g.party.ownerId,
         ...r.refs,
+        ...(intro && { intro }),
         description: `${r.describe(w.account, w.month)}${adjusted ? ` · ajustement après clôture de ${monthShort(w.month)}` : ""}`.slice(0, 500),
       });
     }
@@ -135,13 +140,21 @@ const bookingSelect = {
   platformAmountKind: true,
   touristTax: { select: { totalCents: true, lines: true } },
   finance: true,
-  listing: { select: { ownerId: true, managementType: true, commissionBps: true, cleaningFeeBeneficiary: true } },
+  listing: { select: { ownerId: true, managementType: true, commissionBps: true, cleaningFeeBeneficiary: true, mandates: { where: { status: { not: "TERMINATED" } }, select: { introCommissionBps: true, introEndsOn: true }, take: 1 } } },
   organization: { select: { financeCleaningBeneficiary: true, financeCommissionBase: true, financeAllocation: true, platformFeeBps: true } },
 } satisfies Prisma.BookingSelect;
 
 type BookingRow = Prisma.BookingGetPayload<{ select: typeof bookingSelect }>;
 
-/** The terms of a booking's home and organization now (what a new split takes). */
+/** A mandate's introductory commission as the split takes it (null: none, or a sub-let). */
+export function introOf(m: { introCommissionBps: number | null; introEndsOn: Date | null } | null | undefined, managementType: "MANAGED" | "SUBLEASE" = "MANAGED"): IntroTerms | null {
+  return managementType === "MANAGED" && m && m.introCommissionBps !== null && m.introEndsOn ? { commissionBps: m.introCommissionBps, endsOn: isoDay(m.introEndsOn) } : null;
+}
+
+/**
+ * The terms of a booking's home and organization now (what a new split takes); the introductory commission is the
+ * one of the home's mandate not terminated (at most one: management_mandates_open_key).
+ */
 export function currentTerms(b: Pick<BookingRow, "source" | "listing" | "organization">): SplitTerms {
   const sublease = b.listing.managementType === "SUBLEASE";
   return {
@@ -151,13 +164,17 @@ export function currentTerms(b: Pick<BookingRow, "source" | "listing" | "organiz
     commissionBase: b.organization.financeCommissionBase,
     allocation: b.organization.financeAllocation,
     platformFeeBps: platformFeeBpsFor(b.source, b.organization.platformFeeBps),
+    intro: introOf(b.listing.mandates[0], b.listing.managementType),
   };
 }
 
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+function isoDay(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
 
 /** JSON with sorted keys (jsonb doesn't keep the order of keys), for change detection. */
 function canonical(v: unknown): string {
+  if (v instanceof Date) return JSON.stringify(v.toISOString());
   if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
   if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(",")}}`;
   return JSON.stringify(v ?? null);
@@ -185,7 +202,7 @@ export async function syncBookingFinance(client: Client, bookingId: string, opts
     const existing = b.finance;
     const keep = existing && !opts.reapplyTerms;
     const terms: SplitTerms = keep
-      ? { managementType: existing.managementType, commissionBps: existing.commissionBps, cleaningBeneficiary: existing.cleaningBeneficiary, commissionBase: existing.commissionBase, allocation: existing.allocation, platformFeeBps: existing.platformFeeBps }
+      ? { managementType: existing.managementType, commissionBps: existing.commissionBps, cleaningBeneficiary: existing.cleaningBeneficiary, commissionBase: existing.commissionBase, allocation: existing.allocation, platformFeeBps: existing.platformFeeBps, intro: introOf(existing, existing.managementType) }
       : currentTerms(b);
     const ownerId = keep ? existing.ownerId : b.listing.ownerId;
     const overrides = { grossCents: existing?.grossOverrideCents ?? null, platformFeeCents: existing?.platformFeeOverrideCents ?? null, fxRateMicros: existing?.fxRateMicros ?? null };
@@ -224,7 +241,8 @@ export async function syncBookingFinance(client: Client, bookingId: string, opts
       touristTaxCents,
       months: split.months as unknown as Prisma.InputJsonArray,
     };
-    const termsData = { listingId: b.listingId, ownerId, ...terms };
+    const { intro, ...plainTerms } = terms;
+    const termsData = { listingId: b.listingId, ownerId, ...plainTerms, introCommissionBps: intro?.commissionBps ?? null, introEndsOn: intro ? new Date(`${intro.endsOn}T00:00:00Z`) : null };
     const now = opts.now ?? new Date();
     if (!existing) {
       await tx.bookingFinance.create({ data: { bookingId: b.id, organizationId: b.organizationId, ...termsData, ...computed, computedAt: now } });
@@ -240,6 +258,8 @@ export async function syncBookingFinance(client: Client, bookingId: string, opts
           commissionBase: existing.commissionBase,
           allocation: existing.allocation,
           platformFeeBps: existing.platformFeeBps,
+          introCommissionBps: existing.introCommissionBps,
+          introEndsOn: existing.introEndsOn,
           ...Object.fromEntries(Object.keys(computed).map((k) => [k, existing[k as keyof typeof existing]])),
         });
       if (changed) await tx.bookingFinance.update({ where: { bookingId: b.id }, data: { ...termsData, ...computed, computedAt: now, version: { increment: 1 } } });
@@ -254,6 +274,13 @@ export async function syncBookingFinance(client: Client, bookingId: string, opts
       party: { listingId: b.listingId, ownerId },
       refs: { bookingId: b.id },
       describe: (account) => (account === "TOURIST_TAX" ? `Taxe de séjour · ${label}` : label),
+      // « Offre de lancement »: every commission entry of a month with nights at the introductory rate says so (the
+      // statement reads the latest one of a stay's line; lib/finance/statement.ts).
+      annotate: (account, month) => {
+        if (account !== "COMMISSION" || split.status !== "COMPLETE" || !terms.intro) return undefined;
+        const nights = split.months.find((m) => m.month === month)?.introNights ?? 0;
+        return nights > 0 ? { nights, commissionBps: terms.intro.commissionBps, normalBps: terms.commissionBps, endsOn: terms.intro.endsOn, basis: terms.allocation } : undefined;
+      },
     });
     return { status: split.status, written };
   });
