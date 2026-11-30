@@ -1,5 +1,6 @@
 "use server";
 
+import { fill, plural, staffMessages } from "@/lib/i18n/staff";
 import { refresh } from "next/cache";
 import { DECLARATIONS_PATH, MY_TASKS_PATH } from "@/lib/admin/sections";
 import { travelerFormValues, type TravelerFieldErrors } from "@/lib/declarations/traveler-form";
@@ -47,12 +48,14 @@ function readScope(scope: unknown): { scope: CaptureScope; section: typeof DECLA
   return null;
 }
 
-const NOT_FOUND = "Réservation introuvable.";
+/** The flash messages in the member's language (lib/i18n/staff `declarations.act`). */
+const texts = (access: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(access.user.locale).declarations.act;
+type Texts = ReturnType<typeof texts>;
 
-async function documentBytes(form: FormData, field: string): Promise<Uint8Array | null | { error: string }> {
+async function documentBytes(form: FormData, field: string, t: Texts): Promise<Uint8Array | null | { error: string }> {
   const file = form.get(field);
   if (!(file instanceof File) || file.size === 0) return null;
-  if (file.size > MAX_DOCUMENT_BYTES) return { error: `Fichier trop lourd : ${MAX_DOCUMENT_BYTES / 1024 / 1024} Mo au maximum.` };
+  if (file.size > MAX_DOCUMENT_BYTES) return { error: fill(t.fileTooBig, { max: MAX_DOCUMENT_BYTES / 1024 / 1024 }) };
   return new Uint8Array(await file.arrayBuffer());
 }
 
@@ -60,16 +63,17 @@ export async function saveTravelerAction(rawScope: unknown, travelerId: string |
   const s = readScope(rawScope);
   const access = await requireAdminAction(s?.section ?? DECLARATIONS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!s || (travelerId !== null && !ok(travelerId))) return { error: NOT_FOUND };
+  const t = texts(access);
+  if (!s || (travelerId !== null && !ok(travelerId))) return { error: t.notFound };
   const values = travelerFormValues(form);
-  const doc = travelerId === null ? await documentBytes(form, "document") : null;
+  const doc = travelerId === null ? await documentBytes(form, "document", t) : null;
   if (doc && "error" in doc) return { ...doc, values };
   try {
     const r = await saveTraveler(access, s.scope, travelerId, values, doc);
-    if (!r.ok) return { error: "Corrigez les champs signalés.", fieldErrors: r.fieldErrors, values };
+    if (!r.ok) return { error: t.fixFields, fieldErrors: r.fieldErrors, values };
     refresh();
     if (r.documentError) return { error: `Fiche enregistrée, mais la photo n'a pas été ajoutée : ${r.documentError}`, saved: (prev.saved ?? 0) + 1 };
-    return { message: travelerId ? "Fiche modifiée." : "Voyageur enregistré.", saved: (prev.saved ?? 0) + 1 };
+    return { message: travelerId ? t.ficheChanged : t.travelerSaved, saved: (prev.saved ?? 0) + 1 };
   } catch (e) {
     return { ...failure(e), values };
   }
@@ -79,14 +83,15 @@ export async function deleteTravelerAction(rawScope: unknown, travelerId: string
   const s = readScope(rawScope);
   const access = await requireAdminAction(s?.section ?? DECLARATIONS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!s || !ok(travelerId)) return { error: NOT_FOUND };
+  const t = texts(access);
+  if (!s || !ok(travelerId)) return { error: t.notFound };
   try {
     await deleteTraveler(access, s.scope, travelerId);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Fiche supprimée." };
+  return { message: t.ficheDeleted };
 }
 
 /** One photo or scan per call (recto, verso…), encrypted before storage. */
@@ -94,9 +99,10 @@ export async function uploadTravelerDocumentAction(rawScope: unknown, travelerId
   const s = readScope(rawScope);
   const access = await requireAdminAction(s?.section ?? DECLARATIONS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!s || !ok(travelerId)) return { error: NOT_FOUND };
-  const doc = await documentBytes(form, "document");
-  if (!doc) return { error: "Choisissez une photo de la pièce." };
+  const t = texts(access);
+  if (!s || !ok(travelerId)) return { error: t.notFound };
+  const doc = await documentBytes(form, "document", t);
+  if (!doc) return { error: t.choosePhoto };
   if ("error" in doc) return doc;
   try {
     await addTravelerDocument(access, s.scope, travelerId, doc);
@@ -104,32 +110,34 @@ export async function uploadTravelerDocumentAction(rawScope: unknown, travelerId
     return failure(e);
   }
   refresh();
-  return { message: "Photo de la pièce ajoutée." };
+  return { message: t.photoAdded };
 }
 
 export async function deleteTravelerDocumentAction(rawScope: unknown, documentId: string): Promise<SimpleResult> {
   const s = readScope(rawScope);
   const access = await requireAdminAction(s?.section ?? DECLARATIONS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!s || !ok(documentId)) return { error: NOT_FOUND };
+  const t = texts(access);
+  if (!s || !ok(documentId)) return { error: t.notFound };
   try {
     await deleteTravelerDocument(access, s.scope, documentId);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Photo supprimée." };
+  return { message: t.photoDeleted };
 }
 
 /** « Marquer comme déclaré » (télé-déclaration faite) or take it back, for every traveller of a stay. */
 export async function setDeclaredAction(bookingId: string, declared: boolean): Promise<SimpleResult> {
   const access = await requireAdminAction(DECLARATIONS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!ok(bookingId)) return { error: NOT_FOUND };
+  const t = texts(access);
+  if (!ok(bookingId)) return { error: t.notFound };
   try {
     const n = await setDeclared(access, bookingId, declared === true);
     refresh();
-    return { message: declared ? `Déclaration enregistrée (${n} voyageur${n > 1 ? "s" : ""}).` : "Déclaration annulée." };
+    return { message: declared ? plural(t.declared, n, access.user.locale) : t.undeclared };
   } catch (e) {
     return failure(e);
   }
@@ -138,27 +146,29 @@ export async function setDeclaredAction(bookingId: string, declared: boolean): P
 export async function computeTaxAction(bookingId: string): Promise<SimpleResult> {
   const access = await requireAdminAction(DECLARATIONS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!ok(bookingId)) return { error: NOT_FOUND };
+  const t = texts(access);
+  if (!ok(bookingId)) return { error: t.notFound };
   try {
     await computeTaxNow(access, bookingId);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: "Taxe de séjour calculée." };
+  return { message: t.taxComputed };
 }
 
 export async function setTaxClosedAction(bookingId: string, closed: boolean): Promise<SimpleResult> {
   const access = await requireAdminAction(DECLARATIONS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!ok(bookingId)) return { error: NOT_FOUND };
+  const t = texts(access);
+  if (!ok(bookingId)) return { error: t.notFound };
   try {
     await setTaxClosed(access, bookingId, closed === true);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { message: closed ? "Taxe de séjour clôturée." : "Taxe de séjour rouverte." };
+  return { message: closed ? t.taxClosed : t.taxReopened };
 }
 
 /**
@@ -170,11 +180,12 @@ export async function validateCheckinAction(rawScope: unknown): Promise<SimpleRe
   const s = readScope(rawScope);
   const access = await requireAdminAction(s?.section ?? DECLARATIONS_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!s) return { error: NOT_FOUND };
+  const t = texts(access);
+  if (!s) return { error: t.notFound };
   try {
     const r = await validateCheckin(access, s.scope);
     refresh();
-    return { message: `Enregistrement en ligne validé (${r.verified} fiche${r.verified > 1 ? "s" : ""} vérifiée${r.verified > 1 ? "s" : ""}).` };
+    return { message: plural(t.validated, r.verified, access.user.locale) };
   } catch (e) {
     return failure(e);
   }

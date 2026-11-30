@@ -17,6 +17,7 @@ import { cancelStaffBooking, createStaffEntry, rescheduleStaffBooking } from "@/
 import { requireAdminAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
+import { staffMessages } from "@/lib/i18n/staff";
 
 /**
  * Réservations: typing a booking or an owner block, changing its dates, cancelling it. ADMIN only (the roles of
@@ -39,7 +40,8 @@ export interface BookingActionState {
   message?: string;
 }
 
-const NOT_FOUND = "Réservation introuvable.";
+/** The flash messages in the member's language (lib/i18n/staff `bookings.act`). */
+const texts = (access: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(access.user.locale).bookings.act;
 
 /** Refusals and rule violations become a message for the form; anything else is a real error. */
 function failure(e: unknown): { error: string } {
@@ -55,10 +57,11 @@ function changed() {
 export async function createEntryAction(kind: EntryKind, _prev: EntryState, form: FormData): Promise<EntryState> {
   const access = await requireAdminAction(BOOKING_ENTRY_PATH).catch(failure);
   if ("error" in access) return access;
-  if (!ENTRY_KINDS.includes(kind)) return { error: "Type de saisie inconnu." };
+  const t = texts(access);
+  if (!ENTRY_KINDS.includes(kind)) return { error: t.unknownKind };
   const values = entryFormValues(form);
   const parsed = parseEntryForm(kind, values);
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: parsed.fieldErrors, values };
   let id: string;
   try {
     ({ id } = await createStaffEntry(access, parsed.entry));
@@ -72,9 +75,10 @@ export async function createEntryAction(kind: EntryKind, _prev: EntryState, form
 export async function rescheduleBookingAction(bookingId: string, _prev: BookingActionState, form: FormData): Promise<BookingActionState> {
   const access = await requireAdminAction(BOOKING_ENTRY_PATH).catch(failure);
   if ("error" in access) return access;
-  if (typeof bookingId !== "string" || !ID_RE.test(bookingId)) return { error: NOT_FOUND };
+  const t = texts(access);
+  if (typeof bookingId !== "string" || !ID_RE.test(bookingId)) return { error: t.notFound };
   const parsed = parseRescheduleForm(entryFormValues(form));
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors };
+  if (!parsed.ok) return { error: t.fixFields, fieldErrors: parsed.fieldErrors };
   try {
     await rescheduleStaffBooking(access, bookingId, parsed.input);
   } catch (e) {
@@ -82,14 +86,15 @@ export async function rescheduleBookingAction(bookingId: string, _prev: BookingA
   }
   changed();
   refresh();
-  return { message: "Dates modifiées." };
+  return { message: t.datesChanged };
 }
 
 export async function cancelBookingAction(bookingId: string, _prev: BookingActionState, form: FormData): Promise<BookingActionState> {
   const access = await requireAdminAction(BOOKING_ENTRY_PATH).catch(failure);
   if ("error" in access) return access;
-  if (typeof bookingId !== "string" || !ID_RE.test(bookingId)) return { error: NOT_FOUND };
-  if (form.get("confirm") !== "on") return { error: "Cochez la case pour confirmer." };
+  const t = texts(access);
+  if (typeof bookingId !== "string" || !ID_RE.test(bookingId)) return { error: t.notFound };
+  if (form.get("confirm") !== "on") return { error: t.confirm };
   let source: string;
   try {
     ({ source } = await cancelStaffBooking(access, bookingId));
@@ -101,9 +106,9 @@ export async function cancelBookingAction(bookingId: string, _prev: BookingActio
   return {
     message:
       source === "OWNER"
-        ? "Blocage levé : les dates sont de nouveau libres."
+        ? t.lifted
         : source === "DIRECT"
-          ? "Réservation annulée : les dates sont de nouveau libres."
-          : "Réservation annulée dans Sigma. Annulez-la aussi sur la plateforme.",
+          ? t.cancelledDirect
+          : t.cancelledPlatform,
   };
 }

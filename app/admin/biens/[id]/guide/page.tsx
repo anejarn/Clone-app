@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
-import { CodesManager, GuidePhotos, GuideTextsForm, RecommendationsManager, WifiForm } from "@/components/admin/guide/GuideForms";
+import { CodesManager, GuideTexts, GuidePhotos, GuideTextsForm, RecommendationsManager, WifiForm } from "@/components/admin/guide/GuideForms";
 import { ListingTabs } from "@/components/admin/guide/ListingTabs";
 import { AuditList } from "@/components/admin/users/AuditList";
 import { recentAudit } from "@/lib/server/audit";
@@ -12,6 +12,8 @@ import { formatTimeOfDay } from "@/lib/operations/schedule";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getGuideEditor } from "@/lib/server/guide/admin";
 import { ID_RE } from "@/lib/server/schemas";
+import { fill, staffMessages } from "@/lib/i18n/staff";
+import { isolate } from "@/lib/i18n/staff/text";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Guide d'accueil du bien");
@@ -26,81 +28,87 @@ export default function Page({ params }: PageProps<"/admin/biens/[id]/guide">) {
 }
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
-  const { organizationId } = await requireAdminPage("/admin/biens");
+  const { user, organizationId } = await requireAdminPage("/admin/biens");
+  const locale = user.locale ?? "fr";
+  const t = staffMessages(locale);
+  const g = t.listings.guide;
   const { id } = await params;
   // Another organization's listing is "not found", as an unknown one.
-  const g = ID_RE.test(id) ? await getGuideEditor(organizationId, id) : null;
-  if (!g) notFound();
-  const history = await recentAudit(organizationId, { targetId: g.id });
+  const ed = ID_RE.test(id) ? await getGuideEditor(organizationId, id) : null;
+  if (!ed) notFound();
+  const history = await recentAudit(organizationId, { targetId: ed.id });
   return (
     <AdminPage
-      title={g.title}
+      title={ed.title}
+      locale={locale}
       intro={
         <>
           <Link href="/admin/biens" className="underline underline-offset-2">
-            Biens
+            {t.titles.Biens}
           </Link>{" "}
-          · Guide d&apos;accueil · {g.placeName}
+          · {g.page.title} · {ed.placeName}
         </>
       }
     >
       <div className="space-y-5">
-        <ListingTabs listingId={g.id} current="guide" />
+        <ListingTabs listingId={ed.id} current="guide" t={t.listings.tabs} />
         <div className="grid gap-3 rounded-lg border border-line bg-white p-4 text-ink md:grid-cols-3 md:p-5">
           <p className="flex items-start gap-2">
             <MapPin className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
             <span>
-              {g.address}, {g.city}
+              {ed.address}, {ed.city}
             </span>
           </p>
           <p className="flex items-start gap-2">
             <Clock className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
             <span>
-              Arrivée {formatTimeOfDay(g.times.checkInMinutes)} · départ {formatTimeOfDay(g.times.checkOutMinutes)}
-              <span className="block text-caption text-ink-muted">{g.timesFromListing ? "Horaires propres au bien" : "Horaires de l'organisation"}</span>
+              {fill(g.page.times, { checkIn: isolate(formatTimeOfDay(ed.times.checkInMinutes), locale), checkOut: isolate(formatTimeOfDay(ed.times.checkOutMinutes), locale) })}
+              <span className="block text-caption text-ink-muted">{ed.timesFromListing ? g.page.ownTimes : g.page.orgTimes}</span>
             </span>
           </p>
           <p className="flex items-start gap-2">
             <Settings className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
             <span>
-              Conciergerie : {g.concierge.phone ?? g.concierge.whatsapp ?? "non renseignée"} ·{" "}
+              {fill(g.page.concierge, { contact: ed.concierge.phone ?? ed.concierge.whatsapp ?? g.page.notSet })} ·{" "}
               <Link href="/admin/biens/guide-commun" className="font-semibold underline underline-offset-2">
-                Réglages communs
+                {g.page.common}
               </Link>
             </span>
           </p>
         </div>
-        <p className="text-ink-muted">
-          Le lien du guide se crée depuis chaque réservation (Réservations → la réservation → « Guide d&apos;accueil »). Le voyageur choisit sa langue
-          (français, espagnol, anglais) ; un texte non traduit s&apos;affiche en français.
-        </p>
+        <p className="text-ink-muted">{g.page.linkHelp}</p>
+        <GuideTexts texts={g} locale={locale}>
         <GuideTextsForm
-          listingId={g.id}
-          mapsUrl={g.guide.mapsUrl}
-          defaultMapsUrl={defaultMapsUrl(g.lat, g.lng)}
-          directions={g.guide.directions}
-          accessInstructions={g.guide.accessInstructions}
-          houseRules={g.houseRules}
-          houseRulesTranslations={g.guide.houseRulesTranslations}
-          useOrgRecommendations={g.guide.useOrgRecommendations}
-          orgRecommendations={g.orgRecommendations}
+          listingId={ed.id}
+          mapsUrl={ed.guide.mapsUrl}
+          defaultMapsUrl={defaultMapsUrl(ed.lat, ed.lng)}
+          directions={ed.guide.directions}
+          accessInstructions={ed.guide.accessInstructions}
+          houseRules={ed.houseRules}
+          houseRulesTranslations={ed.guide.houseRulesTranslations}
+          useOrgRecommendations={ed.guide.useOrgRecommendations}
+          orgRecommendations={ed.orgRecommendations}
         />
         <div className="grid gap-5 lg:grid-cols-2">
-          <WifiForm listingId={g.id} wifiName={g.guide.wifiName} hasPassword={g.guide.hasWifiPassword} />
-          <GuidePhotos listingId={g.id} photos={g.photos} />
+          <WifiForm listingId={ed.id} wifiName={ed.guide.wifiName} hasPassword={ed.guide.hasWifiPassword} />
+          <GuidePhotos listingId={ed.id} photos={ed.photos} />
         </div>
-        <CodesManager listingId={g.id} codes={g.codes.map((c) => ({ id: c.id, kind: c.kind, label: c.label }))} hasWifiPassword={g.guide.hasWifiPassword} />
+        <CodesManager listingId={ed.id} codes={ed.codes.map((c) => ({ id: c.id, kind: c.kind, label: c.label }))} hasWifiPassword={ed.guide.hasWifiPassword} />
         <RecommendationsManager
-          listingId={g.id}
-          items={g.recommendations.map((r) => ({ id: r.id, category: r.category, name: r.name, description: r.description, url: r.url }))}
-          title="Recommandations du bien"
-          intro="Restaurants, hammams, souks… proches de ce logement. Elles s'affichent avant les recommandations communes."
+          listingId={ed.id}
+          items={ed.recommendations.map((r) => ({ id: r.id, category: r.category, name: r.name, description: r.description, url: r.url }))}
+          title={g.page.recoTitle}
+          intro={g.page.recoIntro}
         />
+        </GuideTexts>
         <section aria-labelledby="guide-history">
           <h2 id="guide-history" className="mb-3 text-title-s font-semibold">
-            Historique (modifications et affichages des codes)
+            {g.page.history}
           </h2>
-          <AuditList entries={history} />
+          {/* The audit trail is written in French (components/admin/users/AuditList.tsx). */}
+          <div lang="fr" dir="ltr">
+            <AuditList entries={history} />
+          </div>
         </section>
       </div>
     </AdminPage>

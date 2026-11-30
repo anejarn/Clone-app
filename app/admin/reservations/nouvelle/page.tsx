@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { EntryForm } from "@/components/admin/bookings/EntryForm";
-import { ENTRY_KIND_LABEL, ENTRY_KINDS, type EntryKind } from "@/lib/admin/booking-form";
+import { ENTRY_KINDS, type EntryKind } from "@/lib/admin/booking-form";
+import { staffMessages } from "@/lib/i18n/staff";
 import { addDays, isoDay, parseDay } from "@/lib/admin/calendar";
 import { cn } from "@/lib/cn";
 import { entryListings, entryPricingRules } from "@/lib/server/admin/bookings";
@@ -15,12 +16,6 @@ export const generateMetadata = staffTitle("Nouvelle saisie");
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
 
-const INTRO: Record<EntryKind, string> = {
-  directe: "Un voyageur qui a réservé directement auprès de Sigma (téléphone, WhatsApp, e-mail) : le prix est celui du bien, saisons et événements compris, modifiable.",
-  plateforme: "Une réservation prise sur une plateforme, saisie à la main en attendant la synchronisation automatique (lot 7) : la référence de la plateforme est obligatoire.",
-  blocage: "Le propriétaire garde ces dates pour lui : elles ne sont plus réservables, sans voyageur ni montant.",
-};
-
 export default function Page({ searchParams }: PageProps<"/admin/reservations/nouvelle">) {
   return (
     <Suspense fallback={<AdminPageFallback />}>
@@ -30,7 +25,10 @@ export default function Page({ searchParams }: PageProps<"/admin/reservations/no
 }
 
 async function Content({ searchParams }: { searchParams: Promise<Search> }) {
-  const { organizationId } = await requireAdminPage("/admin/reservations/nouvelle");
+  const { user, organizationId } = await requireAdminPage("/admin/reservations/nouvelle");
+  const locale = user.locale ?? "fr";
+  const t = staffMessages(locale);
+  const b = t.bookings;
   const sp = await searchParams;
   const kind: EntryKind = (ENTRY_KINDS as readonly string[]).includes(one(sp.type)) ? (one(sp.type) as EntryKind) : "directe";
   const [listings, rules] = await Promise.all([entryListings(organizationId), entryPricingRules(organizationId)]);
@@ -42,17 +40,18 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
 
   return (
     <AdminPage
-      title="Nouvelle saisie"
+      title={t.titles["Nouvelle saisie"]}
+      locale={locale}
       intro={
         <>
           <Link href="/admin/reservations" className="underline underline-offset-2">
-            Réservations
+            {t.titles["Réservations"]}
           </Link>{" "}
-          · {INTRO[kind]}
+          · {b.entry.intro[kind]}
         </>
       }
     >
-      <nav aria-label="Type de saisie" className="mb-6">
+      <nav aria-label={b.entry.kindNav} className="mb-6">
         <ul className="flex flex-wrap gap-2">
           {ENTRY_KINDS.map((k) => (
             <li key={k}>
@@ -64,13 +63,13 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
                   k === kind ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-surface-2",
                 )}
               >
-                {ENTRY_KIND_LABEL[k]}
+                {b.kind[k]}
               </Link>
             </li>
           ))}
         </ul>
       </nav>
-      <EntryForm key={kind} kind={kind} action={createEntryAction.bind(null, kind)} listings={listings} rules={rules} initial={initial} />
+      <EntryForm key={kind} kind={kind} action={createEntryAction.bind(null, kind)} listings={listings} rules={rules} initial={initial} t={{ entry: b.entry, source: b.source, channel: b.channel, nights: t.common.nights, guests: t.common.guests }} locale={locale} />
     </AdminPage>
   );
 }

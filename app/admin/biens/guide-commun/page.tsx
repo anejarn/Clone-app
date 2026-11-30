@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
-import { ConciergeForm, RecommendationsManager } from "@/components/admin/guide/GuideForms";
+import { ConciergeForm, GuideTexts, RecommendationsManager } from "@/components/admin/guide/GuideForms";
 import { requireAdminPage } from "@/lib/server/authz";
 import { getGuideSettings } from "@/lib/server/guide/admin";
+import { fill, staffMessages } from "@/lib/i18n/staff";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Guide d'accueil : réglages communs");
@@ -18,28 +19,34 @@ export default function Page() {
 }
 
 async function Content() {
-  const { organizationId } = await requireAdminPage("/admin/biens");
+  const { user, organizationId } = await requireAdminPage("/admin/biens");
+  const locale = user.locale ?? "fr";
+  const t = staffMessages(locale);
+  const g = t.listings.guide;
   const s = await getGuideSettings(organizationId);
   return (
     <AdminPage
-      title="Guide d'accueil : réglages communs"
+      title={t.titles["Guide d'accueil : réglages communs"]}
+      locale={locale}
       intro={
         <>
           <Link href="/admin/biens" className="underline underline-offset-2">
-            Biens
+            {t.titles.Biens}
           </Link>{" "}
-          · valables pour tous les biens de {s.name}
+          · {fill(g.common.intro, { name: s.name })}
         </>
       }
     >
       <div className="space-y-5">
+        <GuideTexts texts={g} locale={locale}>
         <ConciergeForm phone={s.conciergePhone} whatsapp={s.conciergeWhatsapp} />
         <RecommendationsManager
           listingId={null}
           items={s.recommendations.map((r) => ({ id: r.id, category: r.category, name: r.name, description: r.description, url: r.url }))}
-          title="Recommandations communes"
-          intro="Proposées dans le guide de chaque bien qui garde l'option « recommandations communes »."
+          title={g.common.recoTitle}
+          intro={g.common.recoIntro}
         />
+        </GuideTexts>
       </div>
     </AdminPage>
   );

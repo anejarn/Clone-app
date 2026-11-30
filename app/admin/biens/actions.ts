@@ -1,5 +1,6 @@
 "use server";
 
+import { fill, staffMessages } from "@/lib/i18n/staff";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { listingFormValues, parseListingForm, type FieldErrors } from "@/lib/admin/listing-form";
@@ -35,7 +36,8 @@ export interface ActionResult {
   error?: string;
 }
 
-const NOT_FOUND = "Bien introuvable.";
+/** The flash messages in the member's language (lib/i18n/staff `listings.act`). */
+const texts = (access: { user: { locale?: Parameters<typeof staffMessages>[0] } }) => staffMessages(access.user.locale).listings.act;
 
 /** Refusals and rule violations become a message for the form; anything else is a real error. */
 function failure(e: unknown): { error: string } {
@@ -54,7 +56,7 @@ export async function createListingAction(_prev: FormState, form: FormData): Pro
   const { organizationId } = access;
   const values = listingFormValues(form);
   const parsed = parseListingForm(values);
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: texts(access).fixFields, fieldErrors: parsed.fieldErrors, values };
   let id: string;
   try {
     ({ id } = await createAdminListing(organizationId, parsed.input));
@@ -69,10 +71,10 @@ export async function updateListingAction(listingId: string, _prev: FormState, f
   const access = await requireAdminAction("/admin/biens").catch(failure);
   if ("error" in access) return access;
   const { organizationId } = access;
-  if (typeof listingId !== "string" || !ID_RE.test(listingId)) return { error: NOT_FOUND };
+  if (typeof listingId !== "string" || !ID_RE.test(listingId)) return { error: texts(access).notFound };
   const values = listingFormValues(form);
   const parsed = parseListingForm(values);
-  if (!parsed.ok) return { error: "Corrigez les champs signalés.", fieldErrors: parsed.fieldErrors, values };
+  if (!parsed.ok) return { error: texts(access).fixFields, fieldErrors: parsed.fieldErrors, values };
   try {
     await updateAdminListing(organizationId, listingId, parsed.input);
   } catch (e) {
@@ -87,10 +89,10 @@ export async function uploadPhotoAction(listingId: string, form: FormData): Prom
   const access = await requireAdminAction("/admin/biens").catch(failure);
   if ("error" in access) return access;
   const { organizationId } = access;
-  if (typeof listingId !== "string" || !ID_RE.test(listingId)) return { error: NOT_FOUND };
+  if (typeof listingId !== "string" || !ID_RE.test(listingId)) return { error: texts(access).notFound };
   const file = form.get("photo");
-  if (!(file instanceof File) || file.size === 0) return { error: "Choisissez une photo." };
-  if (file.size > MAX_PHOTO_BYTES) return { error: `Photo trop lourde : ${MAX_PHOTO_BYTES / 1024 / 1024} Mo au maximum.` };
+  if (!(file instanceof File) || file.size === 0) return { error: texts(access).choosePhoto };
+  if (file.size > MAX_PHOTO_BYTES) return { error: fill(texts(access).photoTooBig, { max: MAX_PHOTO_BYTES / 1024 / 1024 }) };
   try {
     await addListingPhoto(organizationId, listingId, new Uint8Array(await file.arrayBuffer()));
   } catch (e) {
@@ -105,7 +107,7 @@ export async function deletePhotoAction(listingId: string, photoId: string): Pro
   const access = await requireAdminAction("/admin/biens").catch(failure);
   if ("error" in access) return access;
   const { organizationId } = access;
-  if (![listingId, photoId].every((id) => typeof id === "string" && ID_RE.test(id))) return { error: NOT_FOUND };
+  if (![listingId, photoId].every((id) => typeof id === "string" && ID_RE.test(id))) return { error: texts(access).notFound };
   try {
     await deleteListingPhoto(organizationId, listingId, photoId);
   } catch (e) {
@@ -122,8 +124,8 @@ export async function movePhotoAction(listingId: string, photoId: string, move: 
   const access = await requireAdminAction("/admin/biens").catch(failure);
   if ("error" in access) return access;
   const { organizationId } = access;
-  if (![listingId, photoId].every((id) => typeof id === "string" && ID_RE.test(id))) return { error: NOT_FOUND };
-  if (!MOVES.includes(move)) return { error: "Déplacement inconnu." };
+  if (![listingId, photoId].every((id) => typeof id === "string" && ID_RE.test(id))) return { error: texts(access).notFound };
+  if (!MOVES.includes(move)) return { error: texts(access).unknownMove };
   try {
     await moveListingPhoto(organizationId, listingId, photoId, move);
   } catch (e) {

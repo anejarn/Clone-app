@@ -5,9 +5,10 @@ import { useActionState, useId, useState, type ReactNode } from "react";
 import type { EntryState } from "@/app/admin/reservations/actions";
 import { Button } from "@/components/ui/Button";
 import { directAmounts, ENTRY_LIMITS, type EntryFieldErrors, type EntryFieldName, type EntryKind, type EntryValues } from "@/lib/admin/booking-form";
-import { CHANNEL_LABEL, CHANNELS, PLATFORM_SOURCES, SOURCE_LABEL } from "@/lib/admin/booking-sources";
+import { CHANNELS, PLATFORM_SOURCES } from "@/lib/admin/booking-sources";
 import { daysBetween, parseDay } from "@/lib/admin/calendar";
-import { formatPrice, pluralize } from "@/lib/format";
+import type { StaffLocale, StaffMessages } from "@/lib/i18n/staff";
+import { fill, plural, priceText } from "@/lib/i18n/staff/text";
 import { centimesToDirhams, dirhamsToCentimes } from "@/lib/money";
 import type { PricingRule } from "@/lib/pricing";
 import type { EntryListing } from "@/lib/server/admin/bookings";
@@ -16,11 +17,8 @@ const input =
   "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-[invalid=true]:border-error";
 const area = `${input} h-auto min-h-24 py-2`;
 
-const SUBMIT: Record<EntryKind, string> = {
-  directe: "Enregistrer la réservation",
-  plateforme: "Enregistrer la réservation",
-  blocage: "Bloquer ces dates",
-};
+/** The form's texts in the member's language (lib/i18n/staff `bookings`, `common`), passed by the page. */
+export type EntryTexts = Pick<StaffMessages["bookings"], "entry" | "source" | "channel"> & Pick<StaffMessages["common"], "nights" | "guests">;
 
 /**
  * Typing a booking by hand (Réservations → Nouvelle saisie): a direct booking, a platform booking or an owner
@@ -34,12 +32,16 @@ export function EntryForm({
   listings,
   rules,
   initial,
+  t,
+  locale,
 }: {
   kind: EntryKind;
   action: (prev: EntryState, form: FormData) => Promise<EntryState>;
   listings: EntryListing[];
   rules: PricingRule[];
   initial: EntryValues;
+  t: EntryTexts;
+  locale: StaffLocale;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const values = state.values ?? initial;
@@ -50,7 +52,7 @@ export function EntryForm({
         <div id="entry-error" role="alert" className="rounded-lg border border-error bg-[#fdecea] p-4 text-error">
           <p className="font-semibold">{state.error}</p>
           {Object.keys(errors).length > 0 && (
-            <ul className="mt-2 list-disc pl-5">
+            <ul className="mt-2 list-disc ps-5">
               {Object.entries(errors).map(([k, m]) => (
                 <li key={k}>{m}</li>
               ))}
@@ -59,20 +61,38 @@ export function EntryForm({
         </div>
       )}
       {/* Drawn again from the values sent back after each answer (React resets the form). */}
-      <Fields key={JSON.stringify(values)} kind={kind} listings={listings} rules={rules} values={values} errors={errors} />
+      <Fields key={JSON.stringify(values)} t={t} locale={locale} kind={kind} listings={listings} rules={rules} values={values} errors={errors} />
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Link href="/admin/reservations" className="inline-flex h-12 items-center justify-center rounded-sm px-6 font-semibold underline underline-offset-2">
-          Annuler
+          {t.entry.cancel}
         </Link>
         <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Enregistrement…" : SUBMIT[kind]}
+          {pending ? t.entry.saving : t.entry.submit[kind]}
         </Button>
       </div>
     </form>
   );
 }
 
-function Fields({ kind, listings, rules, values, errors }: { kind: EntryKind; listings: EntryListing[]; rules: PricingRule[]; values: EntryValues; errors: EntryFieldErrors }) {
+function Fields({
+  kind,
+  listings,
+  rules,
+  values,
+  errors,
+  t,
+  locale,
+}: {
+  kind: EntryKind;
+  listings: EntryListing[];
+  rules: PricingRule[];
+  values: EntryValues;
+  errors: EntryFieldErrors;
+  t: EntryTexts;
+  locale: StaffLocale;
+}) {
+  const e = t.entry;
+  const price = (cents: number) => priceText(cents, locale);
   const v = (k: EntryFieldName) => values[k] ?? "";
   const [listingId, setListingId] = useState(v("listingId"));
   const [checkIn, setCheckIn] = useState(v("checkIn"));
@@ -86,8 +106,8 @@ function Fields({ kind, listings, rules, values, errors }: { kind: EntryKind; li
 
   return (
     <div className="space-y-6">
-      <Section title={kind === "blocage" ? "Bien et dates bloquées" : "Bien et séjour"}>
-        <Field name="listingId" label="Bien" error={errors.listingId} className="sm:col-span-2">
+      <Section title={kind === "blocage" ? e.blockedSection : e.staySection}>
+        <Field name="listingId" label={e.property} error={errors.listingId} className="sm:col-span-2">
           {(p) => (
             <select {...p} name="listingId" required value={listingId} onChange={(e) => setListingId(e.target.value)} className={input}>
               <option value="">Choisir…</option>
@@ -99,72 +119,76 @@ function Fields({ kind, listings, rules, values, errors }: { kind: EntryKind; li
             </select>
           )}
         </Field>
-        <Field name="checkIn" label="Arrivée" error={errors.checkIn}>
+        <Field name="checkIn" label={e.checkIn} error={errors.checkIn}>
           {(p) => <input {...p} type="date" name="checkIn" required value={checkIn} onChange={(e) => setCheckIn(e.target.value)} className={input} />}
         </Field>
-        <Field name="checkOut" label="Départ" error={errors.checkOut} hint={nights > 0 ? pluralize(nights, "nuit", "nuits") : undefined}>
+        <Field name="checkOut" label={e.checkOut} error={errors.checkOut} hint={nights > 0 ? plural(t.nights, nights, locale) : undefined}>
           {(p) => <input {...p} type="date" name="checkOut" required value={checkOut} min={checkIn || undefined} onChange={(e) => setCheckOut(e.target.value)} className={input} />}
         </Field>
         {listing && kind !== "blocage" && (
           <p className="text-caption text-ink-muted sm:col-span-2" data-testid="listing-rules">
-            {pluralize(listing.maxGuests, "voyageur", "voyageurs")} au maximum · séjour minimum {pluralize(listing.minNights, "nuit", "nuits")} · prix de base{" "}
-            {formatPrice(listing.priceCents)} / nuit (saisons et événements en plus) · ménage {formatPrice(listing.cleaningFeeCents)}
+            {fill(e.rules, {
+              guests: plural(t.guests, listing.maxGuests, locale),
+              nights: plural(t.nights, listing.minNights, locale),
+              price: price(listing.priceCents),
+              cleaning: price(listing.cleaningFeeCents),
+            })}
           </p>
         )}
       </Section>
 
       {kind === "plateforme" && (
-        <Section title="Plateforme" intro="La référence est le code de la réservation sur la plateforme (code de confirmation Airbnb, numéro Booking.com…). Elle évite les doublons quand la synchronisation l'importera.">
-          <Field name="source" label="Plateforme" error={errors.source}>
+        <Section title={e.platform} intro={e.platformIntro}>
+          <Field name="source" label={e.platform} error={errors.source}>
             {(p) => (
               <select {...p} name="source" required defaultValue={v("source")} className={input}>
                 <option value="">Choisir…</option>
                 {PLATFORM_SOURCES.map((s) => (
                   <option key={s} value={s}>
-                    {SOURCE_LABEL[s]}
+                    {t.source[s]}
                   </option>
                 ))}
               </select>
             )}
           </Field>
-          <Field name="externalRef" label="Référence de la plateforme" error={errors.externalRef}>
+          <Field name="externalRef" label={e.platformRef} error={errors.externalRef}>
             {(p) => <input {...p} name="externalRef" required maxLength={ENTRY_LIMITS.externalRef} defaultValue={v("externalRef")} autoComplete="off" className={input} />}
           </Field>
         </Section>
       )}
 
       {kind !== "blocage" && (
-        <Section title="Voyageur" intro={kind === "directe" ? "Pas besoin de compte : le nom et un moyen de contact suffisent." : "Tel que la plateforme le communique (facultatif)."}>
-          <Field name="guestName" label="Nom du voyageur" error={errors.guestName} className="sm:col-span-2">
+        <Section title={e.guest} intro={kind === "directe" ? e.guestIntroDirect : e.guestIntroPlatform}>
+          <Field name="guestName" label={e.guestName} error={errors.guestName} className="sm:col-span-2">
             {(p) => <input {...p} name="guestName" required={kind === "directe"} maxLength={ENTRY_LIMITS.name} defaultValue={v("guestName")} autoComplete="off" className={input} />}
           </Field>
-          <Field name="guestPhone" label="Téléphone" hint="Avec l'indicatif, ex. +212 6 12 34 56 78" error={errors.guestPhone}>
+          <Field name="guestPhone" label={e.phone} hint={e.phoneHint} error={errors.guestPhone}>
             {(p) => <input {...p} type="tel" name="guestPhone" maxLength={ENTRY_LIMITS.phone} defaultValue={v("guestPhone")} autoComplete="off" className={input} />}
           </Field>
-          <Field name="guestEmail" label="E-mail" error={errors.guestEmail}>
+          <Field name="guestEmail" label={e.email} error={errors.guestEmail}>
             {(p) => <input {...p} type="email" name="guestEmail" maxLength={ENTRY_LIMITS.email} defaultValue={v("guestEmail")} autoComplete="off" className={input} />}
           </Field>
           <div className="grid grid-cols-2 gap-4 sm:col-span-2 sm:grid-cols-4">
-            <Field name="adults" label="Adultes" error={errors.adults}>
+            <Field name="adults" label={e.adults} error={errors.adults}>
               {(p) => <input {...p} name="adults" inputMode="numeric" required defaultValue={v("adults") || "1"} className={input} />}
             </Field>
-            <Field name="children" label="Enfants" error={errors.children}>
+            <Field name="children" label={e.children} error={errors.children}>
               {(p) => <input {...p} name="children" inputMode="numeric" defaultValue={v("children") || "0"} className={input} />}
             </Field>
-            <Field name="infants" label="Bébés" error={errors.infants}>
+            <Field name="infants" label={e.infants} error={errors.infants}>
               {(p) => <input {...p} name="infants" inputMode="numeric" defaultValue={v("infants") || "0"} className={input} />}
             </Field>
-            <Field name="pets" label="Animaux" error={errors.pets}>
+            <Field name="pets" label={e.pets} error={errors.pets}>
               {(p) => <input {...p} name="pets" inputMode="numeric" defaultValue={v("pets") || "0"} className={input} />}
             </Field>
           </div>
           {kind === "directe" && (
-            <Field name="channel" label="Reçue par" error={errors.channel}>
+            <Field name="channel" label={e.receivedBy} error={errors.channel}>
               {(p) => (
                 <select {...p} name="channel" required defaultValue={v("channel") || "PHONE"} className={input}>
                   {CHANNELS.map((c) => (
                     <option key={c} value={c}>
-                      {CHANNEL_LABEL[c]}
+                      {t.channel[c]}
                     </option>
                   ))}
                 </select>
@@ -175,8 +199,8 @@ function Fields({ kind, listings, rules, values, errors }: { kind: EntryKind; li
       )}
 
       {kind === "directe" && (
-        <Section title="Prix" intro="Laissez vide pour appliquer le prix du bien, saisons et événements compris (Prix). Un prix par nuit saisi s'applique à toutes les nuits. Montants en dirhams (MAD).">
-          <Field name="nightly" label="Prix par nuit (MAD)" error={errors.nightly}>
+        <Section title={e.price} intro={e.priceIntro}>
+          <Field name="nightly" label={e.nightly} error={errors.nightly}>
             {(p) => (
               <input
                 {...p}
@@ -189,7 +213,7 @@ function Fields({ kind, listings, rules, values, errors }: { kind: EntryKind; li
               />
             )}
           </Field>
-          <Field name="cleaning" label="Frais de ménage (MAD)" error={errors.cleaning}>
+          <Field name="cleaning" label={e.cleaning} error={errors.cleaning}>
             {(p) => (
               <input
                 {...p}
@@ -202,30 +226,30 @@ function Fields({ kind, listings, rules, values, errors }: { kind: EntryKind; li
               />
             )}
           </Field>
-          <DirectPreview listing={listing} rules={rules} checkIn={from ? checkIn : ""} checkOut={to ? checkOut : ""} nights={nights} nightly={nightly} cleaning={cleaning} />
+          <DirectPreview t={t} locale={locale} listing={listing} rules={rules} checkIn={from ? checkIn : ""} checkOut={to ? checkOut : ""} nights={nights} nightly={nightly} cleaning={cleaning} />
           <label className="flex items-start gap-3 sm:col-span-2">
             <input type="checkbox" name="allowShortStay" defaultChecked={v("allowShortStay") === "on"} className="mt-1 size-4 accent-brand" />
             <span>
-              Accepter un séjour plus court que le minimum du bien
-              <span className="block text-caption text-ink-muted">Exception décidée par l&apos;équipe ; elle est notée dans l&apos;historique.</span>
+              {e.shortStay}
+              <span className="block text-caption text-ink-muted">{e.shortStayHint}</span>
             </span>
           </label>
         </Section>
       )}
 
       {kind === "plateforme" && (
-        <Section title="Montant" intro="Facultatif : le montant de la confirmation de la plateforme, s'il est connu. Sinon il sera complété plus tard.">
-          <Field name="total" label="Montant total (MAD)" error={errors.total}>
+        <Section title={e.amount} intro={e.amountIntro}>
+          <Field name="total" label={e.total} error={errors.total}>
             {(p) => <input {...p} name="total" inputMode="decimal" defaultValue={v("total")} className={input} />}
           </Field>
-          <Field name="cleaning" label="Dont frais de ménage (MAD)" error={errors.cleaning}>
+          <Field name="cleaning" label={e.cleaningPart} error={errors.cleaning}>
             {(p) => <input {...p} name="cleaning" inputMode="decimal" defaultValue={v("cleaning")} className={input} />}
           </Field>
         </Section>
       )}
 
-      <Section title={kind === "blocage" ? "Motif" : "Note interne"} intro={kind === "blocage" ? "Ex. « Séjour du propriétaire et de sa famille ». Aucun voyageur ni montant : les dates sont seulement fermées à la réservation." : "Visible par l'équipe seulement."}>
-        <Field name="note" label={kind === "blocage" ? "Motif du blocage" : "Note"} error={errors.note} className="sm:col-span-2">
+      <Section title={kind === "blocage" ? e.reason : e.note} intro={kind === "blocage" ? e.reasonIntro : e.noteIntro}>
+        <Field name="note" label={kind === "blocage" ? e.reasonLabel : e.noteLabel} error={errors.note} className="sm:col-span-2">
           {(p) => <textarea {...p} name="note" rows={3} required={kind === "blocage"} maxLength={ENTRY_LIMITS.note} defaultValue={v("note")} className={area} />}
         </Field>
       </Section>
@@ -242,7 +266,11 @@ function DirectPreview({
   nights,
   nightly,
   cleaning,
+  t,
+  locale,
 }: {
+  t: EntryTexts;
+  locale: StaffLocale;
   listing?: EntryListing;
   rules: PricingRule[];
   checkIn: string;
@@ -251,34 +279,30 @@ function DirectPreview({
   nightly: string;
   cleaning: string;
 }) {
+  const e = t.entry;
+  const price = (cents: number) => priceText(cents, locale);
+  const n2 = (n: number) => plural(t.nights, n, locale);
   if (!listing || nights === 0) {
-    return <p className="text-ink-muted sm:col-span-2">Choisissez le bien et les dates pour voir le prix.</p>;
+    return <p className="text-ink-muted sm:col-span-2">{e.choosePreview}</p>;
   }
   const n = nightly.trim() === "" ? null : dirhamsToCentimes(nightly);
   const c = cleaning.trim() === "" ? null : dirhamsToCentimes(cleaning);
   if ((nightly.trim() !== "" && n === null) || (cleaning.trim() !== "" && c === null)) {
-    return <p className="text-error sm:col-span-2">Montant en dirhams attendu (ex. 1200 ou 1200,50).</p>;
+    return <p className="text-error sm:col-span-2">{e.badAmount}</p>;
   }
   const a = directAmounts(listing, checkIn, checkOut, rules, { nightlyCents: n, cleaningFeeCents: c });
   const named = [...new Set(a.nightly.flatMap((x) => (x.rule ? [x.rule.name] : [])))];
   return (
     <div className="rounded-sm bg-surface-2 p-3 sm:col-span-2" aria-live="polite" data-testid="price-preview">
       <p>
-        {a.uniform ? (
-          <>
-            {pluralize(nights, "nuit", "nuits")} × {formatPrice(a.nightlyCents)}
-          </>
-        ) : (
-          <>
-            {pluralize(nights, "nuit", "nuits")} ({formatPrice(a.stayCents)}, {formatPrice(a.nightlyCents)} en moyenne)
-          </>
-        )}{" "}
-        + ménage {formatPrice(a.cleaningFeeCents)} = <strong data-testid="price-total">{formatPrice(a.totalCents)}</strong>
+        {a.uniform ? fill(e.uniform, { nights: n2(nights), price: price(a.nightlyCents) }) : fill(e.mixed, { nights: n2(nights), stay: price(a.stayCents), price: price(a.nightlyCents) })}
+        {fill(e.plusCleaning, { price: price(a.cleaningFeeCents) })}
+        <strong data-testid="price-total">{price(a.totalCents)}</strong>
       </p>
-      {named.length > 0 && <p className="mt-1 text-caption text-ink-muted">Prix de saison ou d&apos;événement : {named.join(", ")}.</p>}
+      {named.length > 0 && <p className="mt-1 text-caption text-ink-muted">{fill(e.seasonal, { names: named.join(", ") })}</p>}
       {nights < a.minNights && (
         <p className="mt-1 font-medium text-error">
-          Plus court que le séjour minimum ({pluralize(a.minNights, "nuit", "nuits")}{a.minNights > listing.minNights ? " à ces dates" : ""}) : cochez la case ci-dessous pour l&apos;accepter.
+          {fill(e.tooShort, { nights: n2(a.minNights), atDates: a.minNights > listing.minNights ? e.atDates : "" })}
         </p>
       )}
     </div>

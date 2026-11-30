@@ -1,4 +1,5 @@
 import type { StaffLocale } from ".";
+import { formatDate, formatDateTime, formatMad, formatPrice } from "@/lib/format";
 
 /**
  * The back-office's text helpers without any catalog, for client components (they receive their texts as props from
@@ -33,4 +34,38 @@ export function dayHeadingText(iso: string, today: string, prefixes: { todayPref
   const prefix = iso === today ? prefixes.todayPrefix : iso === tomorrow ? prefixes.tomorrowPrefix : "";
   const w = new Intl.DateTimeFormat(INTL[locale], { weekday: "long", timeZone: "UTC" }).format(d);
   return `${prefix}${w.charAt(0).toUpperCase()}${w.slice(1)} ${isolate(`${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`, locale)}`;
+}
+
+/** The Intl locale of a back-office language (« fr-FR », « ar-MA », « en-GB »), for client-side formatters. */
+export function staffIntl(locale: StaffLocale): string {
+  return INTL[locale];
+}
+
+/** « 24/11/2026 » in every language, isolated in Arabic (as staffDate, without the catalogs). */
+export function dateText(day: Date, locale: StaffLocale): string {
+  return isolate(formatDate(day), locale);
+}
+
+/** An amount in centimes: « 1 250,50 MAD » (French, Arabic: isolated), « MAD 1,250.50 » (English); no « ,00 ». */
+export function madText(cents: number, locale: StaffLocale): string {
+  if (locale === "fr") return formatMad(cents);
+  if (locale === "ar") return isolate(formatMad(cents), locale);
+  const abs = Math.abs(cents);
+  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const rest = abs % 100;
+  return `${cents < 0 ? "-" : ""}MAD ${whole}${rest ? `.${String(rest).padStart(2, "0")}` : ""}`;
+}
+
+/** An amount in whole dirhams (rounded): « 1 251 MAD », « MAD 1,251 » in English, isolated in Arabic. */
+export function priceText(cents: number, locale: StaffLocale): string {
+  if (locale === "fr") return formatPrice(cents);
+  if (locale === "ar") return isolate(formatPrice(cents), locale);
+  return madText(Math.round(cents / 100) * 100, locale);
+}
+
+/** « 18/10/2026 à 14:05 », « 18/10/2026 at 14:05 », isolated in Arabic; Marrakech time (as staffDateTime). */
+export function dateTimeText(instant: Date, locale: StaffLocale): string {
+  if (locale === "fr") return formatDateTime(instant);
+  const [date, time] = formatDateTime(instant).split(" à ");
+  return locale === "en" ? `${date} at ${time}` : `${isolate(date, locale)} ${isolate(time, locale)}`;
 }

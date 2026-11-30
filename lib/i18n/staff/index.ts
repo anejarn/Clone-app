@@ -1,4 +1,5 @@
-import { formatDate, formatDateTime, formatMad, formatPrice } from "@/lib/format";
+import { formatDate } from "@/lib/format";
+import { dateTimeText, madText, priceText } from "./text";
 import { ltr } from "../bidi";
 import { OWNER_LOCALE_INFO, OWNER_LOCALES, type OwnerLocale } from "../owner";
 import { ar } from "./ar";
@@ -43,28 +44,13 @@ export function staffDate(day: Date, locale: StaffLocale): string {
 }
 
 /** « 18/10/2026 à 14:05 », « 18/10/2026 at 14:05 », Marrakech time. */
-export function staffDateTime(instant: Date, locale: StaffLocale): string {
-  if (locale === "fr") return formatDateTime(instant);
-  const [date, time] = formatDateTime(instant).split(" à ");
-  return locale === "en" ? `${date} at ${time}` : `${ltr(date, locale)} ${ltr(time, locale)}`;
-}
+export const staffDateTime = dateTimeText;
 
 /** An amount in centimes: « 1 250,50 MAD » (French, Arabic: isolated), « MAD 1,250.50 » (English); no « ,00 ». */
-export function staffMad(cents: number, locale: StaffLocale): string {
-  if (locale === "fr") return formatMad(cents);
-  if (locale === "ar") return ltr(formatMad(cents), locale);
-  const abs = Math.abs(cents);
-  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const rest = abs % 100;
-  return `${cents < 0 ? "-" : ""}MAD ${whole}${rest ? `.${String(rest).padStart(2, "0")}` : ""}`;
-}
+export const staffMad = madText;
 
 /** An amount in whole dirhams (rounded): « 1 251 MAD » as formatPrice, « MAD 1,251 » in English, isolated in Arabic. */
-export function staffPrice(cents: number, locale: StaffLocale): string {
-  if (locale === "fr") return formatPrice(cents);
-  if (locale === "ar") return ltr(formatPrice(cents), locale);
-  return staffMad(Math.round(cents / 100) * 100, locale);
-}
+export const staffPrice = priceText;
 
 /** « novembre 2026 », « November 2026 », « نونبر 2026 » (Latin digits). */
 export function staffMonth(day: Date, locale: StaffLocale): string {

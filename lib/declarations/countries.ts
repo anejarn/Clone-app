@@ -10,7 +10,20 @@ const EXCLUDED = new Set(
 
 let cached: { code: string; name: string }[] | undefined;
 
-export function countries(): { code: string; name: string }[] {
+const byLanguage = new Map<string, { code: string; name: string }[]>();
+
+/** The same countries named in another language (« ar », « en »), for the back-office in that language; French by default. */
+export function countries(language = "fr"): { code: string; name: string }[] {
+  if (language !== "fr") {
+    const known = byLanguage.get(language);
+    if (known) return known;
+    const dn = new Intl.DisplayNames([language], { type: "region", fallback: "code" });
+    const list = countries()
+      .map((c) => ({ code: c.code, name: dn.of(c.code) ?? c.name }))
+      .sort((x, y) => x.name.localeCompare(y.name, language));
+    byLanguage.set(language, list);
+    return list;
+  }
   if (cached) return cached;
   const dn = new Intl.DisplayNames(["fr"], { type: "region", fallback: "code" });
   const out: { code: string; name: string }[] = [];
@@ -36,9 +49,9 @@ export function isCountryCode(code: unknown): code is string {
 }
 
 /** "Maroc" for "MA"; the code itself when unknown; "" for null. */
-export function countryName(code: string | null | undefined): string {
+export function countryName(code: string | null | undefined, language = "fr"): string {
   if (!code) return "";
-  return countries().find((c) => c.code === code)?.name ?? code;
+  return countries(language).find((c) => c.code === code)?.name ?? code;
 }
 
 const byLocale = new Map<string, { code: string; name: string }[]>();

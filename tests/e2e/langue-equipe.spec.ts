@@ -7,7 +7,8 @@ import { expect, test } from "./fixtures";
 /**
  * The team back-office in French, Arabic (right to left) and English: a member switches the language from the frame,
  * it is kept on their account (still there on the next page, tab titles included), visits other translated sections
- * (Opérations, Pannes, Inspections: right to left, audited), and switches back. Desktop: an associé on the dashboard
+ * (Opérations, Pannes, Inspections, Réservations, Calendrier, Biens, Déclarations: right to left, audited), and switches
+ * back. Desktop: an associé on the dashboard
  * (Othman, used by no other suite); phone: an agent on Ma journée (Khadija, likewise). Each test ends in French.
  */
 
@@ -61,6 +62,10 @@ test("an associé reads the dashboard in Arabic, right to left, then in English,
     { path: "/admin/operations", heading: "العمليات", control: page.getByRole("button", { name: "تصفية" }) },
     { path: "/admin/pannes", heading: "الأعطال", control: page.getByRole("link", { name: "الإبلاغ عن عطل" }) },
     { path: "/admin/inspections", heading: "المعاينات", control: page.getByRole("button", { name: "بدء المعاينة" }) },
+    { path: "/admin/reservations", heading: "الحجوزات", control: page.getByRole("link", { name: "إدخال جديد" }) },
+    { path: "/admin/calendrier", heading: "التقويم", control: page.getByRole("navigation", { name: "الفترة" }) },
+    { path: "/admin/biens", heading: "العقارات", control: page.getByRole("link", { name: "عقار جديد" }) },
+    { path: "/admin/declarations", heading: "التصاريح", control: page.getByTestId("export-csv") },
   ];
   for (const s of sections) {
     await page.goto(s.path);
@@ -84,7 +89,7 @@ test("an associé reads the dashboard in Arabic, right to left, then in English,
   await expect(page.getByRole("heading", { level: 1, name: "Tableau de bord" })).toBeVisible();
   await expect(page).toHaveTitle("Tableau de bord · Espace équipe Sigma");
   // A page not translated yet stays French, left to right.
-  await page.goto("/admin/biens");
+  await page.goto("/admin/finances");
   await expect(main(page)).toHaveAttribute("lang", "fr");
 });
 

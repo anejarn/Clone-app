@@ -6,15 +6,14 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { SyncJournal } from "@/components/admin/channels/SyncJournal";
 import { BookingRulesForm, FeedCard } from "@/components/admin/channels/ChannelForms";
 import { ListingTabs } from "@/components/admin/guide/ListingTabs";
-import { SOURCE_LABEL } from "@/lib/admin/booking-sources";
 import { feedStatus } from "@/lib/admin/channels";
 import { COMMON_TEST, GUIDE_CAVEAT } from "@/lib/channels/guides";
-import { formatDate } from "@/lib/format";
 import { requireAdminPage } from "@/lib/server/authz";
 import { listConflicts, syncJournal } from "@/lib/server/channels/conflicts";
 import { listingChannels } from "@/lib/server/channels/feeds";
 import { publicOrigin } from "@/lib/server/guide/share";
 import { ID_RE } from "@/lib/server/schemas";
+import { fill, staffDate, staffMessages, type StaffLocale } from "@/lib/i18n/staff";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Plateformes du bien");
@@ -28,10 +27,13 @@ export default function Page({ params }: PageProps<"/admin/biens/[id]/plateforme
   );
 }
 
-const day = (s: string) => formatDate(new Date(`${s}T00:00:00Z`));
+const day = (s: string, locale: StaffLocale) => staffDate(new Date(`${s}T00:00:00Z`), locale);
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
-  const { organizationId } = await requireAdminPage("/admin/biens");
+  const { user, organizationId } = await requireAdminPage("/admin/biens");
+  const locale = user.locale ?? "fr";
+  const t = staffMessages(locale);
+  const P = t.listings.platforms;
   const { id } = await params;
   const origin = await publicOrigin();
   // Another organization's listing is "not found", as an unknown one.
@@ -41,40 +43,46 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   return (
     <AdminPage
       title={l.title}
+      locale={locale}
       intro={
         <>
           <Link href="/admin/biens" className="underline underline-offset-2">
-            Biens
+            {t.titles.Biens}
           </Link>{" "}
-          · Plateformes · {l.placeName}
+          · {t.listings.tabs.plateformes} · {l.placeName}
         </>
       }
     >
       <div className="space-y-5">
-        <ListingTabs listingId={l.id} current="plateformes" />
-        <p className="text-ink-muted">
-          Sigma est le calendrier central du bien : chaque plateforme importe le lien d&apos;export Sigma (toutes les dates occupées, sauf ses propres réservations) et
-          Sigma lit le calendrier de chaque plateforme toutes les 10 minutes. Les prix ne passent pas par iCal : reportez-les à la main sur chaque plateforme (rappels dans
-          Synchronisation → Prix à reporter). Chaque plateforme a son guide pas à pas ci-dessous.
-        </p>
+        <ListingTabs listingId={l.id} current="plateformes" t={t.listings.tabs} />
+        <p className="text-ink-muted">{P.intro}</p>
         {conflicts.length > 0 && (
           <section className="rounded-lg border-2 border-error bg-white p-4 md:p-5" data-testid="listing-conflicts">
             <h2 className="flex items-center gap-2 font-semibold text-error">
               <AlertTriangle className="size-5" aria-hidden="true" />
-              Double réservation à résoudre ({conflicts.length})
+              {fill(P.conflicts, { n: conflicts.length })}
             </h2>
-            <ul className="mt-2 list-disc pl-5">
+            <ul className="mt-2 list-disc ps-5">
               {conflicts.map((c) => (
                 <li key={c.id}>
-                  {SOURCE_LABEL[c.source]} du {day(c.checkIn)} au {day(c.checkOut)}, en conflit avec {SOURCE_LABEL[c.blockingSource]} du {day(c.blockingCheckIn)} au {day(c.blockingCheckOut)}
+                  {fill(P.conflict, {
+                    source: t.bookings.source[c.source],
+                    from: day(c.checkIn, locale),
+                    to: day(c.checkOut, locale),
+                    other: t.bookings.source[c.blockingSource],
+                    otherFrom: day(c.blockingCheckIn, locale),
+                    otherTo: day(c.blockingCheckOut, locale),
+                  })}
                 </li>
               ))}
             </ul>
             <Link href="/admin/synchronisation/conflits" className="mt-2 inline-block font-semibold underline underline-offset-2">
-              Résoudre les conflits
+              {P.resolve}
             </Link>
           </section>
         )}
+        {/* The sync forms and platform guides go with the Synchronisation section, not translated yet (docs/I18N_EQUIPE.md). */}
+        <div lang="fr" dir="ltr" className="space-y-5">
         <BookingRulesForm listingId={l.id} preparationDays={l.preparationDays} minNoticeDays={l.minNoticeDays} />
         {l.feeds.map((f) => (
           <FeedCard
@@ -102,6 +110,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           </h2>
           <SyncJournal runs={runs} showListing={false} />
         </section>
+        </div>
       </div>
     </AdminPage>
   );

@@ -1,58 +1,72 @@
 import type { BookingTaxView } from "@/lib/server/declarations/tax";
 import { formatTaxAmount } from "@/lib/tax/form";
+import { fill, plural, type StaffLocale, type StaffMessages } from "@/lib/i18n/staff";
+import { isolate } from "@/lib/i18n/staff/text";
 import { TaxActions } from "./StayActions";
 
 const jjmmaaaa = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
+
+/** A tax amount, always with its centimes: « 12,50 MAD », « MAD 12.50 » in English, isolated in Arabic. */
+export function taxAmount(centimes: number, locale: StaffLocale): string {
+  if (locale === "fr") return formatTaxAmount(centimes);
+  if (locale === "ar") return isolate(formatTaxAmount(centimes), locale);
+  const a = Math.abs(centimes);
+  return `${centimes < 0 ? "-" : ""}MAD ${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${String(a % 100).padStart(2, "0")}`;
+}
 
 /**
  * The taxe de séjour of a stay as stored (snapshot), night by night, with « Calculer / Clôturer » (ADMIN). The rates and
  * exemptions come from Paramètres; to be confirmed by Sigma with the commune.
  */
-export function TaxSummary({ bookingId, tax, writable }: { bookingId: string; tax: BookingTaxView | null; writable: boolean }) {
+export function TaxSummary({ bookingId, tax, writable, t, locale }: { bookingId: string; tax: BookingTaxView | null; writable: boolean; t: StaffMessages["declarations"]; locale: StaffLocale }) {
+  const s = t.summary;
+  const amount = (c: number) => taxAmount(c, locale);
+  const day = (iso: string) => isolate(jjmmaaaa(iso), locale);
   return (
     <div className="space-y-3" data-testid="tourist-tax">
       {tax ? (
         <>
           <p>
             <span className="text-title-s font-semibold" data-testid="tourist-tax-total">
-              {formatTaxAmount(tax.totalCents)}
+              {amount(tax.totalCents)}
             </span>{" "}
             <span className="text-ink-muted">
-              · {tax.taxableGuestNights} nuitée{tax.taxableGuestNights > 1 ? "s" : ""} taxable{tax.taxableGuestNights > 1 ? "s" : ""} sur {tax.nights} nuit{tax.nights > 1 ? "s" : ""}
-              {tax.exemptGuestNights > 0 && `, ${tax.exemptGuestNights} exonérée${tax.exemptGuestNights > 1 ? "s" : ""}`}
+              · {plural(s.guestNights, tax.taxableGuestNights, locale)}
+              {plural(s.ofNights, tax.nights, locale)}
+              {tax.exemptGuestNights > 0 && plural(s.exempt, tax.exemptGuestNights, locale)}
             </span>
           </p>
           <p className="text-caption text-ink-muted">
-            {tax.basis === "TRAVELERS" ? "Calculée d'après les fiches voyageurs (complétées par la réservation)" : "Calculée d'après la réservation (aucune fiche voyageur)"}
-            {tax.closedAt ? ` · clôturée le ${jjmmaaaa(tax.closedAt)}` : ""}
+            {tax.basis === "TRAVELERS" ? s.fromTravelers : s.fromBooking}
+            {tax.closedAt ? fill(s.closedOn, { date: day(tax.closedAt) }) : ""}
           </p>
           {tax.missingRateNights > 0 && (
             <p role="alert" className="text-caption font-medium text-error">
-              {tax.missingRateNights} nuit{tax.missingRateNights > 1 ? "s" : ""} sans taux en vigueur : ajoutez un taux dans Paramètres.
+              {plural(s.missingRate, tax.missingRateNights, locale)}
             </p>
           )}
           {tax.lines.length > 0 && (
             <details className="rounded-sm border border-line-soft p-3">
-              <summary className="cursor-pointer text-caption font-semibold">Détail par nuit</summary>
+              <summary className="cursor-pointer text-caption font-semibold">{s.byNight}</summary>
               <table className="mt-2 w-full text-caption">
                 <thead>
-                  <tr className="text-left text-ink-muted">
-                    <th className="py-1 font-medium">Nuit</th>
-                    <th className="py-1 font-medium">Taux</th>
-                    <th className="py-1 font-medium">Taxables</th>
-                    <th className="py-1 text-right font-medium">Montant</th>
+                  <tr className="text-start text-ink-muted">
+                    <th className="py-1 font-medium">{s.night}</th>
+                    <th className="py-1 font-medium">{s.rate}</th>
+                    <th className="py-1 font-medium">{s.taxable}</th>
+                    <th className="py-1 text-end font-medium">{s.amount}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {tax.lines.map((l) => (
                     <tr key={l.night} className="border-t border-line-soft">
-                      <td className="py-1">{jjmmaaaa(l.night)}</td>
-                      <td className="py-1">{l.rateCents === null ? "aucun taux" : formatTaxAmount(l.rateCents)}</td>
+                      <td className="py-1">{day(l.night)}</td>
+                      <td className="py-1">{l.rateCents === null ? s.noRate : amount(l.rateCents)}</td>
                       <td className="py-1">
                         {l.taxable}
-                        {l.exempt > 0 && ` (+${l.exempt} exonéré${l.exempt > 1 ? "s" : ""})`}
+                        {l.exempt > 0 && plural(s.exemptLine, l.exempt, locale)}
                       </td>
-                      <td className="py-1 text-right">{formatTaxAmount(l.amountCents)}</td>
+                      <td className="py-1 text-end">{amount(l.amountCents)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -61,10 +75,10 @@ export function TaxSummary({ bookingId, tax, writable }: { bookingId: string; ta
           )}
         </>
       ) : (
-        <p className="text-ink-muted">Pas encore calculée : elle l&apos;est dès que les voyageurs sont enregistrés.</p>
+        <p className="text-ink-muted">{s.notYet}</p>
       )}
-      {writable && <TaxActions bookingId={bookingId} computed={!!tax} closed={!!tax?.closedAt} />}
-      <p className="text-caption text-ink-muted">Taux et exonérations : Paramètres. À confirmer par Sigma auprès de la commune / du comptable.</p>
+      {writable && <TaxActions bookingId={bookingId} computed={!!tax} closed={!!tax?.closedAt} t={t.buttons} />}
+      <p className="text-caption text-ink-muted">{s.ratesNote}</p>
     </div>
   );
 }

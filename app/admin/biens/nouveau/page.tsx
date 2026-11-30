@@ -6,6 +6,7 @@ import { newListingFormValues } from "@/lib/admin/listing-form";
 import { listingFormOptions } from "@/lib/server/admin/listings";
 import { requireAdminPage } from "@/lib/server/authz";
 import { createListingAction } from "../actions";
+import { staffMessages } from "@/lib/i18n/staff";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Nouveau bien");
@@ -19,21 +20,24 @@ export default function Page() {
 }
 
 async function Content() {
-  const { organizationId } = await requireAdminPage("/admin/biens");
+  const { user, organizationId } = await requireAdminPage("/admin/biens");
+  const locale = user.locale ?? "fr";
+  const t = staffMessages(locale);
   const { defaultCommissionBps, ...options } = await listingFormOptions(organizationId);
   return (
     <AdminPage
-      title="Nouveau bien"
+      title={t.titles["Nouveau bien"]}
+      locale={locale}
       intro={
         <>
           <Link href="/admin/biens" className="underline underline-offset-2">
-            Biens
+            {t.titles.Biens}
           </Link>{" "}
-          · La commission proposée est celle de l&apos;organisation ; elle se modifie bien par bien.
+          · {t.listings.newIntro}
         </>
       }
     >
-      <ListingForm mode="create" action={createListingAction} options={options} initial={newListingFormValues(defaultCommissionBps)} cancelHref="/admin/biens" />
+      <ListingForm t={t.listings} locale={locale} mode="create" action={createListingAction} options={options} initial={newListingFormValues(defaultCommissionBps)} cancelHref="/admin/biens" />
     </AdminPage>
   );
 }

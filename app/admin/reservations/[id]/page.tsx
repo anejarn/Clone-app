@@ -4,22 +4,19 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { CancelForm, RescheduleForm } from "@/components/admin/bookings/BookingActions";
-import { BookingDetail, bookingTitle } from "@/components/admin/bookings/BookingDetail";
+import { BookingDetail, bookingTexts, bookingTitle } from "@/components/admin/bookings/BookingDetail";
 import { GuideLinkCard } from "@/components/admin/guide/GuideForms";
 import { CheckinStatusBadge } from "@/components/admin/declarations/CheckinCard";
 import { TaxSummary } from "@/components/admin/declarations/TaxSummary";
 import { SplitCard } from "@/components/admin/finances/FinanceViews";
 import { AuditList } from "@/components/admin/users/AuditList";
 import { OpenConversationButton } from "@/components/admin/messaging/MessagingPanels";
-import { AUTO_STATUS_LABEL, SKIP_REASON_LABEL, TRIGGER_LABEL } from "@/lib/messaging/labels";
 import { bookingAutoMessages } from "@/lib/server/messaging/auto";
-import { formatDateTime } from "@/lib/format";
-import { ENTRY_KIND_LABEL, ENTRY_KINDS, type EntryKind } from "@/lib/admin/booking-form";
+import { ENTRY_KINDS, type EntryKind } from "@/lib/admin/booking-form";
+import { fill, plural, staffDate, staffDateTime, staffMessages } from "@/lib/i18n/staff";
 import { addDays, isoDay, parseDay } from "@/lib/admin/calendar";
 import { canSeeBookingAmounts, canSeeGuestFlags, canWriteBookings } from "@/lib/admin/sections";
 import { GuestFlagForm } from "@/components/admin/guest-flags/GuestFlagForms";
-import { formatDate } from "@/lib/format";
-import { GUEST_FLAG_CATEGORY_LABEL } from "@/lib/guest-flags/form";
 import { matchesForBooking } from "@/lib/server/admin/guest-flags";
 import { getStaffBooking, staffToday } from "@/lib/server/admin/bookings";
 import { recentAudit } from "@/lib/server/audit";
@@ -46,6 +43,10 @@ export default function Page({ params, searchParams }: PageProps<"/admin/reserva
 async function Content({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const access = await requireAdminPage("/admin/reservations");
   const { user, organizationId } = access;
+  const locale = user.locale ?? "fr";
+  const t = staffMessages(locale);
+  const bt = bookingTexts(t);
+  const p = t.bookings.page;
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   // Another organization's booking is "not found", as an unknown one.
   const b = ID_RE.test(id) ? await getStaffBooking(organizationId, id, canSeeBookingAmounts(user.role)) : null;
@@ -72,11 +73,12 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
 
   return (
     <AdminPage
-      title={bookingTitle(b)}
+      title={bookingTitle(b, bt)}
+      locale={locale}
       intro={
         <>
           <Link href="/admin/reservations" className="underline underline-offset-2">
-            Réservations
+            {t.titles["Réservations"]}
           </Link>{" "}
           · {b.listingTitle}
         </>
@@ -86,31 +88,31 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
         {created && (
           <p role="status" className="flex items-center gap-2 rounded-lg border border-line bg-brand-tint p-4 font-medium text-brand-deep">
             <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
-            {ENTRY_KIND_LABEL[created]} enregistré{created === "blocage" ? "" : "e"} : les dates sont bloquées.
+            {p.created[created]}
           </p>
         )}
         {flags.length > 0 && (
           <section className="rounded-lg border-2 border-error bg-white p-4 md:p-6" aria-labelledby="flags-title" data-testid="guest-flag-warning">
             <h2 id="flags-title" className="flex items-center gap-2 text-title-s font-semibold text-error">
               <ShieldAlert className="size-5" aria-hidden="true" />
-              Voyageur signalé ({flags.length})
+              {fill(p.flagged, { n: flags.length })}
             </h2>
-            <p className="mt-1 text-caption text-ink-muted">Même e-mail ou même téléphone qu&apos;une inscription de la liste interne (associés seulement).</p>
+            <p className="mt-1 text-caption text-ink-muted">{p.flaggedText}</p>
             <ul className="mt-3 space-y-2">
               {flags.map((f) => (
                 <li key={f.id} className="rounded-md bg-[#fdecea] p-3">
                   <p className="font-semibold">
-                    {GUEST_FLAG_CATEGORY_LABEL[f.category]} · le {formatDate(f.incidentDate)}
-                    {f.booking?.id === b.id && " · ce séjour"}
+                    {fill(p.flagOn, { category: t.bookings.flagCategory[f.category], date: staffDate(f.incidentDate, locale) })}
+                    {f.booking?.id === b.id && p.thisStay}
                   </p>
                   {f.note && <p className="mt-1 whitespace-pre-line">{f.note}</p>}
                   <p className="mt-1 text-caption text-ink-muted">
-                    Par {f.authorName ?? "un ancien associé"}
+                    {fill(p.by, { name: f.authorName ?? p.formerPartner })}
                     {f.booking && f.booking.id !== b.id && (
                       <>
                         {" · "}
                         <Link href={`/admin/reservations/${f.booking.id}`} className="underline underline-offset-2">
-                          séjour du {formatDate(f.booking.checkIn)} ({f.booking.listingTitle})
+                          {fill(p.stayOn, { date: staffDate(f.booking.checkIn, locale), listing: f.booking.listingTitle })}
                         </Link>
                       </>
                     )}
@@ -119,92 +121,99 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
               ))}
             </ul>
             <Link href="/admin/voyageurs-signales" className="mt-3 inline-block text-caption font-semibold underline underline-offset-2">
-              Voir la liste interne
+              {p.seeList}
             </Link>
           </section>
         )}
         <section className="rounded-lg border border-line bg-white p-4 md:p-6">
-          <BookingDetail booking={b} />
+          <BookingDetail booking={b} t={bt} locale={locale} />
           <Link href={calendarHref} className="mt-5 inline-flex items-center gap-2 font-semibold underline underline-offset-2">
             <CalendarDays className="size-4" aria-hidden="true" />
-            Voir dans le calendrier
+            {p.seeCalendar}
           </Link>
         </section>
-        {guide && <GuideLinkCard bookingId={b.id} view={guide} />}
+        {guide && <GuideLinkCard bookingId={b.id} view={guide} t={t.bookings.guide} locale={locale} />}
+        {/* The cards of sections not translated yet stay in French (docs/I18N_EQUIPE.md). */}
         {declaration && (
           <section className="rounded-lg border border-line bg-white p-4 md:p-6" aria-labelledby="declaration-title" data-testid="booking-declaration">
             <h2 id="declaration-title" className="text-title-s font-semibold">
-              Voyageurs et taxe de séjour
+              {p.travelersTitle}
             </h2>
             <p className="mt-1" data-testid="booking-travelers">
               {declaration.purge
-                ? `Données d'identité supprimées automatiquement (${declaration.purge.travelerCount} voyageur${declaration.purge.travelerCount > 1 ? "s" : ""}).`
+                ? plural(p.purged, declaration.purge.travelerCount, locale)
                 : declaration.travelers === 0
-                  ? "Aucune fiche voyageur enregistrée."
-                  : `${declaration.travelers} fiche${declaration.travelers > 1 ? "s" : ""} voyageur (${declaration.adults} adulte${declaration.adults > 1 ? "s" : ""}${declaration.minors ? `, ${declaration.minors} mineur${declaration.minors > 1 ? "s" : ""}` : ""}) · ${declaration.declared === declaration.travelers ? "déclarées" : `${declaration.travelers - declaration.declared} à déclarer`}`}
+                  ? p.noFiche
+                  : `${plural(p.fiches, declaration.travelers, locale)} (${plural(t.bookings.adults, declaration.adults, locale)}${declaration.minors ? `${locale === "ar" ? "، " : ", "}${plural(p.minors, declaration.minors, locale)}` : ""}) · ${declaration.declared === declaration.travelers ? p.declared : fill(p.toDeclare, { n: declaration.travelers - declaration.declared })}`}
             </p>
             {checkin && (
               <p className="mt-2 flex flex-wrap items-center gap-2" data-testid="booking-checkin">
-                <span>Enregistrement en ligne :</span>
-                <CheckinStatusBadge status={checkin.status} />
-                {checkin.arrivalTime && <span>arrivée estimée vers {checkin.arrivalTime}</span>}
-                {checkin.pendingFiches > 0 && <span className="font-semibold text-[#8a4b00]">{checkin.pendingFiches} fiche(s) à vérifier</span>}
+                <span>{p.checkin}</span>
+                <CheckinStatusBadge status={checkin.status} t={t.declarations.checkin.status} />
+                {checkin.arrivalTime && <span>{fill(p.arrival, { time: checkin.arrivalTime })}</span>}
+                {checkin.pendingFiches > 0 && <span className="font-semibold text-[#8a4b00]">{fill(p.pendingFiches, { n: checkin.pendingFiches })}</span>}
               </p>
             )}
             <Link href={`/admin/declarations/${b.id}`} className="mt-3 inline-flex h-11 items-center gap-2 rounded-sm border border-ink bg-white px-4 font-semibold hover:bg-surface-2">
               <IdCard className="size-4" aria-hidden="true" />
-              Fiches voyageurs
+              {p.fichesLink}
             </Link>
-            <h3 className="mb-2 mt-5 font-semibold">Taxe de séjour</h3>
-            <TaxSummary bookingId={b.id} tax={tax} writable />
+            <h3 className="mb-2 mt-5 font-semibold">{p.tax}</h3>
+            <TaxSummary bookingId={b.id} tax={tax} writable t={t.declarations} locale={locale} />
           </section>
         )}
         {autoMessages && (
           <section className="rounded-lg border border-line bg-white p-4 md:p-6" aria-labelledby="messages-title" data-testid="booking-messages">
             <h2 id="messages-title" className="text-title-s font-semibold">
-              Messages au voyageur
+              {p.messagesTitle}
             </h2>
             {autoMessages.length === 0 ? (
-              <p className="mt-1 text-ink-muted">Aucun message automatique pour ce séjour.</p>
+              <p className="mt-1 text-ink-muted">{p.noAuto}</p>
             ) : (
               <ul className="mt-2 space-y-1 text-caption">
                 {autoMessages.map((m) => (
                   <li key={m.id}>
-                    <strong>{TRIGGER_LABEL[m.trigger]}</strong> · {AUTO_STATUS_LABEL[m.status]}
-                    {m.status === "SCHEDULED" && ` le ${formatDateTime(m.scheduledAt)}`}
-                    {m.status === "SKIPPED" && m.skippedReason && ` (${SKIP_REASON_LABEL[m.skippedReason] ?? m.skippedReason})`}
+                    <strong>{t.bookings.autoTrigger[m.trigger]}</strong> · {t.bookings.autoStatus[m.status]}
+                    {m.status === "SCHEDULED" && fill(p.scheduledOn, { date: staffDateTime(m.scheduledAt, locale) })}
+                    {m.status === "SKIPPED" && m.skippedReason && ` (${(t.bookings.skipReason as Record<string, string>)[m.skippedReason] ?? m.skippedReason})`}
                   </li>
                 ))}
               </ul>
             )}
-            <div className="mt-3">
+            <div className="mt-3" lang="fr" dir="ltr">
               <OpenConversationButton bookingId={b.id} />
             </div>
           </section>
         )}
-        {finance && <SplitCard bookingId={b.id} f={finance} source={b.source} />}
+        {finance && (
+          <div lang="fr" dir="ltr">
+            <SplitCard bookingId={b.id} f={finance} source={b.source} />
+          </div>
+        )}
         {flagsVisible && (
           <details className="rounded-lg border border-line bg-white p-4 md:p-6" data-testid="guest-flag-create">
-            <summary className="cursor-pointer font-semibold">Signaler ce voyageur (liste interne)</summary>
-            <p className="my-3 text-caption text-ink-muted">
-              Seulement pour un fait grave et vérifiable (impayé, dégâts, fête non autorisée…). L&apos;inscription n&apos;est visible que des associés ; elle est effacée automatiquement après la
-              durée de conservation. Texte d&apos;information loi 09-08 provisoire : voir Voyageurs signalés.
-            </p>
-            <GuestFlagForm bookingId={b.id} today={isoDay(staffToday())} earliest={isoDay(parseDay(b.checkIn)!)} />
+            <summary className="cursor-pointer font-semibold">{p.flagSummary}</summary>
+            <p className="my-3 text-caption text-ink-muted">{p.flagText}</p>
+            <div lang="fr" dir="ltr">
+              <GuestFlagForm bookingId={b.id} today={isoDay(staffToday())} earliest={isoDay(parseDay(b.checkIn)!)} />
+            </div>
           </details>
         )}
         {editable && (
           <div className="grid gap-5 lg:grid-cols-2">
-            <RescheduleForm bookingId={b.id} source={b.source} checkIn={b.checkIn} checkOut={b.checkOut} />
-            <CancelForm bookingId={b.id} source={b.source} />
+            <RescheduleForm bookingId={b.id} source={b.source} checkIn={b.checkIn} checkOut={b.checkOut} t={t.bookings.forms} />
+            <CancelForm bookingId={b.id} source={b.source} t={t.bookings.forms} />
           </div>
         )}
         {canWrite && (
           <section aria-labelledby="history-title">
             <h2 id="history-title" className="mb-3 text-title-s font-semibold">
-              Historique
+              {p.history}
             </h2>
-            <AuditList entries={history} />
+            {/* The audit trail is written in French (components/admin/users/AuditList.tsx). */}
+            <div lang="fr" dir="ltr">
+              <AuditList entries={history} />
+            </div>
           </section>
         )}
       </div>

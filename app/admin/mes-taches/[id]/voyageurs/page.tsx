@@ -10,6 +10,8 @@ import { stayCheckin } from "@/lib/server/checkin/team";
 import { travelersForCapture } from "@/lib/server/declarations/travelers";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
+import { fill, staffMessages } from "@/lib/i18n/staff";
+import { isolate } from "@/lib/i18n/staff/text";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Fiches voyageurs");
@@ -31,6 +33,10 @@ export default function Page({ params }: PageProps<"/admin/mes-taches/[id]/voyag
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
   const access = await requireAdminPage("/admin/mes-taches");
+  const locale = access.user.locale ?? "fr";
+  const t = staffMessages(locale);
+  const d = t.declarations;
+  const day = (iso: string) => isolate(jjmmaaaa(iso), locale);
   const { id } = await params;
   if (!ID_RE.test(id)) notFound();
   const data = await travelersForCapture(access, { taskId: id }).catch((e) => {
@@ -43,27 +49,27 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   const checkin = await stayCheckin(access, { taskId: id });
   return (
     <AdminPage
-      title={`Voyageurs · ${stay.listingTitle}`}
+      title={fill(d.task.title, { listing: stay.listingTitle })}
+      locale={locale}
       intro={
         <>
           <Link href={`/admin/mes-taches/${id}`} className="underline underline-offset-2">
-            Retour à la tâche
+            {d.task.back}
           </Link>{" "}
-          · {stay.guestName ?? "Voyageur sans nom"} · du {jjmmaaaa(stay.checkIn)} au {jjmmaaaa(stay.checkOut)}
+          · {stay.guestName ?? t.common.guestNoName} · {fill(d.stay, { from: day(stay.checkIn), to: day(stay.checkOut) })}
         </>
       }
     >
       <div className="space-y-5">
-        <p className="rounded-lg border border-line bg-white p-4 text-caption text-ink-muted">
-          Saisissez la fiche de chaque adulte (et des mineurs si besoin) d&apos;après sa pièce d&apos;identité, puis photographiez la pièce. Les données sont
-          chiffrées ; vous n&apos;y aurez plus accès une fois l&apos;accueil terminé.
-        </p>
-        <CheckinCard checkin={checkin} scope={{ taskId: id }} writable={stay.status === "CONFIRMED"} />
+        <p className="rounded-lg border border-line bg-white p-4 text-caption text-ink-muted">{d.task.help}</p>
+        <CheckinCard checkin={checkin} scope={{ taskId: id }} writable={stay.status === "CONFIRMED"} t={d} locale={locale} />
         <TravelerCapture
           scope={{ taskId: id }}
           stay={stay}
           travelers={travelers}
-          countries={countries()}
+          countries={countries(locale)}
+          t={d}
+          locale={locale}
           canViewDocuments={false}
           writable={stay.status === "CONFIRMED"}
         />

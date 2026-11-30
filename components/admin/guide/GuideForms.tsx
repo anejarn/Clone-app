@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy, Eye, EyeOff, ImagePlus, Link2, MessageCircle, RefreshCw, Trash2 } from "lucide-react";
-import { useActionState, useId, useState, useTransition, type ReactNode } from "react";
+import { createContext, useActionState, useContext, useId, useState, useTransition, type ReactNode } from "react";
 import {
   addCodeAction,
   addRecommendationAction,
@@ -20,10 +20,12 @@ import {
 import { revealTaskCodesAction } from "@/app/admin/mes-taches/actions";
 import { issueGuideLinkAction, revokeGuideLinkAction, setGuestLocaleAction, type GuideLinkState } from "@/app/admin/reservations/guide-actions";
 import { Button } from "@/components/ui/Button";
-import { ACCESS_CODE_KIND_LABEL, ACCESS_CODE_KINDS, GUIDE_LIMITS, RECOMMENDATION_CATEGORIES, RECOMMENDATION_CATEGORY_LABEL } from "@/lib/guide/form";
+import { ACCESS_CODE_KIND_LABEL, ACCESS_CODE_KINDS, GUIDE_LIMITS, RECOMMENDATION_CATEGORIES } from "@/lib/guide/form";
 import type { GuideAccessCodeKind, GuideRecommendationCategory } from "@/lib/generated/prisma/enums";
 import { GUEST_LOCALES, LOCALE_INFO, type GuestLocale } from "@/lib/i18n/locales";
 import type { Localized } from "@/lib/i18n/localized";
+import type { StaffLocale, StaffMessages } from "@/lib/i18n/staff";
+import { fill, isolate, staffIntl } from "@/lib/i18n/staff/text";
 import type { RevealedSecrets } from "@/lib/server/guide/admin";
 import { MAX_PHOTO_BYTES } from "@/lib/storage/images";
 
@@ -35,13 +37,30 @@ const area =
   "min-h-24 w-full rounded-sm border border-ink-faint bg-white px-3 py-2 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-[invalid=true]:border-error";
 export const card = "rounded-lg border border-line bg-white p-4 md:p-6";
 
+/**
+ * The guide editor's texts in the member's language (lib/i18n/staff `listings.guide`): the page wraps the forms in
+ * <GuideTexts> so that every nested field reads them (useGuideTexts), the browser getting only that language.
+ */
+type GuideFormTexts = { g: StaffMessages["listings"]["guide"]; locale: StaffLocale };
+const GuideTextsContext = createContext<GuideFormTexts | null>(null);
+
+export function GuideTexts({ texts, locale, children }: { texts: GuideFormTexts["g"]; locale: StaffLocale; children: ReactNode }) {
+  return <GuideTextsContext value={{ g: texts, locale }}>{children}</GuideTextsContext>;
+}
+
+function useGuideTexts(): GuideFormTexts {
+  const t = useContext(GuideTextsContext);
+  if (!t) throw new Error("GuideForms: wrap the forms in <GuideTexts>.");
+  return t;
+}
+
 export function Feedback({ state }: { state: { error?: string; message?: string; fieldErrors?: Record<string, string> } }) {
   if (state.error) {
     return (
       <div role="alert" className="rounded-sm border border-error bg-[#fdecea] p-3 text-error">
         <p>{state.error}</p>
         {state.fieldErrors && (
-          <ul className="mt-1 list-disc pl-5">
+          <ul className="mt-1 list-disc ps-5">
             {Object.entries(state.fieldErrors).map(([k, m]) => (
               <li key={k}>{m}</li>
             ))}
@@ -77,26 +96,27 @@ function Field({ label, hint, error, children }: { label: string; hint?: string;
   );
 }
 
-const LANG_NAME: Record<GuestLocale, string> = { fr: "français", es: "espagnol", en: "anglais" };
 
 /** A text in French, with its Spanish and English versions folded under « Traductions ». */
 function LocalizedArea({ name, label, value, errors, rows = 4, frenchOverride }: { name: string; label: string; value: Localized; errors?: Record<string, string>; rows?: number; frenchOverride?: ReactNode }) {
+  const { g } = useGuideTexts();
+  const LANG_NAME: Record<GuestLocale, string> = g.lang;
   const others = GUEST_LOCALES.filter((l) => l !== "fr");
   const translated = others.filter((l) => value[l]);
   return (
     <div className="space-y-2">
       {frenchOverride ?? (
-        <Field label={`${label} (français)`} error={errors?.[`${name}_fr`]}>
+        <Field label={fill(g.inLang, { label, lang: g.lang.fr })} error={errors?.[`${name}_fr`]}>
           {(p) => <textarea {...p} name={`${name}_fr`} rows={rows} maxLength={GUIDE_LIMITS.text} defaultValue={value.fr ?? ""} className={area} />}
         </Field>
       )}
       <details className="rounded-sm border border-line-soft p-3" open={translated.length > 0}>
         <summary className="cursor-pointer text-caption font-semibold">
-          Traductions {translated.length ? `(${translated.map((l) => LANG_NAME[l]).join(", ")})` : "(sinon le français est affiché)"}
+          {fill(g.translations, { list: translated.length ? `(${translated.map((l) => LANG_NAME[l]).join(", ")})` : g.frenchShown })}
         </summary>
         <div className="mt-3 space-y-3">
           {others.map((l) => (
-            <Field key={l} label={`${label} (${LANG_NAME[l]})`} error={errors?.[`${name}_${l}`]}>
+            <Field key={l} label={fill(g.inLang, { label, lang: LANG_NAME[l] })} error={errors?.[`${name}_${l}`]}>
               {(p) => <textarea {...p} lang={l} name={`${name}_${l}`} rows={rows} maxLength={GUIDE_LIMITS.text} defaultValue={value[l] ?? ""} className={area} />}
             </Field>
           ))}
@@ -119,39 +139,40 @@ export function GuideTextsForm(props: {
   useOrgRecommendations: boolean;
   orgRecommendations: number;
 }) {
+  const { g } = useGuideTexts();
   const [state, action, pending] = useActionState<GuideFormState, FormData>(saveGuideTextsAction.bind(null, props.listingId), {});
   const v = (k: string, fallback: string) => state.values?.[k] ?? fallback;
   const loc = (name: string, value: Localized): Localized => (state.values ? Object.fromEntries(GUEST_LOCALES.map((l) => [l, state.values![`${name}_${l}`] ?? ""])) : value);
   return (
     <form action={action} noValidate className={`${card} space-y-5`} data-testid="guide-texts-form">
-      <h2 className="text-title-s font-semibold">Accès, itinéraire et règles</h2>
+      <h2 className="text-title-s font-semibold">{g.textsTitle}</h2>
       <Feedback state={state} />
-      <Field label="Lien de l'itinéraire (Google Maps, Waze…)" hint={`Vide : la carte s'ouvre sur les coordonnées du bien.`} error={state.fieldErrors?.mapsUrl}>
+      <Field label={g.mapsUrl} hint={g.mapsHint} error={state.fieldErrors?.mapsUrl}>
         {(p) => <input {...p} name="mapsUrl" type="url" inputMode="url" placeholder={props.defaultMapsUrl} defaultValue={v("mapsUrl", props.mapsUrl ?? "")} maxLength={GUIDE_LIMITS.mapsUrl} className={input} />}
       </Field>
-      <LocalizedArea name="directions" label="Itinéraire" value={loc("directions", props.directions)} errors={state.fieldErrors} rows={3} />
-      <LocalizedArea name="access" label="Instructions d'accès" value={loc("access", props.accessInstructions)} errors={state.fieldErrors} />
+      <LocalizedArea name="directions" label={g.directions} value={loc("directions", props.directions)} errors={state.fieldErrors} rows={3} />
+      <LocalizedArea name="access" label={g.access} value={loc("access", props.accessInstructions)} errors={state.fieldErrors} />
       <LocalizedArea
         name="rules"
-        label="Règles de la maison"
+        label={g.rules}
         value={loc("rules", { fr: props.houseRules, ...props.houseRulesTranslations })}
         errors={state.fieldErrors}
         frenchOverride={
           <div>
-            <p className="mb-1 text-micro font-medium">Règles de la maison (français)</p>
-            <p className="whitespace-pre-line rounded-sm bg-surface-2 p-3 text-ink">{props.houseRules || "Aucune règle renseignée."}</p>
-            <p className="mt-1 text-caption text-ink-muted">Le texte français se modifie dans la fiche du bien (« Modifier »). Une règle par ligne.</p>
+            <p className="mb-1 text-micro font-medium">{g.rulesFrench}</p>
+            <p className="whitespace-pre-line rounded-sm bg-surface-2 p-3 text-ink">{props.houseRules || g.noRules}</p>
+            <p className="mt-1 text-caption text-ink-muted">{g.rulesHint}</p>
           </div>
         }
       />
       <label className="flex items-start gap-3">
         <input type="checkbox" name="useOrgRecommendations" defaultChecked={state.values ? state.values.useOrgRecommendations === "on" : props.useOrgRecommendations} className="mt-1 size-4 accent-brand" />
         <span>
-          Ajouter les recommandations communes de l&apos;organisation ({props.orgRecommendations}) après celles du bien
+          {fill(g.useOrg, { n: props.orgRecommendations })}
         </span>
       </label>
       <Button type="submit" variant="dark" disabled={pending}>
-        {pending ? "Un instant…" : "Enregistrer le guide"}
+        {pending ? g.wait : g.saveGuide}
       </Button>
     </form>
   );
@@ -160,17 +181,18 @@ export function GuideTextsForm(props: {
 // ---------- Wi-Fi ----------
 
 export function WifiForm({ listingId, wifiName, hasPassword }: { listingId: string; wifiName: string | null; hasPassword: boolean }) {
+  const { g } = useGuideTexts();
   const [state, action, pending] = useActionState<GuideFormState, FormData>(saveWifiAction.bind(null, listingId), {});
   return (
     <form action={action} noValidate className={`${card} space-y-4`} data-testid="guide-wifi-form">
-      <h2 className="text-title-s font-semibold">Wi-Fi</h2>
+      <h2 className="text-title-s font-semibold">{g.wifi}</h2>
       <Feedback state={state} />
-      <Field label="Nom du réseau" error={state.fieldErrors?.wifiName}>
+      <Field label={g.wifiName} error={state.fieldErrors?.wifiName}>
         {(p) => <input {...p} name="wifiName" autoComplete="off" defaultValue={state.values?.wifiName ?? wifiName ?? ""} maxLength={GUIDE_LIMITS.wifiName} className={input} />}
       </Field>
       <Field
-        label="Mot de passe du Wi-Fi"
-        hint={hasPassword ? "Enregistré (chiffré). Laissez vide pour le garder." : "Chiffré dans la base ; montré au voyageur seulement pendant son séjour."}
+        label={g.wifiPassword}
+        hint={hasPassword ? g.wifiSaved : g.wifiNew}
         error={state.fieldErrors?.wifiPassword}
       >
         {(p) => <input {...p} name="wifiPassword" type="password" autoComplete="new-password" maxLength={GUIDE_LIMITS.wifiPassword} className={input} />}
@@ -178,11 +200,11 @@ export function WifiForm({ listingId, wifiName, hasPassword }: { listingId: stri
       {hasPassword && (
         <label className="flex items-start gap-3">
           <input type="checkbox" name="clearWifiPassword" className="mt-1 size-4 accent-brand" />
-          <span>Supprimer le mot de passe enregistré</span>
+          <span>{g.clearWifi}</span>
         </label>
       )}
       <Button type="submit" variant="dark" disabled={pending}>
-        {pending ? "Un instant…" : "Enregistrer le Wi-Fi"}
+        {pending ? g.wait : g.saveWifi}
       </Button>
     </form>
   );
@@ -197,21 +219,22 @@ export interface CodeRow {
 }
 
 function CodeFields({ state, kind, label, valueLabel, valueHint }: { state: GuideFormState; kind?: string; label?: string; valueLabel: string; valueHint?: string }) {
+  const { g } = useGuideTexts();
   return (
     <div className="grid gap-3 sm:grid-cols-3">
-      <Field label="Type de code" error={state.fieldErrors?.kind}>
+      <Field label={g.codeType} error={state.fieldErrors?.kind}>
         {(p) => (
           <select {...p} name="kind" defaultValue={state.values?.kind ?? kind ?? "DOOR"} className={input}>
             {ACCESS_CODE_KINDS.map((k) => (
               <option key={k} value={k}>
-                {ACCESS_CODE_KIND_LABEL[k]}
+                {g.codeKind[k]}
               </option>
             ))}
           </select>
         )}
       </Field>
-      <Field label="Précision (facultatif)" error={state.fieldErrors?.label}>
-        {(p) => <input {...p} name="label" placeholder="Porte de la terrasse" defaultValue={state.values?.label ?? label ?? ""} maxLength={GUIDE_LIMITS.codeLabel} className={input} />}
+      <Field label={g.codeLabel} error={state.fieldErrors?.label}>
+        {(p) => <input {...p} name="label" placeholder={g.codeLabelPlaceholder} defaultValue={state.values?.label ?? label ?? ""} maxLength={GUIDE_LIMITS.codeLabel} className={input} />}
       </Field>
       <Field label={valueLabel} hint={valueHint} error={state.fieldErrors?.value}>
         {(p) => <input {...p} name="value" type="password" autoComplete="off" maxLength={GUIDE_LIMITS.codeValue} className={`${input} font-mono`} />}
@@ -226,12 +249,13 @@ function EditCode({ listingId, code, onDone }: { listingId: string; code: CodeRo
     if (!r.error) onDone();
     return r;
   }, {});
+  const { g } = useGuideTexts();
   return (
     <form action={action} noValidate className="mt-3 space-y-3 rounded-sm bg-surface-2 p-3">
       <Feedback state={state} />
-      <CodeFields state={state} kind={code.kind} label={code.label} valueLabel="Nouveau code" valueHint="Vide : le code ne change pas." />
+      <CodeFields state={state} kind={code.kind} label={code.label} valueLabel={g.newCode} valueHint={g.newCodeHint} />
       <Button type="submit" variant="dark" size="sm" disabled={pending}>
-        {pending ? "Un instant…" : "Enregistrer"}
+        {pending ? g.wait : g.save}
       </Button>
     </form>
   );
@@ -252,12 +276,13 @@ export function CodesManager({ listingId, codes, hasWifiPassword }: { listingId:
     return r;
   }, {});
   const valueOf = (id: string) => revealed?.codes.find((c) => c.id === id)?.value;
+  const { g } = useGuideTexts();
 
   return (
     <section className={`${card} space-y-4`} aria-labelledby="codes-title" data-testid="guide-codes-admin">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="codes-title" className="text-title-s font-semibold">
-          Codes d&apos;accès
+          {g.codesTitle}
         </h2>
         {(codes.length > 0 || hasWifiPassword) && (
           <Button
@@ -277,14 +302,11 @@ export function CodesManager({ listingId, codes, hasWifiPassword }: { listingId:
             }
           >
             {revealed ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
-            {revealed ? "Masquer" : "Afficher les codes"}
+            {revealed ? g.hide : g.showCodes}
           </Button>
         )}
       </div>
-      <p className="text-ink-muted">
-        Chiffrés dans la base. Le voyageur les voit dans son guide de l&apos;heure d&apos;arrivée à l&apos;heure de départ ; chaque affichage ici est
-        enregistré dans l&apos;historique.
-      </p>
+      <p className="text-ink-muted">{g.codesIntro}</p>
       {error && (
         <p role="alert" className="text-error">
           {error}
@@ -292,11 +314,11 @@ export function CodesManager({ listingId, codes, hasWifiPassword }: { listingId:
       )}
       {revealed && hasWifiPassword && (
         <p className="rounded-sm bg-surface-2 p-3" data-testid="revealed-wifi">
-          Wi-Fi « {revealed.wifiName ?? "—"} » : <span className="font-mono font-semibold">{revealed.wifiPassword ?? "illisible"}</span>
+          {fill(g.revealedWifi, { name: revealed.wifiName ?? "—" })} <span className="font-mono font-semibold">{revealed.wifiPassword ?? g.unreadable}</span>
         </p>
       )}
       {codes.length === 0 ? (
-        <p className="rounded-sm bg-surface-2 p-3 text-ink-muted">Aucun code : le voyageur verra « l&apos;équipe vous accueille ».</p>
+        <p className="rounded-sm bg-surface-2 p-3 text-ink-muted">{g.noCode}</p>
       ) : (
         <ul className="divide-y divide-line rounded-sm border border-line">
           {codes.map((c) => {
@@ -305,24 +327,24 @@ export function CodesManager({ listingId, codes, hasWifiPassword }: { listingId:
               <li key={c.id} className="p-3" data-testid="guide-code-row">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-semibold">{ACCESS_CODE_KIND_LABEL[c.kind]}</p>
+                    <p className="font-semibold">{g.codeKind[c.kind]}</p>
                     {c.label && <p className="text-caption text-ink-muted">{c.label}</p>}
                     <p className="font-mono text-title-s" data-testid="code-value">
-                      {revealed ? (value ?? "illisible") : "••••••"}
+                      {revealed ? (value ?? g.unreadable) : "••••••"}
                     </p>
                   </div>
                   <div className="flex gap-2">
                     <Button type="button" variant="outline" size="sm" onClick={() => setEditing(editing === c.id ? null : c.id)}>
-                      {editing === c.id ? "Fermer" : "Modifier"}
+                      {editing === c.id ? g.close : g.edit}
                     </Button>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       disabled={pending}
-                      aria-label={`Supprimer le code ${ACCESS_CODE_KIND_LABEL[c.kind]}`}
+                      aria-label={fill(g.deleteCode, { kind: g.codeKind[c.kind] })}
                       onClick={() =>
-                        confirm("Supprimer ce code ?") &&
+                        confirm(g.confirmDeleteCode) &&
                         start(async () => {
                           const r = await deleteCodeAction(listingId, c.id);
                           if (r.error) setError(r.error);
@@ -351,11 +373,11 @@ export function CodesManager({ listingId, codes, hasWifiPassword }: { listingId:
       )}
       {codes.length < GUIDE_LIMITS.codesPerListing && (
         <form action={addAction} noValidate className="space-y-3 border-t border-line pt-4" data-testid="add-code-form">
-          <h3 className="font-semibold">Ajouter un code</h3>
+          <h3 className="font-semibold">{g.addCodeTitle}</h3>
           <Feedback state={addState} />
-          <CodeFields state={addState} valueLabel="Code" />
+          <CodeFields state={addState} valueLabel={g.code} />
           <Button type="submit" variant="dark" size="sm" disabled={adding}>
-            {adding ? "Un instant…" : "Ajouter le code"}
+            {adding ? g.wait : g.addCode}
           </Button>
         </form>
       )}
@@ -369,12 +391,13 @@ export function GuidePhotos({ listingId, photos }: { listingId: string; photos: 
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
+  const { g } = useGuideTexts();
   return (
     <section className={`${card} space-y-4`} aria-labelledby="guide-photos-title">
       <h2 id="guide-photos-title" className="text-title-s font-semibold">
-        Photos de l&apos;accès
+        {g.photosTitle}
       </h2>
-      <p className="text-ink-muted">La porte, la boîte à clés, le parking : vues seulement par les voyageurs qui ont le lien du guide.</p>
+      <p className="text-ink-muted">{g.photosIntro}</p>
       {error && (
         <p role="alert" className="text-error">
           {error}
@@ -385,12 +408,12 @@ export function GuidePhotos({ listingId, photos }: { listingId: string; photos: 
           {photos.map((p) => (
             <li key={p.id} className="space-y-1">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.url} alt={p.caption || "Photo de l'accès"} className="aspect-[4/3] w-full rounded-sm border border-line object-cover" />
+              <img src={p.url} alt={p.caption || g.photoAlt} className="aspect-[4/3] w-full rounded-sm border border-line object-cover" />
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-caption text-ink-muted">{p.caption}</span>
                 <button
                   type="button"
-                  aria-label="Supprimer la photo"
+                  aria-label={g.deletePhoto}
                   disabled={pending}
                   onClick={() =>
                     start(async () => {
@@ -410,13 +433,13 @@ export function GuidePhotos({ listingId, photos }: { listingId: string; photos: 
       {photos.length < GUIDE_LIMITS.photosPerListing && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <Field label="Légende (facultatif)">
+            <Field label={g.caption}>
               {(p) => <input {...p} value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={GUIDE_LIMITS.photoCaption} className={input} />}
             </Field>
           </div>
           <label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
             <ImagePlus className="size-4" aria-hidden="true" />
-            {pending ? "Envoi…" : "Ajouter une photo"}
+            {pending ? g.sending : g.addPhoto}
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -426,7 +449,7 @@ export function GuidePhotos({ listingId, photos }: { listingId: string; photos: 
                 const file = e.currentTarget.files?.[0];
                 e.currentTarget.value = "";
                 if (!file) return;
-                if (file.size > MAX_PHOTO_BYTES) return setError(`${MAX_PHOTO_BYTES / 1024 / 1024} Mo au maximum.`);
+                if (file.size > MAX_PHOTO_BYTES) return setError(fill(g.maxSize, { max: MAX_PHOTO_BYTES / 1024 / 1024 }));
                 const form = new FormData();
                 form.set("photo", file);
                 form.set("caption", caption);
@@ -456,30 +479,31 @@ export interface RecommendationRow {
 
 function RecommendationFields({ state, r }: { state: GuideFormState; r?: RecommendationRow }) {
   const v = (k: string, fallback: string) => state.values?.[k] ?? fallback;
+  const { g } = useGuideTexts();
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Catégorie" error={state.fieldErrors?.category}>
+        <Field label={g.category} error={state.fieldErrors?.category}>
           {(p) => (
             <select {...p} name="category" defaultValue={v("category", r?.category ?? "RESTAURANT")} className={input}>
               {RECOMMENDATION_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
-                  {RECOMMENDATION_CATEGORY_LABEL[c]}
+                  {g.recoCategory[c]}
                 </option>
               ))}
             </select>
           )}
         </Field>
-        <Field label="Nom" error={state.fieldErrors?.name}>
+        <Field label={g.name} error={state.fieldErrors?.name}>
           {(p) => <input {...p} name="name" defaultValue={v("name", r?.name ?? "")} maxLength={GUIDE_LIMITS.recoName} className={input} />}
         </Field>
       </div>
-      <Field label="Lien (facultatif)" error={state.fieldErrors?.url}>
+      <Field label={g.link} error={state.fieldErrors?.url}>
         {(p) => <input {...p} name="url" type="url" inputMode="url" placeholder="https://" defaultValue={v("url", r?.url ?? "")} maxLength={GUIDE_LIMITS.recoUrl} className={input} />}
       </Field>
       <LocalizedArea
         name="description"
-        label="Description"
+        label={g.description}
         rows={2}
         value={state.values ? Object.fromEntries(GUEST_LOCALES.map((l) => [l, state.values![`description_${l}`] ?? ""])) : (r?.description ?? {})}
         errors={state.fieldErrors}
@@ -490,12 +514,13 @@ function RecommendationFields({ state, r }: { state: GuideFormState; r?: Recomme
 
 function EditRecommendation({ r }: { r: RecommendationRow }) {
   const [state, action, pending] = useActionState<GuideFormState, FormData>(updateRecommendationAction.bind(null, r.id), {});
+  const { g } = useGuideTexts();
   return (
     <form action={action} noValidate className="mt-3 space-y-3 rounded-sm bg-surface-2 p-3">
       <Feedback state={state} />
       <RecommendationFields state={state} r={r} />
       <Button type="submit" variant="dark" size="sm" disabled={pending}>
-        {pending ? "Un instant…" : "Enregistrer"}
+        {pending ? g.wait : g.save}
       </Button>
     </form>
   );
@@ -506,6 +531,7 @@ export function RecommendationsManager({ listingId, items, title, intro }: { lis
   const [state, action, pending] = useActionState<GuideFormState, FormData>(addRecommendationAction.bind(null, listingId), {});
   const [deleting, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const { g, locale } = useGuideTexts();
   return (
     <section className={`${card} space-y-4`} aria-label={title} data-testid="recommendations-admin">
       <h2 className="text-title-s font-semibold">{title}</h2>
@@ -522,19 +548,21 @@ export function RecommendationsManager({ listingId, items, title, intro }: { lis
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-semibold">
-                    {r.name} <span className="font-normal text-ink-muted">· {RECOMMENDATION_CATEGORY_LABEL[r.category]}</span>
+                    {r.name} <span className="font-normal text-ink-muted">· {g.recoCategory[r.category]}</span>
                   </p>
                   {r.description.fr && <p className="text-ink-muted">{r.description.fr}</p>}
                   <p className="text-caption text-ink-muted">
-                    Langues : {GUEST_LOCALES.filter((l) => r.description[l]).map((l) => LOCALE_INFO[l].frenchName.toLowerCase()).join(", ") || "—"}
+                    {fill(g.languages, {
+                      list: GUEST_LOCALES.filter((l) => r.description[l]).map((l) => (locale === "fr" ? LOCALE_INFO[l].frenchName.toLowerCase() : g.lang[l])).join(locale === "ar" ? "، " : ", ") || "—",
+                    })}
                   </p>
                 </div>
                 <button
                   type="button"
-                  aria-label={`Supprimer ${r.name}`}
+                  aria-label={fill(g.deleteReco, { name: r.name })}
                   disabled={deleting}
                   onClick={() =>
-                    confirm(`Supprimer « ${r.name} » ?`) &&
+                    confirm(fill(g.confirmDeleteReco, { name: r.name })) &&
                     start(async () => {
                       const res = await deleteRecommendationAction(r.id);
                       setError(res.error ?? null);
@@ -546,7 +574,7 @@ export function RecommendationsManager({ listingId, items, title, intro }: { lis
                 </button>
               </div>
               <details>
-                <summary className="mt-1 cursor-pointer text-caption font-semibold underline underline-offset-2">Modifier</summary>
+                <summary className="mt-1 cursor-pointer text-caption font-semibold underline underline-offset-2">{g.edit}</summary>
                 <EditRecommendation r={r} />
               </details>
             </li>
@@ -554,11 +582,11 @@ export function RecommendationsManager({ listingId, items, title, intro }: { lis
         </ul>
       )}
       <form action={action} noValidate className="space-y-3 border-t border-line pt-4">
-        <h3 className="font-semibold">Ajouter une recommandation</h3>
+        <h3 className="font-semibold">{g.addRecoTitle}</h3>
         <Feedback state={state} />
         <RecommendationFields key={state.message ?? "new"} state={state.message ? {} : state} />
         <Button type="submit" variant="dark" size="sm" disabled={pending}>
-          {pending ? "Un instant…" : "Ajouter"}
+          {pending ? g.wait : g.add}
         </Button>
       </form>
     </section>
@@ -569,21 +597,22 @@ export function RecommendationsManager({ listingId, items, title, intro }: { lis
 
 export function ConciergeForm({ phone, whatsapp }: { phone: string | null; whatsapp: string | null }) {
   const [state, action, pending] = useActionState<GuideFormState, FormData>(saveConciergeAction, {});
+  const { g } = useGuideTexts();
   return (
     <form action={action} noValidate className={`${card} space-y-4`}>
-      <h2 className="text-title-s font-semibold">Contact de la conciergerie</h2>
-      <p className="text-ink-muted">Affiché dans chaque guide (boutons « Appeler » et « WhatsApp » en bas de l&apos;écran). Vide : non affiché.</p>
+      <h2 className="text-title-s font-semibold">{g.conciergeTitle}</h2>
+      <p className="text-ink-muted">{g.conciergeIntro}</p>
       <Feedback state={state} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Téléphone" error={state.fieldErrors?.conciergePhone}>
+        <Field label={g.phone} error={state.fieldErrors?.conciergePhone}>
           {(p) => <input {...p} name="conciergePhone" type="tel" placeholder="+212 6 12 34 56 78" defaultValue={state.values?.conciergePhone ?? phone ?? ""} className={input} />}
         </Field>
-        <Field label="WhatsApp" error={state.fieldErrors?.conciergeWhatsapp}>
+        <Field label={g.whatsapp} error={state.fieldErrors?.conciergeWhatsapp}>
           {(p) => <input {...p} name="conciergeWhatsapp" type="tel" placeholder="+212 6 12 34 56 78" defaultValue={state.values?.conciergeWhatsapp ?? whatsapp ?? ""} className={input} />}
         </Field>
       </div>
       <Button type="submit" variant="dark" disabled={pending}>
-        {pending ? "Un instant…" : "Enregistrer"}
+        {pending ? g.wait : g.save}
       </Button>
     </form>
   );
@@ -600,7 +629,10 @@ export interface GuideLinkView {
   eligible: boolean;
 }
 
-export function GuideLinkCard({ bookingId, view }: { bookingId: string; view: GuideLinkView }) {
+/** The texts of GuideLinkCard in the member's language (lib/i18n/staff `bookings.guide`), passed by the page. */
+type GuideLinkTexts = StaffMessages["bookings"]["guide"];
+
+export function GuideLinkCard({ bookingId, view, t, locale }: { bookingId: string; view: GuideLinkView; t: GuideLinkTexts; locale: StaffLocale }) {
   const [pending, start] = useTransition();
   const [state, setState] = useState<GuideLinkState>({});
   const [copied, setCopied] = useState(false);
@@ -612,21 +644,18 @@ export function GuideLinkCard({ bookingId, view }: { bookingId: string; view: Gu
     <section className={`${card} space-y-4`} aria-labelledby={`${id}-t`} data-testid="guide-link-card">
       <h2 id={`${id}-t`} className="flex items-center gap-2 text-title-s font-semibold">
         <Link2 className="size-5 text-brand" aria-hidden="true" />
-        Guide d&apos;accueil
+        {t.title}
       </h2>
       {!view.eligible ? (
-        <p className="text-ink-muted">Pas de guide pour un blocage propriétaire ou une réservation annulée.</p>
+        <p className="text-ink-muted">{t.notEligible}</p>
       ) : (
         <>
-          <p className="text-ink-muted">
-            Lien secret du voyageur : accès, Wi-Fi, règles, recommandations. Les codes et le mot de passe du Wi-Fi n&apos;y apparaissent
-            qu&apos;entre l&apos;heure d&apos;arrivée et l&apos;heure de départ.
-          </p>
+          <p className="text-ink-muted">{t.intro}</p>
           <Feedback state={state} />
           {view.status === "ACTIVE" && view.link ? (
             <div className="space-y-3">
               <label htmlFor={`${id}-l`} className="block text-micro font-medium">
-                Lien du guide
+                {t.link}
               </label>
               <input
                 id={`${id}-l`}
@@ -634,6 +663,7 @@ export function GuideLinkCard({ bookingId, view }: { bookingId: string; view: Gu
                 value={view.link}
                 onFocus={(e) => e.currentTarget.select()}
                 data-testid="guide-link"
+                dir="ltr"
                 className="h-11 w-full rounded-sm border border-ink-faint bg-white px-3 font-mono text-caption outline-none focus:border-ink"
               />
               <div className="flex flex-wrap gap-2">
@@ -650,12 +680,12 @@ export function GuideLinkCard({ bookingId, view }: { bookingId: string; view: Gu
                   className="inline-flex h-10 items-center gap-2 rounded-sm bg-ink px-4 font-semibold text-white hover:bg-black"
                 >
                   {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-                  {copied ? "Lien copié" : "Copier le lien"}
+                  {copied ? t.copied : t.copy}
                 </button>
                 {view.whatsapp && (
                   <a href={view.whatsapp} target="_blank" rel="noreferrer noopener" className="inline-flex h-10 items-center gap-2 rounded-sm border border-ink bg-white px-4 font-semibold hover:bg-surface-2">
                     <MessageCircle className="size-4" aria-hidden="true" />
-                    Partager sur WhatsApp
+                    {t.whatsapp}
                   </a>
                 )}
                 <Button
@@ -663,10 +693,10 @@ export function GuideLinkCard({ bookingId, view }: { bookingId: string; view: Gu
                   variant="outline"
                   size="sm"
                   disabled={pending}
-                  onClick={() => confirm("Créer un nouveau lien ? L'ancien ne fonctionnera plus.") && run(() => issueGuideLinkAction(bookingId))}
+                  onClick={() => confirm(t.confirmRegenerate) && run(() => issueGuideLinkAction(bookingId))}
                 >
                   <RefreshCw className="size-4" aria-hidden="true" />
-                  Régénérer
+                  {t.regenerate}
                 </Button>
                 <Button
                   type="button"
@@ -674,38 +704,38 @@ export function GuideLinkCard({ bookingId, view }: { bookingId: string; view: Gu
                   size="sm"
                   disabled={pending}
                   className="border-error text-error hover:bg-[#fdecea]"
-                  onClick={() => confirm("Révoquer le lien ? Le voyageur n'aura plus accès au guide.") && run(() => revokeGuideLinkAction(bookingId))}
+                  onClick={() => confirm(t.confirmRevoke) && run(() => revokeGuideLinkAction(bookingId))}
                 >
-                  Révoquer
+                  {t.revoke}
                 </Button>
               </div>
-              {view.createdAt && <p className="text-caption text-ink-muted">Créé le {view.createdAt}.</p>}
+              {view.createdAt && <p className="text-caption text-ink-muted">{fill(t.createdOn, { date: isolate(view.createdAt, locale) })}</p>}
             </div>
           ) : (
             <div className="space-y-2">
-              {view.status === "REVOKED" && <p className="text-ink-muted">Le lien précédent a été révoqué.</p>}
-              {view.status === "ACTIVE" && <p className="text-error">Le lien enregistré est illisible (clé de chiffrement changée ?) : créez-en un nouveau.</p>}
+              {view.status === "REVOKED" && <p className="text-ink-muted">{t.revoked}</p>}
+              {view.status === "ACTIVE" && <p className="text-error">{t.unreadable}</p>}
               <Button type="button" variant="dark" disabled={pending} onClick={() => run(() => issueGuideLinkAction(bookingId))}>
-                {pending ? "Un instant…" : "Créer le lien du guide"}
+                {pending ? t.wait : t.create}
               </Button>
             </div>
           )}
           <form action={langAction} className="flex flex-wrap items-end gap-3 border-t border-line pt-4">
             <div>
               <label htmlFor={`${id}-lang`} className="mb-1 block text-micro font-medium">
-                Langue du voyageur
+                {t.guestLocale}
               </label>
               <select id={`${id}-lang`} name="guestLocale" defaultValue={view.guestLocale ?? ""} className="h-11 rounded-sm border border-ink-faint bg-white px-3">
-                <option value="">Celle de son navigateur</option>
+                <option value="">{t.browserLocale}</option>
                 {GUEST_LOCALES.map((l) => (
                   <option key={l} value={l}>
-                    {LOCALE_INFO[l].frenchName}
+                    {locale === "fr" ? LOCALE_INFO[l].frenchName : (new Intl.DisplayNames(staffIntl(locale), { type: "language" }).of(l) ?? LOCALE_INFO[l].frenchName)}
                   </option>
                 ))}
               </select>
             </div>
             <Button type="submit" variant="outline" size="sm" disabled={langPending}>
-              Enregistrer
+              {t.save}
             </Button>
             <div className="w-full">
               <Feedback state={langState} />

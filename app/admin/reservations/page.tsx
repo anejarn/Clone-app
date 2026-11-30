@@ -4,10 +4,9 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { bookingTitle } from "@/components/admin/bookings/BookingDetail";
 import { SourceBadge } from "@/components/admin/bookings/SourceBadge";
-import { SOURCE_LABEL } from "@/lib/admin/booking-sources";
 import { isoDay, parseDay } from "@/lib/admin/calendar";
 import { canSeeBookingAmounts, canWriteBookings } from "@/lib/admin/sections";
-import { formatDate, formatPrice, pluralize } from "@/lib/format";
+import { fill, plural, staffDate, staffMessages, staffPrice, type StaffLocale } from "@/lib/i18n/staff";
 import type { BookingSource } from "@/lib/generated/prisma/enums";
 import { entryListings, listStaffBookings, staffToday, type StaffBookingFilters } from "@/lib/server/admin/bookings";
 import { requireAdminPage } from "@/lib/server/authz";
@@ -31,7 +30,7 @@ const STATUS = { confirmees: "CONFIRMED", annulees: "CANCELLED", toutes: "ALL" }
 type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
 const pick = <T extends Record<string, string>>(map: T, v: string): T[keyof T] | undefined => (Object.hasOwn(map, v) ? map[v as keyof T] : undefined);
-const day = (s: string) => formatDate(parseDay(s)!);
+const day = (s: string, locale: StaffLocale) => staffDate(parseDay(s)!, locale);
 
 export default function Page({ searchParams }: PageProps<"/admin/reservations">) {
   return (
@@ -43,6 +42,9 @@ export default function Page({ searchParams }: PageProps<"/admin/reservations">)
 
 async function Content({ searchParams }: { searchParams: Promise<Search> }) {
   const { user, organizationId } = await requireAdminPage("/admin/reservations");
+  const locale = user.locale ?? "fr";
+  const t = staffMessages(locale);
+  const l = t.bookings.list;
   const sp = await searchParams;
   const today = staffToday();
   const listings = await entryListings(organizationId);
@@ -69,38 +71,39 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
 
   return (
     <AdminPage
-      title="Réservations"
-      intro="Toutes les réservations des biens (site, téléphone, WhatsApp, plateformes) et les blocages des propriétaires. Par défaut : les séjours pas encore terminés."
+      title={t.titles["Réservations"]}
+      intro={l.intro}
+      locale={locale}
     >
       <div className="mb-4 flex flex-wrap justify-end gap-2">
         <Link href="/admin/calendrier" className="inline-flex h-11 items-center gap-2 rounded-sm border border-ink px-5 font-semibold hover:bg-surface-2">
           <CalendarDays className="size-4" aria-hidden="true" />
-          Calendrier
+          {l.calendar}
         </Link>
         {canWriteBookings(user.role) && (
           <Link href="/admin/reservations/nouvelle" className="inline-flex h-11 items-center gap-2 rounded-sm bg-brand px-5 font-semibold text-white hover:bg-brand-strong">
             <Plus className="size-4" aria-hidden="true" />
-            Nouvelle saisie
+            {l.newEntry}
           </Link>
         )}
       </div>
 
-      <form method="get" role="search" aria-label="Filtrer les réservations" className="grid gap-3 rounded-lg border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1fr_2fr_1fr_1fr_1fr_auto] lg:items-end">
+      <form method="get" role="search" aria-label={l.filterLabel} className="grid gap-3 rounded-lg border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1fr_2fr_1fr_1fr_1fr_auto] lg:items-end">
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Source</span>
+          <span className="mb-1 block text-micro font-medium">{l.source}</span>
           <select name="source" defaultValue={raw.source} className={field}>
-            <option value="">Toutes</option>
+            <option value="">{l.allF}</option>
             {Object.entries(SOURCE).map(([k, s]) => (
               <option key={k} value={k}>
-                {SOURCE_LABEL[s]}
+                {t.bookings.source[s]}
               </option>
             ))}
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Bien</span>
+          <span className="mb-1 block text-micro font-medium">{l.property}</span>
           <select name="bien" defaultValue={raw.bien} className={field}>
-            <option value="">Tous</option>
+            <option value="">{l.allM}</option>
             {listings.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.title} — {l.address}
@@ -109,33 +112,33 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Du</span>
+          <span className="mb-1 block text-micro font-medium">{l.from}</span>
           <input type="date" name="du" defaultValue={raw.du} className={field} />
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Au</span>
+          <span className="mb-1 block text-micro font-medium">{l.to}</span>
           <input type="date" name="au" defaultValue={raw.au} className={field} />
         </label>
         <label className="block">
-          <span className="mb-1 block text-micro font-medium">Statut</span>
+          <span className="mb-1 block text-micro font-medium">{l.status}</span>
           <select name="statut" defaultValue={raw.statut || "confirmees"} className={field}>
-            <option value="confirmees">Confirmées</option>
-            <option value="annulees">Annulées</option>
-            <option value="toutes">Toutes</option>
+            <option value="confirmees">{l.confirmed}</option>
+            <option value="annulees">{l.cancelled}</option>
+            <option value="toutes">{l.allF}</option>
           </select>
         </label>
         <button type="submit" className="h-11 rounded-sm bg-ink px-5 font-semibold text-white hover:bg-black">
-          Filtrer
+          {l.filter}
         </button>
       </form>
 
       <p className="mt-4 text-ink-muted" data-testid="booking-count">
-        {pluralize(total, "réservation ou blocage", "réservations ou blocages")}
-        {pageCount > 1 && ` · page ${page} sur ${pageCount}`}
+        {plural(l.count, total, locale)}
+        {pageCount > 1 && fill(l.pageOf, { page, count: pageCount })}
       </p>
 
       {items.length === 0 ? (
-        <p className="mt-3 rounded-lg border border-line bg-white p-5 text-ink-muted">Aucune réservation ne correspond à ces critères.</p>
+        <p className="mt-3 rounded-lg border border-line bg-white p-5 text-ink-muted">{l.none}</p>
       ) : (
         <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-white" data-testid="booking-rows">
           {items.map((b) => (
@@ -143,24 +146,24 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
               <div className="flex flex-col gap-1 md:flex-row md:items-start md:justify-between md:gap-4">
                 <div className="min-w-0">
                   <Link href={`/admin/reservations/${b.id}`} className="font-semibold hover:underline">
-                    {bookingTitle(b)}
+                    {bookingTitle(b, { ownerBlock: t.bookings.ownerBlock, noName: t.common.guestNoName })}
                   </Link>
                   <p className="mt-0.5 truncate text-caption text-ink-muted">
                     {b.listingTitle} · {b.placeName}
                   </p>
                 </div>
-                <div className="shrink-0 md:text-right">
+                <div className="shrink-0 md:text-end">
                   <p>
-                    {day(b.checkIn)} → {day(b.checkOut)} <span className="text-ink-muted">· {pluralize(b.nights, "nuit", "nuits")}</span>
+                    {day(b.checkIn, locale)} {locale === "ar" ? "←" : "→"} {day(b.checkOut, locale)} <span className="text-ink-muted">· {plural(t.common.nights, b.nights, locale)}</span>
                   </p>
-                  {b.amounts && b.source !== "OWNER" && <p className="text-caption font-medium">{formatPrice(b.amounts.totalCents)}</p>}
+                  {b.amounts && b.source !== "OWNER" && <p className="text-caption font-medium">{staffPrice(b.amounts.totalCents, locale)}</p>}
                 </div>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-caption">
-                <SourceBadge source={b.source} />
+                <SourceBadge source={b.source} label={t.bookings.source[b.source]} />
                 {b.externalRef && <span className="font-mono text-ink-muted">{b.externalRef}</span>}
                 {b.guestPhone && <span className="text-ink-muted">{b.guestPhone}</span>}
-                {b.status === "CANCELLED" && <span className="rounded-pill bg-[#fdecea] px-2.5 py-0.5 font-medium text-error">Annulée</span>}
+                {b.status === "CANCELLED" && <span className="rounded-pill bg-[#fdecea] px-2.5 py-0.5 font-medium text-error">{t.bookings.status.CANCELLED}</span>}
               </div>
             </li>
           ))}
@@ -168,17 +171,17 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
       )}
 
       {pageCount > 1 && (
-        <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-3">
+        <nav aria-label={l.pages} className="mt-4 flex items-center justify-between gap-3">
           {page > 1 ? (
             <Link href={pageHref(page - 1)} className="font-semibold underline underline-offset-2">
-              Page précédente
+              {l.previous}
             </Link>
           ) : (
             <span />
           )}
           {page < pageCount && (
             <Link href={pageHref(page + 1)} className="font-semibold underline underline-offset-2">
-              Page suivante
+              {l.next}
             </Link>
           )}
         </nav>

@@ -42,17 +42,30 @@ indicateurs, filtres et leurs erreurs de dates, badges des pannes) ; agent : **M
 d'attente, check-list, photos, remarques, messages), **Mes tâches** et la page d'une tâche ; **Opérations** (liste,
 filtres, page d'une tâche, nouvelle tâche, formulaires et messages des actions) ; **Pannes** (liste, filtres, page d'une
 panne et son suivi, signalement, formulaires, badges, messages) ; **Inspections** (liste, inspection d'un logement) ;
-**Stocks** ; **Sécurité du compte** (double authentification ; le portail propriétaire garde ces écrans en français).
-Le test e2e `langue-equipe` parcourt en arabe le tableau de bord, Mes tâches, Opérations, Pannes, Inspections (bureau)
-et Ma journée, Signaler une panne (téléphone), avec axe.
+**Stocks** ; **Sécurité du compte** (double authentification ; le portail propriétaire garde ces écrans en français) ;
+**Réservations** (liste, filtres, page d'une réservation avec voyageur signalé, fiches et taxe, messages automatiques,
+lien du guide d'accueil, changement de dates et annulation, nouvelle saisie et son aperçu de prix, messages des actions) ;
+**Calendrier** (frise, agenda sur téléphone, panneau d'une réservation, légende ; la frise se lit de gauche à droite
+dans les trois langues, les noms des biens suivent la langue) ; **Biens** (liste, fiche, badges et autorisation 80-14,
+photos, nouveau bien et modification, guide d'accueil du bien et réglages communs, textes proposés par l'IA, en-tête
+de l'onglet Plateformes) ; **Déclarations** (liste, fiches voyageurs d'un séjour, enregistrement en ligne, saisie des
+fiches — aussi depuis « Mes tâches » —, taxe de séjour d'un séjour et du mois, boutons et messages ; noms des pays
+dans la langue du membre, les exports DGSN restent en français).
+Le test e2e `langue-equipe` parcourt en arabe le tableau de bord, Mes tâches, Opérations, Pannes, Inspections,
+Réservations, Calendrier, Biens, Déclarations (bureau) et Ma journée, Signaler une panne (téléphone), avec axe.
 
 ## Reste à traduire
 
-Ces pages gardent le français (et `lang="fr"`, de gauche à droite, même dans un cadre arabe) : biens, réservations,
-calendrier, synchronisation, qualité, déclarations (dont les fiches voyageurs de « Mes tâches »), prix, revenus,
-conciergerie, messagerie, avis, voyageurs signalés, finances, utilisateurs, paramètres. Restent aussi en français :
+Ces pages gardent le français (et `lang="fr"`, de gauche à droite, même dans un cadre arabe) : synchronisation (et,
+dans Biens → Plateformes, les règles anti-double réservation, les cartes et guides pas à pas de chaque plateforme, le
+journal), qualité, prix, revenus, conciergerie, messagerie, avis, voyageurs signalés, finances, utilisateurs,
+paramètres. Dans une page traduite, les cartes de ces sections restent en français dans un bloc `lang="fr"` (page
+d'une réservation : partage des revenus, bouton de conversation, formulaire « Signaler ce voyageur »). Les codes
+d'accès de « Mes tâches » (`TaskCodes`) restent aussi en français. Restent aussi en français :
 l'historique (`components/admin/users/AuditList.tsx`, marqué `lang="fr"`), les messages de validation champ par champ
 de `lib/admin/*-form.ts`, les messages d'erreur de connexion (`lib/auth-messages.ts`), les messages `AppError`
 construits avec des valeurs, et les titres de tâche par défaut enregistrés sur les tâches. Pour une page :
 `const t = staffMessages(access.user.locale)`, ajouter ses clés dans `fr.ts` puis `ar.ts` et `en.ts`, passer `locale` à
-`AdminPage`, et aux composants client leurs textes en propriétés.
+`AdminPage`, et aux composants client leurs textes en propriétés (le guide d'accueil, formulaires imbriqués, les
+reçoit par un contexte : `<GuideTexts>` de `components/admin/guide/GuideForms.tsx`). `lib/i18n/staff/text.ts` a les
+formats sans catalogue pour le navigateur (`dateText`, `dateTimeText`, `priceText`, `madText`, `staffIntl`).

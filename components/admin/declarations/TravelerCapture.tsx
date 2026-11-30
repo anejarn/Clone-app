@@ -12,7 +12,12 @@ import {
 } from "@/app/admin/declarations/actions";
 import { compressPhoto } from "@/components/admin/tasks/compress";
 import { Button } from "@/components/ui/Button";
-import { DOCUMENT_TYPE_LABEL, DOCUMENT_TYPES, identityToValues, SEX_LABEL, SEXES, TRAVELER_LABEL, TRAVELER_LIMITS, travelerName } from "@/lib/declarations/traveler-form";
+import { DOCUMENT_TYPES, identityToValues, SEXES, TRAVELER_LIMITS, travelerName } from "@/lib/declarations/traveler-form";
+import type { StaffLocale, StaffMessages } from "@/lib/i18n/staff";
+import { fill, isolate, plural } from "@/lib/i18n/staff/text";
+
+/** The texts in the member's language (lib/i18n/staff `declarations`), passed by the page. */
+type Texts = StaffMessages["declarations"];
 import type { TravelerIdentity } from "@/lib/declarations/traveler-form";
 
 /**
@@ -90,7 +95,9 @@ function TravelerForm({
   adults,
   countries,
   onDone,
+  T,
 }: {
+  T: Texts;
   scope: Scope;
   stay: { checkIn: string; checkOut: string };
   traveler: CaptureTraveler | null;
@@ -100,13 +107,15 @@ function TravelerForm({
 }) {
   const [state, dispatch, pending] = useActionState<TravelerFormState, FormData>(async (prev, form) => {
     const r = await saveTravelerAction(scope, traveler?.id ?? null, prev, form);
-    if (r.saved && !r.error) onDone(r.message ?? "Enregistré.");
+    if (r.saved && !r.error) onDone(r.message ?? T.capture.saved);
     return r;
   }, {});
   const initial = traveler ? identityToValues(traveler.identity, traveler.guardianId) : { arrivalDate: stay.checkIn, departureDate: stay.checkOut };
   const v = (k: string) => state.values?.[k] ?? (initial as Record<string, string>)[k] ?? "";
   const err = state.fieldErrors ?? {};
-  const prefix = traveler ? "Modifier" : "Ajouter";
+  const prefix = traveler ? T.capture.edit : T.capture.add;
+  const TRAVELER_LABEL = T.field;
+  const opt = T.capture.optional;
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -118,7 +127,7 @@ function TravelerForm({
   }
 
   const countrySelect = (name: keyof TravelerIdentity, required = false) => (
-    <Field label={TRAVELER_LABEL[name] + (required ? "" : " (facultatif)")} error={err[name]}>
+    <Field label={TRAVELER_LABEL[name] + (required ? "" : opt)} error={err[name]}>
       {(p) => (
         <select {...p} name={name} defaultValue={v(name)} className={input}>
           <option value="">—</option>
@@ -132,19 +141,19 @@ function TravelerForm({
     </Field>
   );
   const text = (name: keyof TravelerIdentity, opts: { required?: boolean; max: number; autoComplete?: string; upper?: boolean }) => (
-    <Field label={TRAVELER_LABEL[name] + (opts.required ? "" : " (facultatif)")} error={err[name]}>
+    <Field label={TRAVELER_LABEL[name] + (opts.required ? "" : opt)} error={err[name]}>
       {(p) => <input {...p} name={name} defaultValue={v(name)} maxLength={opts.max} autoComplete={opts.autoComplete ?? "off"} className={`${input}${opts.upper ? " uppercase" : ""}`} />}
     </Field>
   );
   const date = (name: keyof TravelerIdentity, required = false) => (
-    <Field label={TRAVELER_LABEL[name] + (required ? "" : " (facultatif)")} error={err[name]}>
+    <Field label={TRAVELER_LABEL[name] + (required ? "" : opt)} error={err[name]}>
       {(p) => <input {...p} name={name} type="date" defaultValue={v(name)} className={input} />}
     </Field>
   );
 
   return (
-    <form onSubmit={submit} noValidate className={`${card} space-y-4`} data-testid="traveler-form" aria-label={`${prefix} un voyageur`}>
-      <h3 className="text-title-s font-semibold">{traveler ? `Modifier la fiche de ${travelerName(traveler.identity)}` : "Nouveau voyageur"}</h3>
+    <form onSubmit={submit} noValidate className={`${card} space-y-4`} data-testid="traveler-form" aria-label={fill(T.capture.formLabel, { action: prefix })}>
+      <h3 className="text-title-s font-semibold">{traveler ? fill(T.capture.editTitle, { name: travelerName(traveler.identity) }) : T.capture.newTitle}</h3>
       <Notice state={state} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {text("lastName", { required: true, max: TRAVELER_LIMITS.name, upper: true })}
@@ -155,7 +164,7 @@ function TravelerForm({
               <option value="">—</option>
               {SEXES.map((s) => (
                 <option key={s} value={s}>
-                  {SEX_LABEL[s]}
+                  {T.sex[s]}
                 </option>
               ))}
             </select>
@@ -164,13 +173,13 @@ function TravelerForm({
         {date("birthDate", true)}
         {text("birthPlace", { max: TRAVELER_LIMITS.place })}
         {countrySelect("nationality", true)}
-        <Field label={TRAVELER_LABEL.documentType} hint="Facultatif pour un mineur." error={err.documentType}>
+        <Field label={TRAVELER_LABEL.documentType} hint={T.capture.minorOptional} error={err.documentType}>
           {(p) => (
             <select {...p} name="documentType" defaultValue={v("documentType")} className={input}>
               <option value="">—</option>
               {DOCUMENT_TYPES.map((t) => (
                 <option key={t} value={t}>
-                  {DOCUMENT_TYPE_LABEL[t]}
+                  {T.docType[t]}
                 </option>
               ))}
             </select>
@@ -187,7 +196,7 @@ function TravelerForm({
         {date("departureDate", true)}
         {text("comingFrom", { max: TRAVELER_LIMITS.place })}
         {text("goingTo", { max: TRAVELER_LIMITS.place })}
-        <Field label="Adulte accompagnant (pour un mineur)" hint="Un mineur (moins de 18 ans à l'arrivée) est rattaché à un adulte du séjour." error={err.guardianId}>
+        <Field label={T.capture.guardian} hint={T.capture.guardianHint} error={err.guardianId}>
           {(p) => (
             <select {...p} name="guardianId" defaultValue={v("guardianId")} className={input}>
               <option value="">—</option>
@@ -202,17 +211,17 @@ function TravelerForm({
           )}
         </Field>
         {!traveler && (
-          <Field label="Photo de la pièce d'identité (facultatif)" hint="L'appareil photo s'ouvre sur un téléphone. JPEG, PNG, WebP ou PDF, 5 Mo au plus. Chiffrée avant d'être enregistrée.">
-            {(p) => <input {...p} name="document" type="file" accept={ACCEPT} capture="environment" className="block w-full text-body file:mr-3 file:h-11 file:rounded-sm file:border file:border-ink file:bg-white file:px-4 file:font-semibold" />}
+          <Field label={T.capture.photo} hint={T.capture.photoHint}>
+            {(p) => <input {...p} name="document" type="file" accept={ACCEPT} capture="environment" className="block w-full text-body file:me-3 file:h-11 file:rounded-sm file:border file:border-ink file:bg-white file:px-4 file:font-semibold" />}
           </Field>
         )}
       </div>
       <div className="flex flex-wrap gap-3">
         <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Enregistrement…" : traveler ? "Enregistrer la fiche" : "Enregistrer le voyageur"}
+          {pending ? T.capture.saving : traveler ? T.capture.saveFiche : T.capture.saveTraveler}
         </Button>
         <Button type="button" variant="outline" disabled={pending} onClick={() => onDone("")}>
-          Annuler
+          {T.capture.cancel}
         </Button>
       </div>
     </form>
@@ -226,7 +235,11 @@ export function TravelerCapture({
   countries,
   canViewDocuments,
   writable,
+  t: T,
+  locale,
 }: {
+  t: Texts;
+  locale: StaffLocale;
   scope: Scope;
   stay: { checkIn: string; checkOut: string; adults: number; children: number; infants: number };
   travelers: CaptureTraveler[];
@@ -267,22 +280,23 @@ export function TravelerCapture({
     <section aria-labelledby="travelers-title" className="space-y-4" data-testid="traveler-capture">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="travelers-title" className="text-title-m font-semibold">
-          Voyageurs ({travelers.length})
+          {fill(T.capture.title, { n: travelers.length })}
         </h2>
         <p className="text-caption text-ink-muted" data-testid="traveler-counts">
-          {recordedAdults} adulte{recordedAdults > 1 ? "s" : ""} enregistré{recordedAdults > 1 ? "s" : ""} sur {stay.adults} annoncé{stay.adults > 1 ? "s" : ""}
-          {stay.children + stay.infants > 0 && ` · ${stay.children + stay.infants} mineur(s) annoncé(s), à enregistrer si besoin`}
+          {plural(T.capture.adultsRecorded, recordedAdults, locale)}
+          {plural(T.capture.announced, stay.adults, locale)}
+          {stay.children + stay.infants > 0 && fill(T.capture.minorsAnnounced, { n: stay.children + stay.infants })}
         </p>
       </div>
       <div aria-live="polite">
         <Notice state={feedback} />
       </div>
-      {travelers.length === 0 && editing !== "new" && <p className="rounded-lg border border-line bg-white p-4 text-ink-muted">Aucun voyageur enregistré.</p>}
+      {travelers.length === 0 && editing !== "new" && <p className="rounded-lg border border-line bg-white p-4 text-ink-muted">{T.capture.none}</p>}
       <ul className="space-y-3">
         {travelers.map((t) =>
           editing === t.id ? (
             <li key={t.id}>
-              <TravelerForm scope={scope} stay={stay} traveler={t} adults={adults} countries={countries} onDone={done} />
+              <TravelerForm T={T} scope={scope} stay={stay} traveler={t} adults={adults} countries={countries} onDone={done} />
             </li>
           ) : (
             <li key={t.id} className={card} data-testid="traveler-row" data-minor={t.isMinor} data-declared={!!t.declaredAt}>
@@ -294,35 +308,35 @@ export function TravelerCapture({
                 <div className="flex flex-wrap gap-1.5 text-caption font-medium">
                   {t.pendingReview && (
                     <span className="rounded-pill bg-[#fff4e5] px-2.5 py-0.5 text-[#8a4b00]" data-testid="traveler-pending-review">
-                      Reçue en ligne — à vérifier
+                      {T.capture.pendingReview}
                     </span>
                   )}
-                  {t.isMinor && <span className="rounded-pill bg-surface-2 px-2.5 py-0.5">Mineur{t.guardianName ? ` · avec ${t.guardianName}` : ""}</span>}
+                  {t.isMinor && <span className="rounded-pill bg-surface-2 px-2.5 py-0.5">{T.capture.minor}{t.guardianName ? fill(T.capture.with, { name: t.guardianName }) : ""}</span>}
                   <span className={`rounded-pill px-2.5 py-0.5 ${t.declaredAt ? "bg-brand-tint text-brand-deep" : "bg-[#fdecea] text-error"}`} data-testid="traveler-declared">
-                    {t.declaredAt ? `Déclaré le ${jjmmaaaa(t.declaredAt)}` : "Non déclaré"}
+                    {t.declaredAt ? fill(T.capture.declaredOn, { date: isolate(jjmmaaaa(t.declaredAt), locale) }) : T.capture.notDeclared}
                   </span>
                 </div>
               </div>
               <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-body sm:grid-cols-2">
                 <div>
-                  <dt className="inline text-ink-muted">Né(e) le </dt>
-                  <dd className="inline">{jjmmaaaa(t.identity.birthDate)}</dd>
+                  <dt className="inline text-ink-muted">{T.capture.born} </dt>
+                  <dd className="inline">{isolate(jjmmaaaa(t.identity.birthDate), locale)}</dd>
                 </div>
                 <div>
-                  <dt className="inline text-ink-muted">Nationalité : </dt>
+                  <dt className="inline text-ink-muted">{T.capture.nationality} </dt>
                   <dd className="inline">{country(t.identity.nationality)}</dd>
                 </div>
                 <div className="sm:col-span-2">
-                  <dt className="inline text-ink-muted">Pièce : </dt>
+                  <dt className="inline text-ink-muted">{T.capture.document} </dt>
                   <dd className="inline">
-                    {t.identity.documentType ? `${DOCUMENT_TYPE_LABEL[t.identity.documentType]} ${t.identity.documentNumber}` : "—"}
+                    {t.identity.documentType ? `${T.docType[t.identity.documentType]} ${t.identity.documentNumber}` : "—"}
                   </dd>
                 </div>
               </dl>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {t.documents.length > 0 && !canViewDocuments && (
                   <span className="text-caption font-medium text-success" data-testid="traveler-documents">
-                    {t.documents.length} photo{t.documents.length > 1 ? "s" : ""} de la pièce enregistrée{t.documents.length > 1 ? "s" : ""}
+                    {plural(T.capture.photos, t.documents.length, locale)}
                   </span>
                 )}
                 {canViewDocuments &&
@@ -336,15 +350,15 @@ export function TravelerCapture({
                         data-testid="traveler-document-link"
                       >
                         <FileText className="size-4" aria-hidden="true" />
-                        Voir la pièce {i + 1}
+                        {fill(T.capture.view, { n: i + 1 })}
                       </a>
                       {writable && (
                         <button
                           type="button"
                           className="grid size-10 place-items-center rounded-sm text-error hover:bg-surface-2"
-                          aria-label={`Supprimer la pièce ${i + 1} de ${travelerName(t.identity)}`}
+                          aria-label={fill(T.capture.deleteDoc, { n: i + 1, name: travelerName(t.identity) })}
                           disabled={pending}
-                          onClick={() => confirm("Supprimer cette photo ?") && run(() => deleteTravelerDocumentAction(scope, d.id))}
+                          onClick={() => confirm(T.capture.confirmDeleteDoc) && run(() => deleteTravelerDocumentAction(scope, d.id))}
                         >
                           <Trash2 className="size-4" aria-hidden="true" />
                         </button>
@@ -356,12 +370,12 @@ export function TravelerCapture({
                 <div className="mt-3 flex flex-wrap gap-2">
                   <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-sm border border-ink bg-white px-4 font-semibold hover:bg-surface-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
                     <Camera className="size-4" aria-hidden="true" />
-                    Photographier la pièce
-                    <input type="file" accept={ACCEPT} capture="environment" className="sr-only" aria-label={`Photo de la pièce de ${travelerName(t.identity)}`} disabled={pending} onChange={(e) => upload(t.id, e.currentTarget)} />
+                    {T.capture.shoot}
+                    <input type="file" accept={ACCEPT} capture="environment" className="sr-only" aria-label={fill(T.capture.photoOf, { name: travelerName(t.identity) })} disabled={pending} onChange={(e) => upload(t.id, e.currentTarget)} />
                   </label>
                   <Button type="button" variant="outline" size="sm" onClick={() => setEditing(t.id)} disabled={pending}>
                     <Pencil className="size-4" aria-hidden="true" />
-                    Modifier
+                    {T.capture.edit}
                   </Button>
                   <Button
                     type="button"
@@ -369,10 +383,10 @@ export function TravelerCapture({
                     size="sm"
                     className="text-error"
                     disabled={pending}
-                    onClick={() => confirm(`Supprimer la fiche de ${travelerName(t.identity)} ?`) && run(() => deleteTravelerAction(scope, t.id))}
+                    onClick={() => confirm(fill(T.capture.confirmDelete, { name: travelerName(t.identity) })) && run(() => deleteTravelerAction(scope, t.id))}
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
-                    Supprimer
+                    {T.capture.delete}
                   </Button>
                 </div>
               )}
@@ -382,11 +396,11 @@ export function TravelerCapture({
       </ul>
       {writable &&
         (editing === "new" ? (
-          <TravelerForm scope={scope} stay={stay} traveler={null} adults={adults} countries={countries} onDone={done} />
+          <TravelerForm T={T} scope={scope} stay={stay} traveler={null} adults={adults} countries={countries} onDone={done} />
         ) : (
           <Button type="button" variant="primary" onClick={() => setEditing("new")} disabled={pending}>
             <Plus className="size-4" aria-hidden="true" />
-            Ajouter un voyageur
+            {T.capture.addTraveler}
           </Button>
         ))}
     </section>

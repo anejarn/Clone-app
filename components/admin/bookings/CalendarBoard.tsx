@@ -4,22 +4,33 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { SOURCE_LABEL, SOURCE_SHORT, sourceStyle } from "@/lib/admin/booking-sources";
+import { sourceStyle } from "@/lib/admin/booking-sources";
 import { addDays, barLayout, daysBetween, isWeekend, monthGroups, parseDay, weekdayShort, type BarLayout } from "@/lib/admin/calendar";
 import { cn } from "@/lib/cn";
-import { formatDate, pluralize } from "@/lib/format";
+import type { StaffLocale, StaffMessages } from "@/lib/i18n/staff";
+import { dateText, fill, plural, staffIntl } from "@/lib/i18n/staff/text";
 import type { CalendarListing, StaffBookingView } from "@/lib/server/admin/bookings";
-import { BookingDetail, bookingTitle } from "./BookingDetail";
+import { BookingDetail, bookingTitle, type BookingTexts } from "./BookingDetail";
 import { SourceSwatch } from "./SourceBadge";
 
 /** Width of a night column and of the listing names, in px. */
 const CELL = 40;
 const LABEL_W = 232;
 
-const fmt = (s: string) => formatDate(parseDay(s)!);
+/** The board's texts in the member's language (lib/i18n/staff `calendar`, `bookings`), passed by the page. */
+export type CalendarTexts = { calendar: StaffMessages["calendar"]; booking: BookingTexts; sourceShort: StaffMessages["bookings"]["sourceShort"] };
+type Ctx = { t: CalendarTexts; locale: StaffLocale };
 
-function barLabel(e: StaffBookingView) {
-  return `${SOURCE_LABEL[e.source]} · ${bookingTitle(e)} · du ${fmt(e.checkIn)} au ${fmt(e.checkOut)} (${pluralize(e.nights, "nuit", "nuits")})`;
+const fmt = (s: string, locale: StaffLocale) => dateText(parseDay(s)!, locale);
+
+function barLabel(e: StaffBookingView, { t, locale }: Ctx) {
+  return fill(t.calendar.barLabel, {
+    source: t.booking.source[e.source],
+    title: bookingTitle(e, t.booking),
+    from: fmt(e.checkIn, locale),
+    to: fmt(e.checkOut, locale),
+    nights: plural(t.booking.nights, e.nights, locale),
+  });
 }
 
 /**
@@ -34,7 +45,11 @@ export function CalendarBoard({
   span,
   today,
   canWrite,
+  t,
+  locale,
 }: {
+  t: CalendarTexts;
+  locale: StaffLocale;
   listings: CalendarListing[];
   entries: StaffBookingView[];
   /** yyyy-MM-dd of the first night shown. */
@@ -61,34 +76,37 @@ export function CalendarBoard({
     return m;
   }, [entries, win]);
   const todayCol = daysBetween(win.start, parseDay(today)!);
+  const ctx: Ctx = { t, locale };
 
   return (
     <>
-      <Timeline listings={listings} byListing={byListing} days={win.days} todayCol={todayCol} onOpen={setSelected} />
-      <Agenda listings={listings} byListing={byListing} onOpen={setSelected} />
+      <Timeline ctx={ctx} listings={listings} byListing={byListing} days={win.days} todayCol={todayCol} onOpen={setSelected} />
+      <Agenda ctx={ctx} listings={listings} byListing={byListing} onOpen={setSelected} />
       <Dialog.Root open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
           <Dialog.Content
             aria-describedby={undefined}
             data-testid="booking-panel"
+            dir={locale === "ar" ? "rtl" : "ltr"}
+            lang={locale}
             className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-lg bg-white p-5 shadow-modal outline-none md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[440px] md:rounded-none md:p-6"
           >
             {selected && (
               <>
                 <div className="mb-4 flex items-start justify-between gap-3">
-                  <Dialog.Title className="text-title-s font-semibold">{bookingTitle(selected)}</Dialog.Title>
-                  <Dialog.Close className="grid size-9 shrink-0 place-items-center rounded-full border border-line bg-white hover:bg-surface-2" aria-label="Fermer">
+                  <Dialog.Title className="text-title-s font-semibold">{bookingTitle(selected, t.booking)}</Dialog.Title>
+                  <Dialog.Close className="grid size-9 shrink-0 place-items-center rounded-full border border-line bg-white hover:bg-surface-2" aria-label={t.calendar.close}>
                     <X className="size-4" aria-hidden="true" />
                   </Dialog.Close>
                 </div>
-                <BookingDetail booking={selected} />
+                <BookingDetail booking={selected} t={t.booking} locale={locale} />
                 <div className="mt-6 flex flex-col gap-2 sm:flex-row">
                   <Link
                     href={`/admin/reservations/${selected.id}`}
                     className="inline-flex h-11 items-center justify-center rounded-sm bg-ink px-5 font-semibold text-white hover:bg-black"
                   >
-                    {canWrite ? "Ouvrir pour modifier ou annuler" : "Ouvrir la fiche"}
+                    {canWrite ? t.calendar.openEdit : t.calendar.openSheet}
                   </Link>
                 </div>
               </>
@@ -103,12 +121,14 @@ export function CalendarBoard({
 type Rows = Map<string, { entry: StaffBookingView; bar: BarLayout }[]>;
 
 function Timeline({
+  ctx,
   listings,
   byListing,
   days,
   todayCol,
   onOpen,
 }: {
+  ctx: Ctx;
   listings: CalendarListing[];
   byListing: Rows;
   days: Date[];
@@ -116,15 +136,17 @@ function Timeline({
   onOpen: (e: StaffBookingView) => void;
 }) {
   const width = LABEL_W + days.length * CELL;
+  const { t, locale } = ctx;
   return (
-    <div className="hidden overflow-hidden rounded-lg border border-line bg-white md:block" data-testid="calendar-grid">
-      <div className="overflow-x-auto" role="region" aria-label="Calendrier de tous les biens, une ligne par bien" tabIndex={0}>
+    // A timeline reads from the earliest night on the left in every language (the grid is laid out in px from the left).
+    <div dir="ltr" className="hidden overflow-hidden rounded-lg border border-line bg-white md:block" data-testid="calendar-grid">
+      <div className="overflow-x-auto" role="region" aria-label={t.calendar.gridLabel} tabIndex={0}>
         <div style={{ width }} className="relative">
           {/* Month and day headers. */}
           <div className="sticky top-0 z-20 border-b border-line bg-white">
             <div className="flex">
               <div style={{ width: LABEL_W }} className="sticky left-0 z-10 shrink-0 bg-white" />
-              {monthGroups(days).map((m, i) => (
+              {monthGroups(days, staffIntl(locale)).map((m, i) => (
                 <div key={i} style={{ width: m.span * CELL }} className="truncate border-l border-line-soft px-2 pt-2 text-caption font-semibold capitalize">
                   {m.label}
                 </div>
@@ -132,7 +154,7 @@ function Timeline({
             </div>
             <div className="flex">
               <div style={{ width: LABEL_W }} className="sticky left-0 z-10 flex shrink-0 items-end bg-white px-3 pb-1 text-micro font-medium text-ink-muted">
-                Bien
+                {t.calendar.property}
               </div>
               {days.map((d, i) => (
                 <div
@@ -144,9 +166,9 @@ function Timeline({
                     i === todayCol && "bg-brand text-white",
                   )}
                   aria-current={i === todayCol ? "date" : undefined}
-                  title={formatDate(d)}
+                  title={dateText(d, locale)}
                 >
-                  <span className={i === todayCol ? "" : "text-ink-muted"}>{weekdayShort(d).replace(".", "")}</span>
+                  <span className={i === todayCol ? "" : "text-ink-muted"}>{weekdayShort(d, staffIntl(locale)).replace(".", "")}</span>
                   <span className="font-semibold">{d.getUTCDate()}</span>
                 </div>
               ))}
@@ -154,7 +176,7 @@ function Timeline({
           </div>
 
           {listings.length === 0 ? (
-            <p className="p-5 text-ink-muted">Aucun bien ne correspond à ces critères.</p>
+            <p className="p-5 text-ink-muted">{t.calendar.noProperty}</p>
           ) : (
             <ul className="relative">
               {/* Weekend and today columns, behind the rows. */}
@@ -172,7 +194,7 @@ function Timeline({
                 const bars = byListing.get(l.id) ?? [];
                 return (
                   <li key={l.id} className="relative flex border-b border-line-soft last:border-b-0" data-testid="calendar-row" data-listing={l.id}>
-                    <div style={{ width: LABEL_W }} className="sticky left-0 z-10 shrink-0 border-r border-line bg-white px-3 py-1.5">
+                    <div style={{ width: LABEL_W }} dir={locale === "ar" ? "rtl" : "ltr"} className="sticky left-0 z-10 shrink-0 border-r border-line bg-white px-3 py-1.5">
                       <p className="truncate text-caption font-semibold" title={l.title}>
                         {l.title}
                       </p>
@@ -193,8 +215,8 @@ function Timeline({
                             key={e.id}
                             type="button"
                             onClick={() => onOpen(e)}
-                            aria-label={barLabel(e)}
-                            title={barLabel(e)}
+                            aria-label={barLabel(e, ctx)}
+                            title={barLabel(e, ctx)}
                             data-testid="calendar-bar"
                             data-source={e.source}
                             data-booking={e.id}
@@ -207,7 +229,7 @@ function Timeline({
                             style={{ left: bar.col * CELL + (bar.clippedStart ? 0 : 3), width: bar.span * CELL - (bar.clippedStart ? 0 : 3) - (bar.clippedEnd ? 0 : 3), background: s.background, color: s.color, borderColor: s.border }}
                           >
                             <span className="truncate">
-                              {bar.span > 1 ? `${SOURCE_SHORT[e.source]} · ${e.source === "OWNER" ? "bloqué" : (e.guestName ?? "voyageur")}` : SOURCE_SHORT[e.source].slice(0, 3)}
+                              {bar.span > 1 ? `${t.sourceShort[e.source]} · ${e.source === "OWNER" ? t.calendar.blocked : (e.guestName ?? t.calendar.guest)}` : t.sourceShort[e.source].slice(0, 3)}
                             </span>
                           </button>
                         );
@@ -224,23 +246,25 @@ function Timeline({
   );
 }
 
-function Agenda({ listings, byListing, onOpen }: { listings: CalendarListing[]; byListing: Rows; onOpen: (e: StaffBookingView) => void }) {
+function Agenda({ ctx, listings, byListing, onOpen }: { ctx: Ctx; listings: CalendarListing[]; byListing: Rows; onOpen: (e: StaffBookingView) => void }) {
+  const { t, locale } = ctx;
+  const c = t.calendar;
   const [showFree, setShowFree] = useState(false);
   const busy = listings.filter((l) => byListing.has(l.id));
   const shown = showFree ? listings : busy;
   return (
-    <section className="md:hidden" data-testid="calendar-agenda" aria-label="Agenda par bien">
+    <section className="md:hidden" data-testid="calendar-agenda" aria-label={c.agendaLabel}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-ink-muted" data-testid="agenda-summary">
-          {pluralize(busy.length, "bien occupé", "biens occupés")} · {pluralize(listings.length - busy.length, "libre", "libres")}
+          {plural(c.busy, busy.length, locale)} · {plural(c.free, listings.length - busy.length, locale)}
         </p>
         <label className="flex items-center gap-2 text-caption">
           <input type="checkbox" checked={showFree} onChange={(e) => setShowFree(e.target.checked)} className="size-4 accent-brand" />
-          Afficher les biens libres
+          {c.showFree}
         </label>
       </div>
       {shown.length === 0 ? (
-        <p className="rounded-lg border border-line bg-white p-4 text-ink-muted">Aucune réservation ni blocage sur la période.</p>
+        <p className="rounded-lg border border-line bg-white p-4 text-ink-muted">{c.noneOnPeriod}</p>
       ) : (
         <ul className="space-y-3">
           {shown.map((l) => {
@@ -252,7 +276,7 @@ function Agenda({ listings, byListing, onOpen }: { listings: CalendarListing[]; 
                   <span className="block text-caption text-ink-muted">{l.placeName}</span>
                 </h3>
                 {items.length === 0 ? (
-                  <p className="px-4 py-3 text-caption text-ink-muted">Libre sur toute la période.</p>
+                  <p className="px-4 py-3 text-caption text-ink-muted">{c.freeAll}</p>
                 ) : (
                   <ul className="divide-y divide-line-soft">
                     {items.map(({ entry: e }) => (
@@ -260,16 +284,16 @@ function Agenda({ listings, byListing, onOpen }: { listings: CalendarListing[]; 
                         <button
                           type="button"
                           onClick={() => onOpen(e)}
-                          aria-label={barLabel(e)}
+                          aria-label={barLabel(e, ctx)}
                           data-testid="agenda-item"
                           data-source={e.source}
-                          className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2"
+                          className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-surface-2"
                         >
                           <SourceSwatch source={e.source} className="h-9 w-2" />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-medium">{bookingTitle(e)}</span>
+                            <span className="block truncate font-medium">{bookingTitle(e, t.booking)}</span>
                             <span className="block text-caption text-ink-muted">
-                              {SOURCE_LABEL[e.source]} · {fmt(e.checkIn)} → {fmt(e.checkOut)} · {pluralize(e.nights, "nuit", "nuits")}
+                              {t.booking.source[e.source]} · {fmt(e.checkIn, locale)} {locale === "ar" ? "←" : "→"} {fmt(e.checkOut, locale)} · {plural(t.booking.nights, e.nights, locale)}
                             </span>
                           </span>
                         </button>

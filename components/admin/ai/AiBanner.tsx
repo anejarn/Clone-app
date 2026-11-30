@@ -18,12 +18,15 @@ export function AiNotConfiguredBanner({ compact = false }: { compact?: boolean }
 }
 
 /** Why a feature isn't offered, with the way to the settings. */
-export function AiUnavailableNote({ reason }: { reason: "NOT_CONFIGURED" | "NOTICE" | "OFF" }) {
+const NOTE_FR = { notConfigured: "IA non configurée (clé DEEPSEEK_API_KEY absente du serveur).", off: "IA désactivée pour cette fonction.", settings: "Paramètres → IA" };
+
+/** `t`: the member's texts (lib/i18n/staff `listings.ai.note`) on a translated page; French otherwise. */
+export function AiUnavailableNote({ reason, t = NOTE_FR }: { reason: "NOT_CONFIGURED" | "NOTICE" | "OFF"; t?: typeof NOTE_FR }) {
   return (
     <p className="text-caption text-ink-muted" data-testid={reason === "NOT_CONFIGURED" ? "ai-not-configured" : "ai-off"}>
-      {reason === "NOT_CONFIGURED" ? "IA non configurée (clé DEEPSEEK_API_KEY absente du serveur)." : "IA désactivée pour cette fonction."}{" "}
+      {reason === "NOT_CONFIGURED" ? t.notConfigured : t.off}{" "}
       <Link href="/admin/parametres/ia" className="underline underline-offset-2">
-        Paramètres → IA
+        {t.settings}
       </Link>
     </p>
   );

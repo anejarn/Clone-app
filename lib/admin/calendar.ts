@@ -99,13 +99,13 @@ const weekdayFmt = new Intl.DateTimeFormat("fr-FR", { weekday: "short", timeZone
 const monthFmt = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
 
 /** "lun." … "dim." (day header). */
-export function weekdayShort(d: Date): string {
-  return weekdayFmt.format(d);
+export function weekdayShort(d: Date, intl?: string): string {
+  return (intl ? new Intl.DateTimeFormat(intl, { weekday: "short", timeZone: "UTC" }) : weekdayFmt).format(d);
 }
 
 /** "octobre 2026" (month header). */
-export function monthLabel(d: Date): string {
-  return monthFmt.format(d);
+export function monthLabel(d: Date, intl?: string): string {
+  return (intl ? new Intl.DateTimeFormat(intl, { month: "long", year: "numeric", timeZone: "UTC", numberingSystem: "latn" }) : monthFmt).format(d);
 }
 
 /** Saturday or Sunday (shaded columns). */
@@ -115,13 +115,13 @@ export function isWeekend(d: Date): boolean {
 }
 
 /** Month groups of the header: label and how many columns they cover. */
-export function monthGroups(days: Date[]): { label: string; span: number }[] {
+export function monthGroups(days: Date[], intl?: string): { label: string; span: number }[] {
   const out: { label: string; span: number; key: string }[] = [];
   for (const d of days) {
     const key = `${d.getUTCFullYear()}-${d.getUTCMonth()}`;
     const last = out[out.length - 1];
     if (last?.key === key) last.span += 1;
-    else out.push({ key, label: monthLabel(d), span: 1 });
+    else out.push({ key, label: monthLabel(d, intl), span: 1 });
   }
   return out.map(({ label, span }) => ({ label, span }));
 }

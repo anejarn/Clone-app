@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useActionState, useId, useRef, useState, type ReactNode } from "react";
 import type { FormState } from "@/app/admin/biens/actions";
 import { Button } from "@/components/ui/Button";
-import { LIMITS, MANAGEMENT_TYPE_LABEL, type FieldErrors, type FormValues, type ListingFieldName } from "@/lib/admin/listing-form";
-import { PROPERTY_TYPE_LABEL } from "@/lib/labels";
+import { LIMITS, type FieldErrors, type FormValues, type ListingFieldName } from "@/lib/admin/listing-form";
+import type { StaffLocale, StaffMessages } from "@/lib/i18n/staff";
 
 export interface ListingFormOptions {
   owners: { id: string; name: string; email: string }[];
@@ -28,7 +28,12 @@ export function ListingForm({
   initial,
   mode,
   cancelHref,
+  t,
+  locale,
 }: {
+  /** The form's texts in the member's language (lib/i18n/staff `listings`), passed by the page. */
+  t: StaffMessages["listings"];
+  locale: StaffLocale;
   action: (prev: FormState, form: FormData) => Promise<FormState>;
   options: ListingFormOptions;
   initial: FormValues;
@@ -36,6 +41,9 @@ export function ListingForm({
   cancelHref: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
+  const f = t.form;
+  /** Decimal comma in French and Arabic, point in English, for the typed coordinates. */
+  const coord = (n: number) => (locale === "en" ? String(n) : String(n).replace(".", ","));
   const values = (state.values as FormValues | undefined) ?? initial;
   const errors: FieldErrors = state.fieldErrors ?? {};
   const [management, setManagement] = useState(String(values.managementType ?? "MANAGED"));
@@ -54,7 +62,7 @@ export function ListingForm({
         <div id="form-error" role="alert" className="rounded-lg border border-error bg-[#fdecea] p-4 text-error">
           <p className="font-semibold">{state.error}</p>
           {Object.keys(errors).length > 0 && (
-            <ul className="mt-2 list-disc pl-5">
+            <ul className="mt-2 list-disc ps-5">
               {Object.entries(errors).map(([k, m]) => (
                 <li key={k}>{m}</li>
               ))}
@@ -65,15 +73,15 @@ export function ListingForm({
 
       {/* React resets the form after each answer; the fields then take the values sent back (defaultValue). */}
       <div className="space-y-6">
-        <Section title="Description">
-          <Field name="title" label="Titre" error={errors.title} className="sm:col-span-2">
+        <Section title={f.description}>
+          <Field name="title" label={f.title} error={errors.title} className="sm:col-span-2">
             {(p) => <input {...p} name="title" required maxLength={LIMITS.title} defaultValue={v("title")} className={input} />}
           </Field>
-          <Field name="propertyType" label="Type de logement" error={errors.propertyType}>
+          <Field name="propertyType" label={f.propertyType} error={errors.propertyType}>
             {(p) => (
               <select {...p} name="propertyType" required defaultValue={v("propertyType")} className={input}>
-                <option value="">Choisir…</option>
-                {Object.entries(PROPERTY_TYPE_LABEL).map(([k, label]) => (
+                <option value="">{f.choose}</option>
+                {Object.entries(t.propertyType).map(([k, label]) => (
                   <option key={k} value={k}>
                     {label}
                   </option>
@@ -81,34 +89,34 @@ export function ListingForm({
               </select>
             )}
           </Field>
-          <Field name="description" label="Description" error={errors.description} className="sm:col-span-2">
+          <Field name="description" label={f.description} error={errors.description} className="sm:col-span-2">
             {(p) => <textarea {...p} name="description" required rows={5} maxLength={LIMITS.description} defaultValue={v("description")} className={area} />}
           </Field>
         </Section>
 
-        <Section title="Capacité">
-          <Field name="maxGuests" label="Voyageurs" error={errors.maxGuests}>
+        <Section title={f.capacity}>
+          <Field name="maxGuests" label={f.guests} error={errors.maxGuests}>
             {(p) => <input {...p} name="maxGuests" inputMode="numeric" required defaultValue={v("maxGuests")} className={input} />}
           </Field>
-          <Field name="bedrooms" label="Chambres" error={errors.bedrooms}>
+          <Field name="bedrooms" label={f.bedrooms} error={errors.bedrooms}>
             {(p) => <input {...p} name="bedrooms" inputMode="numeric" required defaultValue={v("bedrooms")} className={input} />}
           </Field>
-          <Field name="beds" label="Lits" error={errors.beds}>
+          <Field name="beds" label={f.beds} error={errors.beds}>
             {(p) => <input {...p} name="beds" inputMode="numeric" required defaultValue={v("beds")} className={input} />}
           </Field>
-          <Field name="bathrooms" label="Salles de bain" hint="Demi possible : 1,5" error={errors.bathrooms}>
+          <Field name="bathrooms" label={f.bathrooms} hint={f.bathroomsHint} error={errors.bathrooms}>
             {(p) => <input {...p} name="bathrooms" inputMode="decimal" required defaultValue={v("bathrooms")} className={input} />}
           </Field>
         </Section>
 
-        <Section title="Adresse et carte" intro="L'adresse exacte reste interne (équipe, guide d'accueil) : le site public n'affiche que le quartier.">
-          <Field name="address" label="Adresse" error={errors.address} className="sm:col-span-2">
+        <Section title={f.addressSection} intro={f.addressIntro}>
+          <Field name="address" label={f.address} error={errors.address} className="sm:col-span-2">
             {(p) => <input {...p} name="address" required maxLength={LIMITS.address} autoComplete="street-address" defaultValue={v("address")} className={input} />}
           </Field>
-          <Field name="city" label="Ville" error={errors.city}>
+          <Field name="city" label={f.city} error={errors.city}>
             {(p) => <input {...p} name="city" required maxLength={LIMITS.city} defaultValue={v("city")} className={input} />}
           </Field>
-          <Field name="placeId" label="Quartier" error={errors.placeId}>
+          <Field name="placeId" label={f.place} error={errors.placeId}>
             {(p) => (
               <select
                 {...p}
@@ -120,12 +128,12 @@ export function ListingForm({
                   // A new neighbourhood pre-fills the coordinates with its centre, when none are typed yet.
                   const place = options.places.find((x) => x.id === e.target.value);
                   if (place && lat.current && lng.current && !lat.current.value && !lng.current.value) {
-                    lat.current.value = String(place.lat).replace(".", ",");
-                    lng.current.value = String(place.lng).replace(".", ",");
+                    lat.current.value = coord(place.lat);
+                    lng.current.value = coord(place.lng);
                   }
                 }}
               >
-                <option value="">Choisir…</option>
+                <option value="">{f.choose}</option>
                 {options.places.map((pl) => (
                   <option key={pl.id} value={pl.id}>
                     {pl.name}
@@ -134,16 +142,16 @@ export function ListingForm({
               </select>
             )}
           </Field>
-          <Field name="lat" label="Latitude" hint="Ex. 31,6295" error={errors.lat}>
+          <Field name="lat" label={f.lat} hint={f.latHint} error={errors.lat}>
             {(p) => <input {...p} ref={lat} name="lat" inputMode="decimal" required defaultValue={v("lat")} className={input} />}
           </Field>
-          <Field name="lng" label="Longitude" hint="Ex. -8,0083" error={errors.lng}>
+          <Field name="lng" label={f.lng} hint={f.lngHint} error={errors.lng}>
             {(p) => <input {...p} ref={lng} name="lng" inputMode="decimal" required defaultValue={v("lng")} className={input} />}
           </Field>
         </Section>
 
         <fieldset className="rounded-lg border border-line bg-white p-4 md:p-6">
-          <legend className="px-1 text-title-s font-semibold">Équipements</legend>
+          <legend className="px-1 text-title-s font-semibold">{f.amenities}</legend>
           {errors.amenityIds && <p className="mt-1 text-error">{errors.amenityIds}</p>}
           <div className="mt-2 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {groups.map((g) => (
@@ -166,23 +174,23 @@ export function ListingForm({
           </div>
         </fieldset>
 
-        <Section title="Règlement intérieur">
-          <Field name="houseRules" label="Règles de la maison" hint="Une règle par ligne : arrivée, départ, bruit, fêtes, tabac…" error={errors.houseRules} className="sm:col-span-2">
+        <Section title={f.houseRulesSection}>
+          <Field name="houseRules" label={f.houseRules} hint={f.houseRulesHint} error={errors.houseRules} className="sm:col-span-2">
             {(p) => <textarea {...p} name="houseRules" rows={4} maxLength={LIMITS.houseRules} defaultValue={v("houseRules")} className={area} />}
           </Field>
         </Section>
 
-        <Section title="Propriétaire et gestion">
+        <Section title={f.ownerSection}>
           <Field
             name="ownerId"
-            label="Propriétaire"
+            label={f.owner}
             error={errors.ownerId}
-            hint={options.owners.length === 0 ? "Aucun compte propriétaire dans l'organisation : créez-en un d'abord (Utilisateurs)." : undefined}
+            hint={options.owners.length === 0 ? f.noOwner : undefined}
             className="sm:col-span-2"
           >
             {(p) => (
               <select {...p} name="ownerId" required defaultValue={v("ownerId")} className={input}>
-                <option value="">Choisir…</option>
+                <option value="">{f.choose}</option>
                 {options.owners.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.name} ({o.email})
@@ -192,19 +200,19 @@ export function ListingForm({
             )}
           </Field>
           <fieldset className="sm:col-span-2">
-            <legend className="mb-1 text-micro font-medium">Type de gestion</legend>
+            <legend className="mb-1 text-micro font-medium">{f.managementType}</legend>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
-              {(["MANAGED", "SUBLEASE"] as const).map((t) => (
-                <label key={t} className="flex items-center gap-2">
+              {(["MANAGED", "SUBLEASE"] as const).map((m) => (
+                <label key={m} className="flex items-center gap-2">
                   <input
                     type="radio"
                     name="managementType"
-                    value={t}
-                    checked={management === t}
-                    onChange={() => setManagement(t)}
+                    value={m}
+                    checked={management === m}
+                    onChange={() => setManagement(m)}
                     className="size-4 accent-brand"
                   />
-                  {MANAGEMENT_TYPE_LABEL[t]}
+                  {t.management[m]}
                 </label>
               ))}
             </div>
@@ -212,12 +220,12 @@ export function ListingForm({
           </fieldset>
           <Field
             name="commission"
-            label="Commission Sigma (%)"
+            label={f.commission}
             error={errors.commission}
             hint={
               management === "SUBLEASE"
-                ? "Sous-location : pas de commission. Sigma perçoit les revenus et verse un loyer au propriétaire."
-                : "Part des revenus locatifs, ex. 20 ou 17,5."
+                ? f.subleaseHint
+                : f.commissionHint
             }
           >
             {(p) =>
@@ -230,23 +238,23 @@ export function ListingForm({
           </Field>
         </Section>
 
-        <Section title="Autorisation loi 80-14" intro="Laissez vide tant que la demande est en cours. Une alerte apparaît 60 jours avant l'expiration.">
-          <Field name="licenseNumber" label="Numéro d'autorisation" error={errors.licenseNumber}>
+        <Section title={f.licenseSection} intro={f.licenseIntro}>
+          <Field name="licenseNumber" label={f.licenseNumber} error={errors.licenseNumber}>
             {(p) => <input {...p} name="licenseNumber" maxLength={LIMITS.licenseNumber} defaultValue={v("licenseNumber")} className={input} />}
           </Field>
-          <Field name="licenseExpiresAt" label="Date d'expiration" error={errors.licenseExpiresAt}>
+          <Field name="licenseExpiresAt" label={f.licenseExpiresAt} error={errors.licenseExpiresAt}>
             {(p) => <input {...p} type="date" name="licenseExpiresAt" defaultValue={v("licenseExpiresAt")} className={input} />}
           </Field>
         </Section>
 
-        <Section title="Prix et séjour" intro="Montants en dirhams (MAD). Les prix par saison et par événement viennent avec la section Prix.">
-          <Field name="price" label="Prix par nuit (MAD)" error={errors.price}>
+        <Section title={f.priceSection} intro={f.priceIntro}>
+          <Field name="price" label={f.price} error={errors.price}>
             {(p) => <input {...p} name="price" inputMode="decimal" required defaultValue={v("price")} className={input} />}
           </Field>
-          <Field name="cleaningFee" label="Frais de ménage (MAD)" error={errors.cleaningFee}>
+          <Field name="cleaningFee" label={f.cleaningFee} error={errors.cleaningFee}>
             {(p) => <input {...p} name="cleaningFee" inputMode="decimal" defaultValue={v("cleaningFee")} className={input} />}
           </Field>
-          <Field name="minNights" label="Séjour minimum (nuits)" error={errors.minNights}>
+          <Field name="minNights" label={f.minNights} error={errors.minNights}>
             {(p) => <input {...p} name="minNights" inputMode="numeric" required defaultValue={v("minNights")} className={input} />}
           </Field>
         </Section>
@@ -255,12 +263,12 @@ export function ListingForm({
           <input type="hidden" name="status" value="DRAFT" />
         ) : (
           <fieldset className="rounded-lg border border-line bg-white p-4 md:p-6">
-            <legend className="px-1 text-title-s font-semibold">Publication</legend>
+            <legend className="px-1 text-title-s font-semibold">{f.publication}</legend>
             <div className="mt-1 flex flex-wrap gap-x-6 gap-y-2">
               {(
                 [
-                  ["DRAFT", "Brouillon (invisible sur le site)"],
-                  ["PUBLISHED", "Publié sur le site"],
+                  ["DRAFT", f.draft],
+                  ["PUBLISHED", f.published],
                 ] as const
               ).map(([s, label]) => (
                 <label key={s} className="flex items-center gap-2">
@@ -274,13 +282,13 @@ export function ListingForm({
         )}
       </div>
 
-      {mode === "create" && <p className="text-ink-muted">Le bien est créé en brouillon : ajoutez ensuite les photos, puis publiez-le.</p>}
+      {mode === "create" && <p className="text-ink-muted">{f.createdAsDraft}</p>}
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Link href={cancelHref} className="inline-flex h-12 items-center justify-center rounded-sm px-6 font-semibold underline underline-offset-2">
-          Annuler
+          {f.cancel}
         </Link>
         <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Enregistrement…" : mode === "create" ? "Créer le bien" : "Enregistrer"}
+          {pending ? f.saving : mode === "create" ? f.create : f.save}
         </Button>
       </div>
     </form>
