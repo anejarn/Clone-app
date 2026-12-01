@@ -66,6 +66,10 @@ import { db } from "./db";
  * assigned in the partner's space (service_request.sent, via PORTAL), accepted, refused (reason's length only) and
  * done by the partner (actor = the partner's account), the guest's phone shared with the partner or not, the partner's
  * price marked paid or taken back — each with the partner's id in details, for the partner's page.
+ * V2-5, syndic (lib/server/syndic/): every write of a copropriété (setup, budget, calls, payments and their
+ * cancellation with the reason's length, reminders, supplier invoices, tickets, assemblies, convocations, closing) and
+ * each vote cast (actor = the copropriétaire's account; lot, resolution and choice — a vote is never changed), with the
+ * copropriété's id in details (coproprieteId).
  * Lot 13, AI (lib/server/ai/): the AI settings (switches, quotas, model, notice given or withdrawn), listing drafts
  * created, accepted (edited or not, French = the fiche changed) and rejected, a ticket created from a message's
  * suggestion. Every AI request itself is in ai_usage (kind, who, target, tokens, cost, redactions — never a text).
@@ -271,13 +275,45 @@ export type AuditAction =
   | "ai.listing_draft_accepted"
   | "listing.translations_updated"
   | "ai.listing_draft_rejected"
-  | "ai.ticket_from_message";
+  | "ai.ticket_from_message"
+  | "syndic.copropriete_created"
+  | "syndic.settings_updated"
+  | "syndic.building_added"
+  | "syndic.lot_saved"
+  | "syndic.lot_deleted"
+  | "syndic.key_saved"
+  | "syndic.tantiemes_set"
+  | "syndic.owner_saved"
+  | "syndic.ownership_set"
+  | "syndic.coowner_linked"
+  | "syndic.budget_created"
+  | "syndic.budget_line_added"
+  | "syndic.budget_line_deleted"
+  | "syndic.budget_adopted"
+  | "syndic.call_issued"
+  | "syndic.year_closed"
+  | "syndic.payment_recorded"
+  | "syndic.payment_cancelled"
+  | "syndic.reminder_sent"
+  | "syndic.invoice_added"
+  | "syndic.invoice_paid"
+  | "syndic.invoice_deleted"
+  | "syndic.ticket_created"
+  | "syndic.ticket_updated"
+  | "syndic.assembly_created"
+  | "syndic.resolution_added"
+  | "syndic.resolution_deleted"
+  | "syndic.assembly_document_added"
+  | "syndic.assembly_convened"
+  | "syndic.vote_cast"
+  | "syndic.assembly_closed"
+  | "syndic.assembly_cancelled";
 
 export interface AuditEntry {
   organizationId: string;
   actorId: string | null;
   action: AuditAction;
-  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score" | "revenue_event";
+  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score" | "revenue_event" | "copropriete" | "copro_lot" | "copro_owner" | "copro_key" | "copro_budget" | "copro_call" | "copro_payment" | "copro_reminder" | "copro_invoice" | "copro_ticket" | "copro_assembly" | "copro_vote";
   targetId: string;
   details?: Prisma.InputJsonObject;
 }

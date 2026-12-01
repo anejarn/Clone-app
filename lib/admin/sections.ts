@@ -44,6 +44,8 @@ export type AdminPath =
   | "/admin/avis"
   | "/admin/voyageurs-signales"
   | "/admin/finances"
+  | "/admin/syndic"
+  | "/admin/syndic/tickets"
   | "/admin/utilisateurs"
   | "/admin/parametres"
   | "/admin/securite";
@@ -98,6 +100,11 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   // Finances (Lot 6): split of every booking, expenses and receipts, monthly overview by home and owner, closing,
   // journal and accounting export. Associés only (agents never see an amount).
   { href: "/admin/finances", label: "Finances", roles: ["ADMIN"], ready: true, nav: true },
+  // V2-5, syndic de copropriété: copropriétés, lots and tantièmes, budgets, calls, payments, invoices, assemblies — the
+  // copropriétés' accounts, kept apart from Sigma's finances. Associés only. The common-area tickets: associés see them
+  // all, an agent those assigned to them.
+  { href: "/admin/syndic", label: "Syndic", roles: ["ADMIN"], ready: true, nav: true },
+  { href: "/admin/syndic/tickets", label: "Parties communes", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
   { href: "/admin/utilisateurs", label: "Utilisateurs", roles: ["ADMIN"], ready: true, nav: true },
   // Organization settings: taxe de séjour rates and exemptions, retention of identity data.
   { href: "/admin/parametres", label: "Paramètres", roles: ["ADMIN"], ready: true, nav: true },
@@ -137,6 +144,10 @@ export const DECLARATIONS_PATH: AdminPath = "/admin/declarations";
 export const SETTINGS_PATH: AdminPath = "/admin/parametres";
 /** Synchronisation with the platforms: « Synchroniser maintenant », conflicts (Lot 7). */
 export const SYNC_PATH: AdminPath = "/admin/synchronisation";
+
+/** V2-5: the syndic (associés) and the common-area tickets (associés and the agents they are assigned to). */
+export const SYNDIC_PATH: AdminPath = "/admin/syndic";
+export const SYNDIC_TICKETS_PATH: AdminPath = "/admin/syndic/tickets";
 
 /** Finances (Lot 6): every page, action and export of the section, and a booking's split on its page. */
 export const FINANCES_PATH: AdminPath = "/admin/finances";

@@ -140,6 +140,23 @@ export async function requirePartnerAction(opts: Pick<AccessOptions, "headers"> 
   return asPartner(enforceAsError(await checkAccess(["PARTNER"], opts)));
 }
 
+/** The copropriétaires' portal (/copropriete, V2-5). */
+export const COOWNER_PORTAL_PATH = "/copropriete";
+
+/**
+ * A page of the copropriétaires' portal: COOWNER of an organization only (anonymous → /login?next=<href>, any other
+ * role → 404). Which copropriétés the account may see is decided by lib/server/syndic/coowner.ts (its copropriétaires'
+ * rows), on every query. Double authentification is optional, as for owners (/copropriete/securite).
+ */
+export async function requireCoownerPage(href: string = COOWNER_PORTAL_PATH, opts: Pick<AccessOptions, "headers"> = {}): Promise<Authorized> {
+  return enforceOnPage(await checkAccess(["COOWNER"], opts), href.startsWith(COOWNER_PORTAL_PATH) ? href : COOWNER_PORTAL_PATH);
+}
+
+/** A server action or Route Handler of the copropriétaires' portal: AppError 401 / 403 otherwise. */
+export async function requireCoownerAction(opts: Pick<AccessOptions, "headers"> = {}): Promise<Authorized> {
+  return enforceAsError(await checkAccess(["COOWNER"], opts));
+}
+
 function enforceAsError(result: AccessResult): Authorized {
   if (result.ok) return { user: result.user, organizationId: result.organizationId };
   if (result.reason === "UNAUTHENTICATED") throw new AppError(401, "UNAUTHENTICATED", "Connectez-vous pour continuer.");

@@ -57,6 +57,8 @@ Mot de passe de tous les comptes de démonstration : `sigma-demo-2026`.
 | `nadia.elfassi@demo.sigma.test` | propriétaire (un 2e, pour vérifier qu'il ne voit pas les données de Hassan) | aucune |
 | `voyageur1@demo.sigma.test` | voyageur | aucune |
 | `hammam-partenaire@demo.sigma.test` | partenaire de la conciergerie (V2 : « Hammam des Jardins (démo) ») | aucune (facultative, proposée dans son espace) |
+| `coproprietaire@demo.sigma.test` | copropriétaire (V2 syndic : lots A01 et P01, membre du conseil syndical) | aucune (facultative) |
+| `coproprietaire2@demo.sigma.test` | copropriétaire (V2 syndic : lot B02) | aucune (facultative) |
 
 Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relance `pnpm db:seed`.
 
@@ -71,7 +73,7 @@ Chaque code de secours ne marche qu'une fois. Si tu les as tous utilisés, relan
 - **Amine et agent1** demandent un code de secours : `demo0-00001`, puis `demo0-00002`… Chaque code ne sert qu'une fois ; `pnpm db:seed` les remet tous à neuf.
 - **Depuis un téléphone** (même Wi-Fi) : mets l'adresse de l'ordinateur sur le réseau local dans `BETTER_AUTH_URL` (par ex. `http://192.168.1.20:3000`), relance `pnpm dev` et ouvre cette adresse sur le téléphone.
 - **« Trop de tentatives »** : attends une minute avant de réessayer (limite de tentatives de connexion).
-- Déjà connecté·e, la page de connexion propose ton espace : « Espace équipe » (associé, agent), « Mon espace propriétaire » (propriétaire), « Mon espace partenaire » (partenaire) ou « Mes séjours » (voyageur).
+- Déjà connecté·e, la page de connexion propose ton espace : « Espace équipe » (associé, agent), « Mon espace propriétaire » (propriétaire), « Mon espace partenaire » (partenaire), « Mon espace copropriétaire » (copropriétaire) ou « Mes séjours » (voyageur).
 
 ## 4. Quoi tester (V1.0 et V1.1)
 
@@ -263,6 +265,25 @@ Premier lot de la V2 (V2-2). Le partenaire (loueur de voitures, guide, chef, tra
 
 Limites de ce lot : le règlement des partenaires est seulement **marqué** payé (qui, quand) ; il n'y a pas de registre de virements aux partenaires ni d'écriture de décaissement au journal (le coût partenaire y est déjà depuis la réalisation). Le message WhatsApp / e-mail prérempli de la V1 contient toujours le téléphone du voyageur (envoi manuel par l'associé) ; seul l'espace partenaire le masque par défaut. Les e-mails aux partenaires sont en français.
 
+### Tester le syndic (V2)
+
+Lot V2-5. Règles de calcul et paramètres à faire valider : `docs/SYNDIC.md`. Après `git pull` : `pnpm db:deploy`, puis `pnpm db:seed`. La copropriété de démonstration **« Résidence Les Jardins de l'Hivernage (démo) »** est fictive : 2 bâtiments, 12 lots, 11 copropriétaires, budget de l'année voté, premier appel émis il y a 60 jours (échéance dépassée), paiements (Hassan Idrissi n'a rien payé, Rania Benjelloun la moitié), une facture à payer, un ticket « Éclairage du parking » en cours, une AG convoquée dans 3 semaines avec vote ouvert. Comptes copropriétaires : `coproprietaire@demo.sigma.test` (Nadia, conseil syndical) et `coproprietaire2@demo.sigma.test` (Karim), mot de passe `sigma-demo-2026`.
+
+1. Avec `amine@demo.sigma.test`, menu **Syndic** : la liste des copropriétés (taux d'encaissement, retards, tickets ouverts, prochaine AG). Ouvre la résidence. **Vue d'ensemble** : indicateurs, solde par lot, vérifications (clés complètes, quotes-parts).
+2. **Lots et tantièmes** : bâtiments, clés (« Charges générales » 1000, « Ascenseur bâtiment A » 1000), saisie des tantièmes par lot (essaie une somme fausse : la clé s'affiche en rouge et bloque budget et appels), ajout d'un lot, propriétaires d'un lot avec quotes-parts (B04 : deux propriétaires à 50 %).
+3. **Copropriétaires** : conseil syndical (nommer / retirer), « **Donner accès à l'espace copropriétaire** » (invitation : lien à copier ou à partager sur WhatsApp, comme dans Utilisateurs ; si un compte copropriétaire existe déjà avec cette adresse, la copropriété est ajoutée à son espace).
+4. **Budget** : lignes par catégorie et par clé, réalisé (factures), fonds de travaux. Budget voté : bouton **Émettre T2 …** (appel provisionnel du 2e trimestre). Quand les 4 appels sont émis : **Clôturer l'exercice** calcule la régularisation (réel − provisions) et l'émet.
+5. **Appels** : liste et détail par lot et copropriétaire (charges, fonds de travaux, réglé, reste) ; **appel exceptionnel** sur une clé (par ex. travaux votés).
+6. **Encaissements** : comptes des copropriétaires ; **Enregistrer un paiement** (virement, chèque, espèces — pas de paiement en ligne) : il règle l'appel le plus ancien d'abord ; un compte → **Annuler ce paiement** (motif obligatoire). **Envoyer les relances dues** (délais 15 / 45 / 90 jours par défaut) et lettre PDF de chaque relance.
+7. **Factures** : ajoute une facture avec un PDF ou une photo, rattache-la à une ligne du budget, marque-la payée. Elle apparaît côté copropriétaires (Dépenses).
+8. **Tickets** (et menu **Parties communes**) : crée un ticket, change le statut, affecte un agent (`agent1@demo.sigma.test` le voit dans Parties communes) et un prestataire, commente.
+9. **Assemblées** : prépare une AG (date, lieu ou visio), ajoute des résolutions (clé, majorité, seuils), joins un document, **Convoquer** (fenêtre de vote ; refusé si l'AG est à moins de 15 jours — paramètre) : chaque copropriétaire reçoit la convocation PDF par e-mail si un fournisseur est branché. Sur l'AG de démo : participation en direct, **Clore le vote et calculer les résultats**, puis **Procès-verbal (PDF)**.
+10. **Paramètres** : chaque valeur porte la mention « à faire valider par un juriste ».
+11. Dans un autre navigateur, `coproprietaire@demo.sigma.test` arrive sur **/copropriete/…** : solde, lots, budget prévu / dépensé, impayés (totaux ; comme membre du conseil, Nadia voit les noms), tickets, AG. **Mon compte** : appels, paiements, relances. **Tickets** : signale un problème avec une photo. **Assemblées** : vote pour chacun de ses lots (définitif). Change la langue : **ع** (arabe, de droite à gauche), **EN**, **ES**.
+12. Avec `coproprietaire2@demo.sigma.test` (Karim, pas au conseil) : les impayés n'affichent que des totaux. Isolation : /admin, /proprietaire et l'adresse d'une autre copropriété donnent « Page introuvable ».
+
+Limites de ce lot : pas de procurations (pouvoirs), pas de prorata en cas de vente d'un lot en cours d'année, pas de paiement en ligne, pas d'export comptable de la copropriété (le journal est dans les écrans et le journal d'audit). Les e-mails aux copropriétaires sont en français ; les PDF (convocation, PV, relance) aussi.
+
 ## 5. Valeurs provisoires à confirmer avant la vraie mise en service
 
 - Délai de conservation des pièces d'identité (365 jours provisoire) — avocat / CNDP.
@@ -273,6 +294,7 @@ Limites de ce lot : le règlement des partenaires est seulement **marqué** pay�
 - Règles financières (à valider avec le comptable) : commission calculée sur le revenu net des frais de plateforme, hors ménage et taxe de séjour ; ménage gardé par Sigma par défaut ; séjour à cheval réparti par nuits ; frais de plateforme par défaut (Airbnb 15,5 %, Booking.com 17 %, Agoda 18 %, Trip.com 15 %, Expedia 15 %) ; taux de change à retenir ; taxe de séjour comptée comme collectée par Sigma pour toutes les réservations ; annulation = rien gardé sauf saisie.
 - En-tête des relevés (raison sociale, ICE, RC, IF, logo) et textes arabes de l'espace propriétaire à relire par un arabophone.
 - Portail partenaires (V2) : textes arabe et espagnol de l'espace partenaire à relire ; façon de régler les partenaires (virement, espèces) et éventuel registre des paiements ; partage du téléphone du voyageur avec le partenaire (loi 09-08 : à valider).
+- Syndic (V2) : **tous les paramètres légaux** (quorum, majorités, délais de convocation et de relance, fonds de travaux, communication des noms des débiteurs) et les mentions de la convocation et du procès-verbal — liste dans `docs/SYNDIC.md` § 6, à faire valider par un juriste ; textes arabe et espagnol de l'espace copropriétaire à relire.
 - Choix à faire : hébergeur (et pays des données), fournisseur e-mail / WhatsApp (WhatsApp Business : webhook `/api/messaging/whatsapp` prêt, désactivé), service de réception des e-mails de réservation, service de traduction (messagerie).
 - Textes des messages automatiques (modèles Sigma fr/es/en à relire) et leurs heures d'envoi. En français, une espace (fine) insécable précède « ! ? ; : » ; elle est gardée telle quelle à l'envoi.
 - Ventes au bon moment : temps de préparation entre deux séjours (180 minutes), services et prix proposés à chaque moment (démo fictive), textes des propositions dans les messages.

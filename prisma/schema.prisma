@@ -154,6 +154,8 @@ model Organization {
   aiUsages             AiUsage[]
   aiListingDrafts      AiListingDraft[]
   aiDailySummaries     AiDailySummary[]
+  /// V2-5: the copropriétés this organization manages as syndic (everything below them carries the organization too).
+  coproprietes         Copropriete[]
 
   @@map("organizations")
 }
@@ -164,12 +166,15 @@ model Organization {
 /// GUEST = voyageur, the only role a sign-up can get.
 /// PARTNER = a conciergerie partner's account (V2-2, portail partenaires): a member of one organization, linked to one
 /// of its partners (User.partnerId), invited from the partner's page; it only reaches /partenaire.
+/// COOWNER = copropriétaire (V2-5, syndic): a member of one organization, linked to one or several copropriétaires of
+/// its copropriétés (CoproOwner.userId), invited from a copropriété's page; it only reaches /copropriete.
 enum Role {
   ADMIN
   AGENT
   OWNER
   GUEST
   PARTNER
+  COOWNER
 }
 
 model User {
@@ -231,6 +236,11 @@ model User {
   mandates              ManagementMandate[]
   ownerSettings         OwnerSettings?
   inspectionsDone       Inspection[]
+  /// V2-5, syndic: the copropriétaires this COOWNER account is (one per copropriété), the common-area tickets reported
+  /// or assigned (assignee: ADMIN or AGENT, copro_tickets_assignee_check).
+  coproOwners           CoproOwner[]
+  coproTicketsReported  CoproTicket[]       @relation("CoproTicketReporter")
+  coproTicketsAssigned  CoproTicket[]       @relation("CoproTicketAssignee")
 
   /// Target of listings' (ownerId, organizationId) foreign key: an owner is always in the listing's organization.
   @@unique([id, organizationId])
@@ -320,6 +330,9 @@ model Invitation {
   phone          String?
   partnerId      String?
   partner        Partner?     @relation(fields: [partnerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  /// V2-5: the copropriétaire a COOWNER invitation is for (exactly for COOWNER: invitations_coowner_check).
+  coproOwnerId   String?
+  coproOwner     CoproOwner?  @relation(fields: [coproOwnerId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
   tokenHash      String       @unique
   expiresAt      DateTime
   invitedById    String?
@@ -334,6 +347,7 @@ model Invitation {
   @@index([organizationId, createdAt])
   @@index([organizationId, email])
   @@index([partnerId])
+  @@index([coproOwnerId])
   @@map("invitations")
 }
 
@@ -3268,4 +3282,615 @@ model AiDailySummary {
 
   @@unique([organizationId, day])
   @@map("ai_daily_summaries")
+}
+
+// ---------- V2-5: Syndic de copropriété (loi 18-00 modifiée par 106-12 et 30-24) ----------
+// Everything here belongs to an organization (row-level security « org_isolation ») and to one copropriété; the
+// copropriété's accounts (calls, payments, supplier invoices) are kept in these tables only, never in Sigma's own
+// finances (financial_entries, owner statements, dashboards). Every legal parameter (quorum, majorities, notice,
+// reminder delays, works fund rate) is a column of the copropriété with a default « à faire valider par un juriste »
+// (docs/SYNDIC.md). Amounts are integer centimes of dirham.
+
+enum CoproLotType {
+  APARTMENT
+  COMMERCIAL
+  OFFICE
+  PARKING
+  STORAGE
+  VILLA
+  OTHER
+}
+
+/// GENERAL: the charges générales key (one per copropriété: copro_keys_general_unique); SPECIAL: e.g. ascenseur of one
+/// building, piscine.
+enum CoproKeyKind {
+  GENERAL
+  SPECIAL
+}
+
+enum CoproExpenseCategory {
+  MAINTENANCE
+  CLEANING
+  ELECTRICITY
+  WATER
+  ELEVATOR
+  POOL
+  GARDEN
+  SECURITY
+  INSURANCE
+  MANAGEMENT_FEES
+  WORKS
+  OTHER
+}
+
+/// DRAFT: lines editable; ADOPTED: calls can be issued, lines frozen; CLOSED: year-end done (regularisation issued).
+enum CoproBudgetStatus {
+  DRAFT
+  ADOPTED
+  CLOSED
+}
+
+/// PROVISIONAL: a period's share of the adopted budget (+ fonds de travaux); REGULARISATION: year-end actual minus
+/// provisions (items may be negative: a credit); EXCEPTIONAL: an amount shared by one key (e.g. works voted).
+enum CoproCallKind {
+  PROVISIONAL
+  REGULARISATION
+  EXCEPTIONAL
+}
+
+/// Payments are recorded by hand (no online payment in V2-5: V2-1 awaits the provider decision).
+enum CoproPaymentMethod {
+  TRANSFER
+  CHEQUE
+  CASH
+}
+
+enum CoproTicketArea {
+  ELEVATOR
+  POOL
+  GARDEN
+  LIGHTING
+  CLEANING
+  PLUMBING
+  SECURITY
+  OTHER
+}
+
+enum CoproTicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING
+  RESOLVED
+  CANCELLED
+}
+
+enum CoproTicketEventKind {
+  CREATED
+  COMMENT
+  STATUS
+  ASSIGNED
+  PHOTO
+}
+
+enum CoproAssemblyKind {
+  ORDINARY
+  EXTRAORDINARY
+}
+
+/// DRAFT: agenda being written; CONVENED: convocation sent, vote window set; CLOSED: results computed and frozen
+/// (procès-verbal); CANCELLED.
+enum CoproAssemblyStatus {
+  DRAFT
+  CONVENED
+  CLOSED
+  CANCELLED
+}
+
+/// How a resolution is adopted (lib/syndic/votes.ts). The thresholds are parameters of the resolution (thresholdBps,
+/// headcountBps), with defaults from the copropriété « à faire valider par un juriste ».
+enum CoproMajority {
+  SIMPLE
+  ABSOLUTE
+  QUALIFIED
+  DOUBLE
+  UNANIMITY
+}
+
+enum CoproVoteChoice {
+  FOR
+  AGAINST
+  ABSTAIN
+}
+
+enum CoproFileKind {
+  INVOICE
+  TICKET_PHOTO
+  ASSEMBLY_DOCUMENT
+}
+
+/// A copropriété managed by the organization as syndic, with its parameters (each a default to be validated by a
+/// lawyer, editable per copropriété: Syndic → Paramètres).
+model Copropriete {
+  id                    String       @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name                  String
+  address               String       @default("")
+  city                  String       @default("")
+  /// Provisional calls per year: 1, 2, 3, 4, 6 or 12 (copro_settings_check).
+  callsPerYear          Int          @default(4)
+  /// Fonds de travaux contribution, in basis points of the provisional budget (500 = 5 %). À valider.
+  worksFundBps          Int          @default(500)
+  /// Days between a call's issue and its due date.
+  paymentDueDays        Int          @default(30)
+  /// Reminder levels, in days after the due date (increasing). À valider.
+  reminderDelaysDays    Int[]        @default([15, 45, 90])
+  /// The worker sends the reminders due each morning (else from the « Relances » button only).
+  autoReminders         Boolean      @default(false)
+  /// AG defaults (copied on each resolution / assembly, editable there). Basis points of the key's total tantièmes.
+  quorumBps             Int          @default(5000)
+  noticeDays            Int          @default(15)
+  absoluteThresholdBps  Int          @default(5000)
+  qualifiedThresholdBps Int          @default(6667)
+  doubleThresholdBps    Int          @default(6667)
+  doubleHeadcountBps    Int          @default(5000)
+  /// Transparency: whether the conseil syndical, or every copropriétaire, sees the names behind the impayés.
+  debtorNamesToCouncil  Boolean      @default(true)
+  debtorNamesToAll      Boolean      @default(false)
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  buildings  CoproBuilding[]
+  lots       CoproLot[]
+  owners     CoproOwner[]
+  keys       CoproKey[]
+  budgets    CoproBudget[]
+  calls      CoproCall[]
+  payments   CoproPayment[]
+  reminders  CoproReminder[]
+  invoices   CoproInvoice[]
+  tickets    CoproTicket[]
+  assemblies CoproAssembly[]
+  files      CoproFile[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId])
+  @@map("coproprietes")
+}
+
+model CoproBuilding {
+  id             String      @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  name           String
+  createdAt      DateTime    @default(now())
+
+  lots    CoproLot[]
+  keys    CoproKey[]
+  tickets CoproTicket[]
+
+  @@unique([id, coproprieteId])
+  @@unique([coproprieteId, name])
+  @@map("copro_buildings")
+}
+
+/// A lot (apartment, shop, parking…) with its owner(s) (CoproOwnership) and its tantièmes per key (CoproTantieme).
+model CoproLot {
+  id             String         @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete    @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  buildingId     String?
+  building       CoproBuilding? @relation(fields: [buildingId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  number         String
+  type           CoproLotType   @default(APARTMENT)
+  floor          Int?
+  /// Surface in m² (informational; shares come from the tantièmes only).
+  surfaceM2      Float?
+  createdAt      DateTime       @default(now())
+
+  ownerships CoproOwnership[]
+  tantiemes  CoproTantieme[]
+  callItems  CoproCallItem[]
+  votes      CoproVote[]
+
+  @@unique([id, coproprieteId])
+  @@unique([coproprieteId, number])
+  @@map("copro_lots")
+}
+
+/// A copropriétaire of one copropriété (a person, with or without an account yet). userId: the COOWNER account once the
+/// invitation is accepted (one account may be several copropriétaires, one per copropriété). council: member of the
+/// conseil syndical.
+model CoproOwner {
+  id             String      @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  name           String
+  email          String?
+  phone          String?
+  userId         String?
+  user           User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  council        Boolean     @default(false)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  ownerships  CoproOwnership[]
+  callItems   CoproCallItem[]
+  payments    CoproPayment[]
+  reminders   CoproReminder[]
+  votes       CoproVote[]
+  invitations Invitation[]
+
+  @@unique([id, organizationId])
+  @@unique([id, coproprieteId])
+  @@unique([coproprieteId, userId])
+  @@index([userId])
+  @@map("copro_owners")
+}
+
+/// Who owns a lot, with their share (basis points; a lot's shares add up to 10 000, checked by the application before
+/// any call). Current state only: a change of owner applies to the calls issued afterwards (no pro rata within a period:
+/// docs/SYNDIC.md).
+model CoproOwnership {
+  id             String     @id @default(cuid())
+  organizationId String
+  lotId          String
+  lot            CoproLot   @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  ownerId        String
+  owner          CoproOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  shareBps       Int        @default(10000)
+
+  @@unique([lotId, ownerId])
+  @@index([ownerId])
+  @@map("copro_ownerships")
+}
+
+/// A key of tantièmes (« clé de répartition »): the lots' tantièmes must add up to totalTantiemes (e.g. 1000, 10000)
+/// before the key can be used by a call or a vote.
+model CoproKey {
+  id             String         @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete    @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  name           String
+  kind           CoproKeyKind   @default(SPECIAL)
+  buildingId     String?
+  building       CoproBuilding? @relation(fields: [buildingId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  totalTantiemes Int
+  createdAt      DateTime       @default(now())
+
+  tantiemes   CoproTantieme[]
+  budgetLines CoproBudgetLine[]
+  resolutions CoproResolution[]
+
+  @@unique([id, coproprieteId])
+  @@unique([coproprieteId, name])
+  @@map("copro_keys")
+}
+
+model CoproTantieme {
+  id             String   @id @default(cuid())
+  organizationId String
+  keyId          String
+  key            CoproKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+  lotId          String
+  lot            CoproLot @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  tantiemes      Int
+
+  @@unique([keyId, lotId])
+  @@index([lotId])
+  @@map("copro_tantiemes")
+}
+
+/// The annual provisional budget, by category and key.
+model CoproBudget {
+  id             String            @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete       @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  year           Int
+  status         CoproBudgetStatus @default(DRAFT)
+  /// Fonds de travaux rate of this budget (copied from the copropriété, editable while DRAFT).
+  worksFundBps   Int
+  adoptedAt      DateTime?
+  closedAt       DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  lines CoproBudgetLine[]
+  calls CoproCall[]
+
+  @@unique([coproprieteId, year])
+  @@map("copro_budgets")
+}
+
+model CoproBudgetLine {
+  id             String               @id @default(cuid())
+  organizationId String
+  budgetId       String
+  budget         CoproBudget          @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  category       CoproExpenseCategory
+  label          String
+  keyId          String
+  key            CoproKey             @relation(fields: [keyId], references: [id], onDelete: Cascade)
+  amountCents    Int
+  createdAt      DateTime             @default(now())
+
+  invoices CoproInvoice[]
+
+  @@index([budgetId])
+  @@map("copro_budget_lines")
+}
+
+/// An appel de charges (or de fonds), issued once: its items (per lot and owner) add up exactly to totalCents.
+model CoproCall {
+  id             String        @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete   @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  budgetId       String?
+  budget         CoproBudget?  @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  kind           CoproCallKind
+  label          String
+  /// PROVISIONAL: 1..callsPerYear; REGULARISATION: 0; EXCEPTIONAL: null.
+  periodIndex    Int?
+  issueDate      DateTime      @db.Date
+  dueDate        DateTime      @db.Date
+  totalCents     Int
+  budgetCents    Int           @default(0)
+  worksFundCents Int           @default(0)
+  issuedById     String?
+  createdAt      DateTime      @default(now())
+
+  items CoproCallItem[]
+
+  @@unique([budgetId, kind, periodIndex])
+  @@index([coproprieteId, issueDate])
+  @@map("copro_calls")
+}
+
+/// One lot's share of a call, for one of its owners (a lot with several owners has one item per owner, by share).
+/// detail: the amount per key ({ keyId: cents }) for the account statement.
+model CoproCallItem {
+  id             String     @id @default(cuid())
+  organizationId String
+  callId         String
+  call           CoproCall  @relation(fields: [callId], references: [id], onDelete: Cascade)
+  lotId          String
+  lot            CoproLot   @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  ownerId        String
+  owner          CoproOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  amountCents    Int
+  budgetCents    Int        @default(0)
+  worksFundCents Int        @default(0)
+  detail         Json       @default("{}")
+
+  @@unique([callId, lotId, ownerId])
+  @@index([ownerId])
+  @@index([lotId])
+  @@map("copro_call_items")
+}
+
+/// A payment received from a copropriétaire, recorded by the team; allocated to the oldest calls first (computed,
+/// lib/syndic/payments.ts). Never deleted: cancelled with a reason (journaled).
+model CoproPayment {
+  id             String             @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete        @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  ownerId        String
+  owner          CoproOwner         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  amountCents    Int
+  method         CoproPaymentMethod
+  receivedOn     DateTime           @db.Date
+  reference      String             @default("")
+  note           String             @default("")
+  recordedById   String?
+  cancelledAt    DateTime?
+  cancelledById  String?
+  cancelReason   String?
+  createdAt      DateTime           @default(now())
+
+  @@index([coproprieteId, receivedOn])
+  @@index([ownerId])
+  @@map("copro_payments")
+}
+
+/// A reminder (relance) sent to a copropriétaire for overdue calls, by level (copropriété's reminderDelaysDays).
+model CoproReminder {
+  id             String      @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  ownerId        String
+  owner          CoproOwner  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  level          Int
+  amountDueCents Int
+  /// Due date of the oldest unpaid call the reminder is about: a new level is due from it.
+  oldestDueDate  DateTime    @db.Date
+  delivered      Boolean     @default(false)
+  sentById       String?
+  sentAt         DateTime    @default(now())
+
+  @@index([coproprieteId, sentAt])
+  @@index([ownerId, oldestDueDate])
+  @@map("copro_reminders")
+}
+
+/// A supplier's invoice (scanned PDF or photo: fileId), categorised, optionally linked to a budget line.
+model CoproInvoice {
+  id             String               @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete          @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  budgetLineId   String?
+  budgetLine     CoproBudgetLine?     @relation(fields: [budgetLineId], references: [id], onDelete: SetNull)
+  category       CoproExpenseCategory
+  supplier       String
+  number         String               @default("")
+  invoiceDate    DateTime             @db.Date
+  amountCents    Int
+  description    String               @default("")
+  paidOn         DateTime?            @db.Date
+  paidMethod     CoproPaymentMethod?
+  fileId         String?              @unique
+  file           CoproFile?           @relation("CoproInvoiceFile", fields: [fileId], references: [id], onDelete: SetNull)
+  createdById    String?
+  createdAt      DateTime             @default(now())
+
+  @@index([coproprieteId, invoiceDate])
+  @@map("copro_invoices")
+}
+
+/// A ticket about the parties communes, reported by a copropriétaire or the team, followed until done.
+model CoproTicket {
+  id             String            @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete       @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  buildingId     String?
+  building       CoproBuilding?    @relation(fields: [buildingId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  area           CoproTicketArea
+  title          String
+  description    String            @default("")
+  status         CoproTicketStatus @default(OPEN)
+  reporterId     String?
+  reporter       User?             @relation("CoproTicketReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  assigneeId     String?
+  assignee       User?             @relation("CoproTicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  /// A supplier in charge (free text: name, phone), besides or instead of an agent.
+  supplier       String            @default("")
+  resolvedAt     DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  events CoproTicketEvent[]
+  files  CoproFile[]
+
+  @@index([coproprieteId, status])
+  @@index([assigneeId])
+  @@map("copro_tickets")
+}
+
+model CoproTicketEvent {
+  id             String               @id @default(cuid())
+  organizationId String
+  ticketId       String
+  ticket         CoproTicket          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId       String?
+  kind           CoproTicketEventKind
+  body           String?
+  details        Json                 @default("{}")
+  createdAt      DateTime             @default(now())
+
+  @@index([ticketId, createdAt])
+  @@map("copro_ticket_events")
+}
+
+/// An assemblée générale: convocation (date, place or visio link, agenda = resolutions, documents), electronic vote
+/// window, results frozen at closing (procès-verbal).
+model CoproAssembly {
+  id             String              @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete         @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  kind           CoproAssemblyKind   @default(ORDINARY)
+  title          String
+  scheduledAt    DateTime
+  place          String              @default("")
+  visioUrl       String?
+  status         CoproAssemblyStatus @default(DRAFT)
+  /// Quorum of this assembly (basis points of each resolution key's total tantièmes), copied from the copropriété.
+  quorumBps      Int
+  voteOpensAt    DateTime?
+  voteClosesAt   DateTime?
+  convenedAt     DateTime?
+  convenedById   String?
+  closedAt       DateTime?
+  closedById     String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  resolutions CoproResolution[]
+  files       CoproFile[]
+
+  @@index([coproprieteId, scheduledAt])
+  @@map("copro_assemblies")
+}
+
+model CoproResolution {
+  id             String        @id @default(cuid())
+  organizationId String
+  assemblyId     String
+  assembly       CoproAssembly @relation(fields: [assemblyId], references: [id], onDelete: Cascade)
+  position       Int
+  title          String
+  description    String        @default("")
+  /// Whose tantièmes weigh the votes (the general key by default).
+  keyId          String
+  key            CoproKey      @relation(fields: [keyId], references: [id], onDelete: Cascade)
+  majority       CoproMajority @default(SIMPLE)
+  /// ABSOLUTE, QUALIFIED, DOUBLE: share of the key's total tantièmes; DOUBLE: also headcountBps of the copropriétaires.
+  thresholdBps   Int?
+  headcountBps   Int?
+  /// Frozen at closing (lib/syndic/votes.ts tally): weights, counts, quorum, adopted.
+  result         Json?
+  adopted        Boolean?
+
+  votes CoproVote[]
+
+  @@unique([assemblyId, position])
+  @@map("copro_resolutions")
+}
+
+/// A vote, cast once per lot and resolution, immutable (copro_votes_immutable trigger; journaled in audit_logs).
+/// weight: the lot's tantièmes in the resolution's key when cast.
+model CoproVote {
+  id             String          @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  resolutionId   String
+  resolution     CoproResolution @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+  lotId          String
+  lot            CoproLot        @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  ownerId        String
+  owner          CoproOwner      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  voterId        String
+  choice         CoproVoteChoice
+  weight         Int
+  castAt         DateTime        @default(now())
+
+  @@unique([resolutionId, lotId])
+  @@index([ownerId])
+  @@map("copro_votes")
+}
+
+/// A file of a copropriété (supplier invoice, ticket photo, AG document), stored by lib/storage under
+/// syndic/<organizationId>/<coproprieteId>/…, served only to the organization's associés (and the agent of a ticket)
+/// and to the copropriété's copropriétaires (app/copropriete/[id]/fichiers/[fileId]).
+model CoproFile {
+  id             String         @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete    @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  kind           CoproFileKind
+  title          String
+  fileKey        String         @unique
+  contentType    String
+  sizeBytes      Int
+  sha256         String
+  ticketId       String?
+  ticket         CoproTicket?   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  assemblyId     String?
+  assembly       CoproAssembly? @relation(fields: [assemblyId], references: [id], onDelete: Cascade)
+  uploadedById   String?
+  createdAt      DateTime       @default(now())
+
+  invoice CoproInvoice? @relation("CoproInvoiceFile")
+
+  @@index([coproprieteId])
+  @@map("copro_files")
 }

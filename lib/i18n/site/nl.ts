@@ -145,6 +145,7 @@ export const nl: SiteMessages = {
       homeTeam: "Teamomgeving",
       homeOwner: "Mijn eigenaarsomgeving",
       homePartner: "Mijn partneromgeving",
+      homeCoowner: "Mijn mede-eigenaarsomgeving",
       homeTrips: "Mijn verblijven",
       signOut: "Uitloggen",
       twoFactorTitle: "Tweestapsverificatie",

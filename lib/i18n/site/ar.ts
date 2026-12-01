@@ -148,6 +148,7 @@ export const ar: SiteMessages = {
       homeTeam: "فضاء الفريق",
       homeOwner: "فضائي كمالك",
       homePartner: "فضائي كشريك",
+      homeCoowner: "فضائي كمالك مشترك",
       homeTrips: "إقاماتي",
       signOut: "تسجيل الخروج",
       twoFactorTitle: "المصادقة الثنائية",

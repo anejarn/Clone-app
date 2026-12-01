@@ -1,3 +1,4 @@
+import { syndicAr } from "./syndic/ar";
 import type { StaffMessages } from ".";
 
 /**
@@ -8,6 +9,13 @@ export const ar: StaffMessages = {
   meta: { title: "فضاء الفريق", titleTemplate: "%s · فضاء فريق سيغما" },
   /** Browser-tab titles, keyed by the French title (lib/server/staff-metadata.ts). */
   titles: {
+    "Syndic": "وكالة الاتحاد",
+    "Copropriété": "الملكية المشتركة",
+    "Tickets des parties communes": "بلاغات الأجزاء المشتركة",
+    "Ticket de partie commune": "بلاغ جزء مشترك",
+    "Assemblée générale": "الجمع العام",
+    "Appel de charges": "طلب أداء التكاليف",
+    "Compte copropriétaire": "حساب المالك",
     "Avis": "التقييمات",
     "Biens": "العقارات",
     "Calendrier des prix": "تقويم الأسعار",
@@ -114,6 +122,8 @@ export const ar: StaffMessages = {
     "/admin/avis": "التقييمات",
     "/admin/voyageurs-signales": "نزلاء مُبلَّغ عنهم",
     "/admin/finances": "المالية",
+    "/admin/syndic": "وكالة الاتحاد",
+    "/admin/syndic/tickets": "الأجزاء المشتركة",
     "/admin/utilisateurs": "المستخدمون",
     "/admin/parametres": "الإعدادات",
     "/admin/securite": "أمان الحساب",
@@ -2540,7 +2550,7 @@ export const ar: StaffMessages = {
     system: "النظام",
     anAccount: "حساب",
     stay: "من {from} إلى {to}",
-    roles: { ADMIN: "شريك (مدير)", AGENT: "عون ميداني", OWNER: "مالك", GUEST: "مسافر", PARTNER: "شريك خدمات" },
+    roles: { ADMIN: "شريك (مدير)", AGENT: "عون ميداني", OWNER: "مالك", GUEST: "مسافر", PARTNER: "شريك خدمات", COOWNER: "مالك مشترك" },
     direct: "مباشر",
     shortStay: " (إقامة أقصر من الحد الأدنى، مقبولة)",
     offline: " (تغيير أُجري دون اتصال)",
@@ -3730,4 +3740,5 @@ export const ar: StaffMessages = {
       summaryWritten: "كُتب ملخص اليوم.",
     },
   },
+  syndic: syndicAr,
 };

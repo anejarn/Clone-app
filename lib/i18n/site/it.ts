@@ -145,6 +145,7 @@ export const it: SiteMessages = {
       homeTeam: "Area team",
       homeOwner: "La mia area proprietario",
       homePartner: "La mia area partner",
+      homeCoowner: "La mia area condomino",
       homeTrips: "I miei soggiorni",
       signOut: "Esci",
       twoFactorTitle: "Autenticazione a due fattori",

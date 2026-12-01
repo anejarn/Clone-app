@@ -231,15 +231,18 @@ La gestion des revenus de base est dans le lot 12 (V1.2). La V2 ajoute :
 - [ ] Possibilité de brancher un outil externe de prix dynamique à la place.
 
 ### V2-5 — Syndic de copropriété (loi 18-00 modifiée par 106-12 et 30-24)
-- [ ] Rôle COOWNER (copropriétaire) et accès conseil syndical.
-- [ ] Copropriétés, bâtiments, lots et tantièmes.
-- [ ] Budget prévisionnel annuel, appels de charges par lot selon les tantièmes, fonds de travaux.
-- [ ] Encaissements, relances et suivi des impayés, avec historique par copropriétaire.
-- [ ] Factures fournisseurs scannées et consultables, et comptabilité de la copropriété séparée de celle de Sigma.
-- [ ] Tickets pour les parties communes (ascenseur, piscine, jardins, éclairage) avec suivi.
-- [ ] Convocation à l'assemblée générale, ordre du jour, vote électronique et procès-verbal.
-- [ ] Tableaux de bord de transparence pour les copropriétaires (dépenses, impayés, travaux).
-- [ ] Tests sur tous les calculs de répartition de charges.
+Livré le 01/12/2026 (première version complète) ; règles et paramètres à valider : `docs/SYNDIC.md`, test : `docs/TESTER_V1.md` « Tester le syndic (V2) ».
+- [x] Rôle COOWNER (copropriétaire) et accès conseil syndical. *(Invitation depuis la copropriété ; un compte peut appartenir à plusieurs copropriétés ; 2FA facultative.)*
+- [x] Copropriétés, bâtiments, lots et tantièmes. *(Clé générale + clés spéciales, somme contrôlée contre le total déclaré ; quotes-parts en cas d'indivision.)*
+- [x] Budget prévisionnel annuel, appels de charges par lot selon les tantièmes, fonds de travaux. *(Plus fort reste à chaque niveau ; appels provisionnels, exceptionnels, régularisation de fin d'exercice.)*
+- [x] Encaissements, relances et suivi des impayés, avec historique par copropriétaire. *(Saisie manuelle — pas de paiement en ligne avant V2-1 ; imputation à l'appel le plus ancien ; relances manuelles ou automatiques, lettre PDF.)*
+- [x] Factures fournisseurs scannées et consultables, et comptabilité de la copropriété séparée de celle de Sigma. *(Tables propres ; réel vs budget ; pas encore d'export comptable de la copropriété.)*
+- [x] Tickets pour les parties communes (ascenseur, piscine, jardins, éclairage) avec suivi.
+- [x] Convocation à l'assemblée générale, ordre du jour, vote électronique et procès-verbal. *(Convocation PDF par e-mail ; vote pondéré, non modifiable ; quorum et majorités paramétrables ; procurations non gérées.)*
+- [x] Tableaux de bord de transparence pour les copropriétaires (dépenses, impayés, travaux). *(Noms des débiteurs seulement pour le conseil syndical, paramétrable.)*
+- [x] Tests sur tous les calculs de répartition de charges.
+- [ ] Validation juridique des paramètres par défaut (quorum, majorités, délais, fonds de travaux) et des mentions de la convocation / du PV — `docs/SYNDIC.md` § 6.
+- [ ] Procurations (pouvoirs), prorata en cas de vente d'un lot en cours d'année, export comptable de la copropriété.
 
 ### V2-6 — Services aux résidents
 - [ ] Maintenance privative (chaudière, climatisation) sur demande, avec devis et suivi.

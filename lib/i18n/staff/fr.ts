@@ -1,3 +1,4 @@
+import { syndicFr } from "./syndic/fr";
 /**
  * Back-office texts in French: the reference catalog (lib/i18n/staff/index.ts). ar.ts and en.ts have exactly the same
  * keys. Placeholders in braces are filled by fill() (or plural() for « {n} »).
@@ -6,6 +7,13 @@ export const fr = {
   meta: { title: "Espace équipe", titleTemplate: "%s · Espace équipe Sigma" },
   /** Browser-tab titles, keyed by the French title (lib/server/staff-metadata.ts). */
   titles: {
+    "Syndic": "Syndic",
+    "Copropriété": "Copropriété",
+    "Tickets des parties communes": "Tickets des parties communes",
+    "Ticket de partie commune": "Ticket de partie commune",
+    "Assemblée générale": "Assemblée générale",
+    "Appel de charges": "Appel de charges",
+    "Compte copropriétaire": "Compte copropriétaire",
     "Avis": "Avis",
     "Biens": "Biens",
     "Calendrier des prix": "Calendrier des prix",
@@ -112,6 +120,8 @@ export const fr = {
     "/admin/avis": "Avis",
     "/admin/voyageurs-signales": "Voyageurs signalés",
     "/admin/finances": "Finances",
+    "/admin/syndic": "Syndic",
+    "/admin/syndic/tickets": "Parties communes",
     "/admin/utilisateurs": "Utilisateurs",
     "/admin/parametres": "Paramètres",
     "/admin/securite": "Sécurité du compte",
@@ -2537,7 +2547,7 @@ export const fr = {
     system: "Système",
     anAccount: "un compte",
     stay: "du {from} au {to}",
-    roles: { ADMIN: "Associé (admin)", AGENT: "Agent terrain", OWNER: "Propriétaire", GUEST: "Voyageur", PARTNER: "Partenaire" },
+    roles: { ADMIN: "Associé (admin)", AGENT: "Agent terrain", OWNER: "Propriétaire", GUEST: "Voyageur", PARTNER: "Partenaire", COOWNER: "Copropriétaire" },
     direct: "directe",
     shortStay: " (séjour plus court que le minimum accepté)",
     offline: " (changement fait hors connexion)",
@@ -3727,4 +3737,5 @@ export const fr = {
       summaryWritten: "Résumé du jour écrit.",
     },
   },
+  syndic: syndicFr,
 };

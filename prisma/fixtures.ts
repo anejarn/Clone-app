@@ -911,3 +911,54 @@ export const DEMO_PLATFORM_REVIEWS = [
   { source: "AIRBNB" as const, rating: 5, body: "Riad magnifique, équipe très réactive. (avis de démonstration)", reviewerName: "Claire (démo)", daysAgo: 6, reply: "Merci beaucoup Claire pour ce très bel avis\u202f! Au plaisir de vous accueillir à nouveau à Marrakech.\nSigma" },
   { source: "BOOKING" as const, rating: 3, body: "Bien situé mais un peu de bruit le soir. (avis de démonstration)", reviewerName: "Tom (demo)", daysAgo: 3, reply: null },
 ];
+
+/**
+ * V2-5, syndic (demo): a FICTITIOUS copropriété « Résidence Les Jardins de l'Hivernage (démo) » — two buildings, twelve
+ * lots, fictitious copropriétaires (e-mails under demo.sigma.test, never delivered). Two of them have a COOWNER account
+ * (password DEMO_PASSWORD, no double authentification: optional for copropriétaires); the first is on the conseil
+ * syndical. General tantièmes: 1000; lift of building A: 1000 among its six apartments.
+ */
+export const DEMO_COPRO = {
+  id: "copro_demo_hivernage",
+  name: "Résidence Les Jardins de l'Hivernage (démo)",
+  address: "Avenue fictive des Jardins (adresse de démonstration)",
+  city: "Marrakech",
+  buildings: [
+    { id: "copro_demo_bat_a", name: "Bâtiment A" },
+    { id: "copro_demo_bat_b", name: "Bâtiment B" },
+  ],
+  // [id, number, building, type, floor, surface, general tantièmes, lift A tantièmes]
+  lots: [
+    ["lot_demo_a01", "A01", "copro_demo_bat_a", "APARTMENT", 0, 82, 90, 150],
+    ["lot_demo_a02", "A02", "copro_demo_bat_a", "APARTMENT", 0, 82, 90, 150],
+    ["lot_demo_a03", "A03", "copro_demo_bat_a", "APARTMENT", 1, 88, 95, 160],
+    ["lot_demo_a04", "A04", "copro_demo_bat_a", "APARTMENT", 1, 88, 95, 160],
+    ["lot_demo_a05", "A05", "copro_demo_bat_a", "APARTMENT", 2, 95, 100, 190],
+    ["lot_demo_a06", "A06", "copro_demo_bat_a", "APARTMENT", 2, 95, 100, 190],
+    ["lot_demo_b01", "B01", "copro_demo_bat_b", "APARTMENT", 0, 86, 95, 0],
+    ["lot_demo_b02", "B02", "copro_demo_bat_b", "APARTMENT", 0, 86, 95, 0],
+    ["lot_demo_b03", "B03", "copro_demo_bat_b", "APARTMENT", 1, 92, 100, 0],
+    ["lot_demo_b04", "B04", "copro_demo_bat_b", "APARTMENT", 1, 92, 100, 0],
+    ["lot_demo_p01", "P01", null, "PARKING", -1, 12, 20, 0],
+    ["lot_demo_p02", "P02", null, "PARKING", -1, 12, 20, 0],
+  ] as const,
+  // [id, name, email, lots (share bps), council]
+  owners: [
+    ["cown_demo_nadia", "Nadia El Amrani (démo)", "coproprietaire@demo.sigma.test", [["lot_demo_a01", 10000], ["lot_demo_p01", 10000]], true],
+    ["cown_demo_karim", "Karim Bennani (démo)", "coproprietaire2@demo.sigma.test", [["lot_demo_b02", 10000]], false],
+    ["cown_demo_ines", "Inès Lahlou (démo)", "ines.lahlou@demo.sigma.test", [["lot_demo_a02", 10000]], false],
+    ["cown_demo_omar", "Omar Chraibi (démo)", "omar.chraibi@demo.sigma.test", [["lot_demo_a03", 10000], ["lot_demo_p02", 10000]], false],
+    ["cown_demo_sofia", "Sofia Berrada (démo)", "sofia.berrada@demo.sigma.test", [["lot_demo_a04", 10000]], false],
+    ["cown_demo_mehdi", "Mehdi Alaoui (démo)", "mehdi.alaoui@demo.sigma.test", [["lot_demo_a05", 10000]], false],
+    ["cown_demo_leila", "Leila Fassi (démo)", null, [["lot_demo_a06", 10000]], false],
+    ["cown_demo_hassan", "Hassan Idrissi (démo)", "hassan.idrissi@demo.sigma.test", [["lot_demo_b01", 10000]], false],
+    ["cown_demo_rania", "Rania Benjelloun (démo)", "rania.benjelloun@demo.sigma.test", [["lot_demo_b03", 10000]], false],
+    ["cown_demo_youssef", "Youssef Tazi (démo)", "youssef.tazi@demo.sigma.test", [["lot_demo_b04", 5000]], false],
+    ["cown_demo_salma", "Salma Tazi (démo)", "salma.tazi@demo.sigma.test", [["lot_demo_b04", 5000]], false],
+  ] as const,
+  /** The copropriétaires with a COOWNER account (user id, owner id). */
+  logins: [
+    { id: "coowner_nadia", ownerId: "cown_demo_nadia" },
+    { id: "coowner_karim", ownerId: "cown_demo_karim" },
+  ],
+} as const;

@@ -18,7 +18,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword, symmetricEncrypt } from "better-auth/crypto";
-import { PrismaClient } from "../lib/generated/prisma/client";
+import { PrismaClient, type Prisma } from "../lib/generated/prisma/client";
 import { hashGuideToken } from "../lib/guide/token";
 import { DEFAULT_CHECKLISTS } from "../lib/operations/checklist";
 import { encryptSecret } from "../lib/secrets/access-codes";
@@ -27,6 +27,8 @@ import { computeStayTax, taxGuests } from "../lib/tax/engine";
 import { postExpense, syncBookingFinance } from "../lib/finance/post";
 import { priceStay, type PricingRule } from "../lib/pricing";
 import { PROVISIONAL_EVENTS } from "../lib/revenue/events-seed";
+import { computeCall, provisionalAmounts } from "../lib/syndic/allocation";
+import { periodLabel } from "../lib/syndic/params";
 import { lineTotals } from "../lib/concierge/pricing";
 import { localInstant } from "../lib/operations/schedule";
 import { backfillTasks, syncBookingTasks } from "../lib/operations/sync";
@@ -52,6 +54,7 @@ import {
   DEMO_LOGINS,
   DEMO_PARTNERS,
   DEMO_PARTNER_LOGIN,
+  DEMO_COPRO,
   DEMO_SERVICES,
   DEMO_PASSWORD,
   DEMO_TOTP_SECRET,
@@ -66,6 +69,7 @@ import {
 import { encryptFlagNote, guestFlagKeys } from "../lib/secrets/guest-flags";
 
 const DEMO_DOMAINS = ["@demo.sigma.test", "@demo.nidou.fr"];
+const iso = (d: Date) => d.toISOString().slice(0, 10);
 /** Demo only: 10,80 MAD per euro (millionths of MAD), shown as indicative EUR amounts (statements, public listing page). */
 const DEMO_EUR_RATE_MICROS = 10_800_000;
 /** Demo: the organization's default threshold of the owner's approval of rebilled expenses, 500 MAD. */
@@ -85,6 +89,8 @@ async function main() {
     // reset is the one place allowed to clear them, for this transaction only (sigma.ledger_reset). Never in production.
     prisma.$queryRaw`SELECT set_config('sigma.ledger_reset', 'on', true)`,
     prisma.financialEntry.deleteMany(),
+    // V2-5: the copropriétés (votes are immutable too: same setting); everything under them goes with them.
+    prisma.copropriete.deleteMany(),
     // Lot 6b: statements and transfers are immutable too (same setting); owner documents hold their homes.
     prisma.ownerPayout.deleteMany(),
     prisma.ownerStatement.deleteMany(),
@@ -288,6 +294,7 @@ async function main() {
   await seedReviewsAndFlags(organizationId, guideLinks.find((g) => g.what === "séjour terminé hier")?.bookingId ?? null, today);
   const requests = await seedConcierge(organizationId, guideLinks.find((g) => g.what === "séjour en cours")?.bookingId ?? null, today);
   await seedPartnerLogin(organizationId);
+  const syndic = await seedSyndic(organizationId, today);
   // After the declarations: the splits carry the demo stay's taxe de séjour.
   const quality = await seedQuality(organizationId, listings, today);
   const finance = await seedFinances(organizationId, listings, waiting.id, today);
@@ -299,9 +306,125 @@ async function main() {
       `(${staff.length} staff, ${owners.length} owners), ${listings.length} listings ` +
       `(${listings.filter((l) => l.managementType === "SUBLEASE").length} sub-let), ` +
       `${reviews.length} reviews, ${bookings.length + platform.length + ownerBlocks.length} bookings ` +
-      `(${bookings.length} direct, ${platform.length} from platforms, ${ownerBlocks.length} owner blocks), ${rules.length} price rules, ${tasks.created} field tasks, 2 breakdown reports, ${guideLinks.length} demo guide links, ${travelers} fictitious travellers and a demo taxe de séjour rate, ${DEMO_PARTNERS.length} demo partners, ${DEMO_SERVICES.length} services and ${requests} service requests, ${finance.splits} booking splits and ${finance.expenses} expenses, ${messaging.templates} message templates and ${messaging.auto} automatic messages planned, ${quality.mandates} mandates with rooms, stocks, maintenance plans and quality scores, ${revenue.homes} homes under revenue management and ${revenue.events} revenue events.`,
+      `(${bookings.length} direct, ${platform.length} from platforms, ${ownerBlocks.length} owner blocks), ${rules.length} price rules, ${tasks.created} field tasks, 2 breakdown reports, ${guideLinks.length} demo guide links, ${travelers} fictitious travellers and a demo taxe de séjour rate, ${DEMO_PARTNERS.length} demo partners, ${DEMO_SERVICES.length} services and ${requests} service requests, ${finance.splits} booking splits and ${finance.expenses} expenses, ${messaging.templates} message templates and ${messaging.auto} automatic messages planned, ${quality.mandates} mandates with rooms, stocks, maintenance plans and quality scores, ${revenue.homes} homes under revenue management and ${revenue.events} revenue events, a demo copropriété of ${syndic.lots} lots.`,
   );
   for (const g of guideLinks) console.log(`  Guide (${g.what}): ${(process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/guide/${g.token}`);
+}
+
+/**
+ * V2-5, syndic (demo, fictitious): « Résidence Les Jardins de l'Hivernage (démo) » with its keys, lots, copropriétaires
+ * (two COOWNER accounts, the first on the conseil syndical), this year's budget voted and its first provisional call
+ * issued on the first day of the year (due 30 days later) — computed with lib/syndic/allocation.ts like the app —, payments (full, partial,
+ * none: one copropriétaire overdue, with a first reminder), supplier invoices, a common-area ticket in progress and an
+ * assemblée générale convened in three weeks, vote open, three resolutions (quorum 10 %: a demo value).
+ */
+async function seedSyndic(organizationId: string, today: Date): Promise<{ lots: number }> {
+  const c = DEMO_COPRO;
+  const DAY = 86_400_000;
+  const day = (n: number) => new Date(today.getTime() + n * DAY);
+  const year = today.getUTCFullYear();
+  await prisma.copropriete.create({ data: { id: c.id, organizationId, name: c.name, address: c.address, city: c.city } });
+  await prisma.coproBuilding.createMany({ data: c.buildings.map((b) => ({ ...b, organizationId, coproprieteId: c.id })) });
+  await prisma.coproLot.createMany({ data: c.lots.map(([id, number, buildingId, type, floor, surfaceM2]) => ({ id, organizationId, coproprieteId: c.id, number, buildingId, type, floor, surfaceM2 })) });
+  const general = "copro_demo_key_general";
+  const lift = "copro_demo_key_lift_a";
+  await prisma.coproKey.createMany({
+    data: [
+      { id: general, organizationId, coproprieteId: c.id, name: "Charges générales", kind: "GENERAL", totalTantiemes: 1000 },
+      { id: lift, organizationId, coproprieteId: c.id, name: "Ascenseur bâtiment A", kind: "SPECIAL", buildingId: "copro_demo_bat_a", totalTantiemes: 1000 },
+    ],
+  });
+  await prisma.coproTantieme.createMany({
+    data: c.lots.flatMap(([lotId, , , , , , g, l]) => [{ organizationId, keyId: general, lotId, tantiemes: g }, ...(l > 0 ? [{ organizationId, keyId: lift, lotId, tantiemes: l }] : [])]),
+  });
+  // The two COOWNER accounts first (copro_owners_user_check).
+  const password = process.env.NODE_ENV === "production" ? null : await hashPassword(DEMO_PASSWORD);
+  for (const login of c.logins) {
+    const o = c.owners.find((x) => x[0] === login.ownerId)!;
+    await prisma.user.create({ data: { id: login.id, name: o[1].replace(" (démo)", ""), email: o[2]!, emailVerified: true, role: "COOWNER", organizationId } });
+    if (password) await prisma.account.create({ data: { id: `acc_${login.id}`, accountId: login.id, providerId: "credential", userId: login.id, password } });
+  }
+  await prisma.coproOwner.createMany({
+    data: c.owners.map(([id, name, email, , council]) => ({ id, organizationId, coproprieteId: c.id, name, email, council, userId: c.logins.find((l) => l.ownerId === id)?.id ?? null })),
+  });
+  await prisma.coproOwnership.createMany({ data: c.owners.flatMap(([ownerId, , , lots]) => lots.map(([lotId, shareBps]) => ({ organizationId, lotId, ownerId, shareBps }))) });
+
+  // This year's budget, voted.
+  const lines = [
+    ["MAINTENANCE", "Entretien courant", general, 6_000_000],
+    ["CLEANING", "Nettoyage des parties communes", general, 4_800_000],
+    ["ELECTRICITY", "Électricité des parties communes", general, 2_400_000],
+    ["WATER", "Eau (arrosage, parties communes)", general, 1_200_000],
+    ["GARDEN", "Entretien des jardins", general, 3_600_000],
+    ["INSURANCE", "Assurance de l'immeuble", general, 1_800_000],
+    ["MANAGEMENT_FEES", "Honoraires du syndic", general, 3_000_000],
+    ["ELEVATOR", "Contrat d'entretien de l'ascenseur", lift, 2_400_000],
+  ] as const;
+  const budget = await prisma.coproBudget.create({ data: { organizationId, coproprieteId: c.id, year, worksFundBps: 500, status: "ADOPTED", adoptedAt: day(-90) } });
+  await prisma.coproBudgetLine.createMany({ data: lines.map(([category, label, keyId, amountCents]) => ({ organizationId, budgetId: budget.id, category, label, keyId, amountCents })) });
+  const budgetLines = await prisma.coproBudgetLine.findMany({ where: { budgetId: budget.id }, select: { id: true, category: true } });
+
+  // First provisional call, issued 60 days ago, due 30 days ago.
+  const order = new Map<string, number>(c.lots.map(([id], i) => [id, i]));
+  const keys = new Map([
+    [general, c.lots.map(([lotId, , , , , , g]) => ({ lotId, tantiemes: g as number }))],
+    [lift, c.lots.filter((l) => l[7] > 0).map(([lotId, , , , , , , l]) => ({ lotId, tantiemes: l as number }))],
+  ]);
+  const owners = new Map<string, { ownerId: string; shareBps: number }[]>();
+  for (const [ownerId, , , lots] of c.owners) for (const [lotId, shareBps] of lots) owners.set(lotId, [...(owners.get(lotId) ?? []), { ownerId, shareBps }].sort((a, b) => (a.ownerId < b.ownerId ? -1 : 1)));
+  const amounts = provisionalAmounts(lines.map(([, , keyId, amountCents]) => ({ keyId, amountCents })), 4, 1, 500);
+  const call = computeCall({ byKey: amounts.byKey, worksFund: { cents: amounts.worksFundCents, keyId: general }, keys, owners });
+  // Issued on the first day of the year (or 60 days ago early in the year), due 30 days later: overdue for whoever didn't pay.
+  const issueDate = new Date(Math.min(Date.UTC(year, 0, 1), day(-60).getTime()));
+  const dueDate = new Date(issueDate.getTime() + 30 * DAY);
+  const created = await prisma.coproCall.create({
+    data: { organizationId, coproprieteId: c.id, budgetId: budget.id, kind: "PROVISIONAL", label: `Provisions ${periodLabel(year, 4, 1)}`, periodIndex: 1, issueDate, dueDate, totalCents: call.totalCents, budgetCents: call.budgetCents, worksFundCents: call.worksFundCents, issuedById: "staff_amine" },
+  });
+  await prisma.coproCallItem.createMany({ data: call.items.sort((a, b) => order.get(a.lotId)! - order.get(b.lotId)!).map((i) => ({ organizationId, callId: created.id, lotId: i.lotId, ownerId: i.ownerId, amountCents: i.amountCents, budgetCents: i.budgetCents, worksFundCents: i.worksFundCents, detail: i.detail })) });
+  const due = (ownerId: string) => call.items.filter((i) => i.ownerId === ownerId).reduce((s, i) => s + i.amountCents, 0);
+  // Payments: everyone paid in full except Hassan (nothing: overdue) and Rania (half), Karim (the demo account) paid.
+  const full = c.owners.map((o) => o[0]).filter((id) => id !== "cown_demo_hassan" && id !== "cown_demo_rania");
+  await prisma.coproPayment.createMany({
+    data: [
+      ...full.map((ownerId, i) => ({ organizationId, coproprieteId: c.id, ownerId, amountCents: due(ownerId), method: (["TRANSFER", "CHEQUE", "CASH"] as const)[i % 3], receivedOn: day(-50 + i), reference: i % 3 === 1 ? `CHQ-DEMO-${100 + i}` : "", recordedById: "staff_amine" })),
+      { organizationId, coproprieteId: c.id, ownerId: "cown_demo_rania", amountCents: Math.floor(due("cown_demo_rania") / 2), method: "TRANSFER" as const, receivedOn: day(-20), reference: "VIR-DEMO", recordedById: "staff_amine" },
+    ],
+  });
+  await prisma.coproReminder.create({ data: { organizationId, coproprieteId: c.id, ownerId: "cown_demo_hassan", level: 1, amountDueCents: due("cown_demo_hassan"), oldestDueDate: dueDate, delivered: false, sentById: "staff_amine", sentAt: day(-12) } });
+
+  // Supplier invoices of the year (no scanned file in the demo).
+  const lineOf = (cat: string) => budgetLines.find((l) => l.category === cat)?.id ?? null;
+  const invoices: Prisma.CoproInvoiceCreateManyInput[] = [
+    { organizationId, coproprieteId: c.id, supplier: "Électricité de démonstration", number: "F-DEMO-001", invoiceDate: day(-40), amountCents: 612_450, category: "ELECTRICITY", budgetLineId: lineOf("ELECTRICITY"), paidOn: day(-35), paidMethod: "TRANSFER", createdById: "staff_amine" },
+      { organizationId, coproprieteId: c.id, supplier: "Ascenseurs de démonstration", number: "F-DEMO-002", invoiceDate: day(-25), amountCents: 600_000, category: "ELEVATOR", budgetLineId: lineOf("ELEVATOR"), createdById: "staff_amine" },
+      { organizationId, coproprieteId: c.id, supplier: "Jardinier de démonstration", number: "F-DEMO-003", invoiceDate: day(-15), amountCents: 450_000, category: "GARDEN", budgetLineId: lineOf("GARDEN"), paidOn: day(-10), paidMethod: "CHEQUE", createdById: "staff_amine" },
+  ];
+  await prisma.coproInvoice.createMany({ data: invoices.filter((i) => (i.invoiceDate as Date).getUTCFullYear() === year) });
+
+  // A common-area ticket reported by the demo copropriétaire, in progress with the field agent.
+  const ticket = await prisma.coproTicket.create({ data: { organizationId, coproprieteId: c.id, area: "LIGHTING", title: "Éclairage du parking en panne", description: "Trois néons ne s'allument plus au niveau -1, près des places P01 et P02.", status: "IN_PROGRESS", reporterId: "coowner_nadia", assigneeId: "staff_agent_1", createdAt: day(-6) } });
+  await prisma.coproTicketEvent.createMany({
+    data: [
+      { organizationId, ticketId: ticket.id, authorId: "coowner_nadia", kind: "CREATED", details: { area: "LIGHTING" }, createdAt: day(-6) },
+      { organizationId, ticketId: ticket.id, authorId: "staff_amine", kind: "ASSIGNED", details: { to: "staff_agent_1" }, createdAt: day(-5) },
+      { organizationId, ticketId: ticket.id, authorId: "staff_agent_1", kind: "STATUS", details: { from: "OPEN", to: "IN_PROGRESS" }, createdAt: day(-5) },
+      { organizationId, ticketId: ticket.id, authorId: "staff_agent_1", kind: "COMMENT", body: "Néons commandés, pose prévue cette semaine.", createdAt: day(-4) },
+    ],
+  });
+
+  // The next assemblée générale: convened, vote open now until the meeting (in three weeks, 18:30 in Marrakech).
+  const scheduledAt = localInstant(day(21), 18 * 60 + 30, "Africa/Casablanca");
+  const ag = await prisma.coproAssembly.create({
+    data: { organizationId, coproprieteId: c.id, kind: "ORDINARY", title: `Assemblée générale ordinaire ${year}`, scheduledAt, place: "Salle commune du bâtiment A", visioUrl: "https://visio.demo.sigma.test/ag-hivernage", status: "CONVENED", quorumBps: 1000, convenedAt: new Date(Date.now() - DAY), convenedById: "staff_amine", voteOpensAt: new Date(Date.now() - DAY), voteClosesAt: scheduledAt },
+  });
+  await prisma.coproResolution.createMany({
+    data: [
+      { organizationId, assemblyId: ag.id, position: 1, title: "Approbation des comptes de l'exercice précédent", description: "L'assemblée approuve les comptes présentés par le syndic.", keyId: general, majority: "SIMPLE" },
+      { organizationId, assemblyId: ag.id, position: 2, title: "Remplacement de l'éclairage du parking par des LED", description: "Devis joint au dossier : 18 000 MAD, appel exceptionnel selon les charges générales.", keyId: general, majority: "ABSOLUTE", thresholdBps: 5000 },
+      { organizationId, assemblyId: ag.id, position: 3, title: "Rénovation de la cabine de l'ascenseur du bâtiment A", description: "Travaux répartis selon la clé « Ascenseur bâtiment A ».", keyId: lift, majority: "DOUBLE", thresholdBps: 6667, headcountBps: 5000 },
+    ],
+  });
+  return { lots: c.lots.length };
 }
 
 /**
@@ -590,7 +713,6 @@ async function seedGuides(organizationId: string, listings: ReturnType<typeof bu
 async function seedCheckin(organizationId: string, bookingId: string | null): Promise<void> {
   if (process.env.NODE_ENV === "production" || !bookingId) return;
   const b = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId }, select: { id: true, checkIn: true, checkOut: true } });
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
   const id = "trvdemocheckin01";
   await prisma.traveler.create({
     data: {
@@ -616,7 +738,6 @@ async function seedDeclarations(organizationId: string, bookingId: string | null
   const rate = await prisma.touristTaxRate.create({ data: { organizationId, ...DEMO_TAX_RATE, effectiveFrom: new Date(`${DEMO_TAX_RATE.effectiveFrom}T00:00:00Z`) } });
   if (!bookingId) return 0;
   const b = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId }, select: { id: true, listingId: true, checkIn: true, checkOut: true, adults: true, children: true, infants: true } });
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
   const people = DEMO_TRAVELERS.slice(0, Math.max(1, Math.min(b.adults, DEMO_TRAVELERS.length)));
   for (const [i, t] of people.entries()) {
     const id = `trvdemo${String(i + 1).padStart(4, "0")}`;

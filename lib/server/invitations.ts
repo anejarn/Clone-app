@@ -30,6 +30,8 @@ export interface InvitationView {
   accountExists: boolean;
   /** V2-2: the partner a PARTNER invitation is for. */
   partnerName: string | null;
+  /** V2-5: the copropriété a COOWNER invitation is for. */
+  coproprieteName: string | null;
   acceptedById: string | null;
 }
 
@@ -37,7 +39,7 @@ async function findByToken(token: string, tx: Prisma.TransactionClient = db) {
   if (typeof token !== "string" || !TOKEN_RE.test(token)) return null;
   return tx.invitation.findUnique({
     where: { tokenHash: hashInvitationToken(token) },
-    include: { organization: { select: { name: true } }, partner: { select: { name: true } } },
+    include: { organization: { select: { name: true } }, partner: { select: { name: true } }, coproOwner: { select: { copropriete: { select: { name: true } } } } },
   });
 }
 
@@ -74,6 +76,7 @@ export async function viewInvitation(token: string, now = new Date()): Promise<I
     organizationName: inv.organization.name,
     accountExists,
     partnerName: inv.partner?.name ?? null,
+    coproprieteName: inv.coproOwner?.copropriete.name ?? null,
     acceptedById: inv.acceptedById,
   };
 }
@@ -110,6 +113,16 @@ async function claim(tx: Prisma.TransactionClient, token: string, now: Date) {
   return inv;
 }
 
+/**
+ * V2-5: a COOWNER invitation links the account to its copropriétaire (one account may be the copropriétaire of several
+ * copropriétés). The copropriétaire must still be free (an associé may have linked it meanwhile).
+ */
+async function linkCoowner(tx: Prisma.TransactionClient, inv: { coproOwnerId: string | null; organizationId: string }, userId: string) {
+  if (!inv.coproOwnerId) return;
+  const linked = await tx.coproOwner.updateMany({ where: { id: inv.coproOwnerId, organizationId: inv.organizationId, OR: [{ userId: null }, { userId }] }, data: { userId } });
+  if (linked.count === 0) throw new AppError(409, "COOWNER_LINKED", "Ce copropriétaire a déjà un accès à son espace.");
+}
+
 /** Creates the invitee's account (no account must exist with that e-mail). Returns what to sign in with. */
 export async function acceptWithNewAccount(token: string, input: AcceptInput, now = new Date()) {
   // Hashing is slow (scrypt): before the transaction, so the lock is held briefly.
@@ -143,13 +156,14 @@ export async function acceptWithNewAccount(token: string, input: AcceptInput, no
       where: { id: inv.id },
       data: { acceptedById: user.id },
     });
+    await linkCoowner(tx, inv, user.id);
     await recordAudit(tx, {
       organizationId: inv.organizationId,
       actorId: user.id,
       action: "invitation.accepted",
       targetType: "invitation",
       targetId: inv.id,
-      details: { email: inv.email, role: inv.role, newAccount: true, ...(inv.partnerId && { partnerId: inv.partnerId }) },
+      details: { email: inv.email, role: inv.role, newAccount: true, ...(inv.partnerId && { partnerId: inv.partnerId }), ...(inv.coproOwnerId && { coproOwnerId: inv.coproOwnerId }) },
     });
     return { userId: user.id, email: user.email, role: user.role };
   }));
@@ -179,6 +193,8 @@ export async function acceptWithExistingAccount(token: string, userId: string, n
     }
     // Already a member (e.g. turned into a guest since): the usual role-change rules apply.
     await assertRoleChangeAllowed(tx, { ...user, organizationId: user.organizationId }, inv.role);
+    // V2-5: a copropriétaire's account given another role leaves its copropriétés (copro_owners_user_check).
+    if (user.role === "COOWNER" && inv.role !== "COOWNER") await tx.coproOwner.updateMany({ where: { userId: user.id, organizationId: inv.organizationId }, data: { userId: null } });
     await tx.user.update({
       where: { id: user.id },
       data: {
@@ -193,6 +209,7 @@ export async function acceptWithExistingAccount(token: string, userId: string, n
       where: { id: inv.id },
       data: { acceptedById: user.id },
     });
+    await linkCoowner(tx, inv, user.id);
     await recordAudit(tx, {
       organizationId: inv.organizationId,
       actorId: user.id,
@@ -205,6 +222,7 @@ export async function acceptWithExistingAccount(token: string, userId: string, n
         from: user.role,
         newAccount: false,
         ...(inv.partnerId && { partnerId: inv.partnerId }),
+        ...(inv.coproOwnerId && { coproOwnerId: inv.coproOwnerId }),
       },
     });
     return { userId: user.id, email: user.email, role: inv.role };
