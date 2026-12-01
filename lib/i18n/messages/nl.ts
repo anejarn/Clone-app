@@ -272,4 +272,37 @@ export const nl: GuestMessages = {
   share: { text: "Dag {name}, hier is uw welkomstgids voor uw verblijf in {listing}: {link}" },
   /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
   guideMail: { subject: "Uw welkomstgids · {listing}", text: "Dag {name},\n\nUw boeking in {listing} van {from} tot {to} is bevestigd. Uw welkomstgids staat klaar: {link}\n\nU vindt er de route, de wifi, de huisregels en onze diensten (transfers, activiteiten, chef-kok, hammam). De toegangscodes verschijnen erin op de dag van aankomst.\n\nTot snel in Marrakesh,\nHet {organization}-team" },
+  payments: {
+    payOnline: "Online betalen · {price}",
+    paying: "Doorsturen naar de betaling…",
+    failed: "De online betaling kon niet starten. Probeer het later opnieuw.",
+    paidOnline: "Online betaald",
+    receiptMail: { subject: "Ontvangstbewijs {number} · {organization}", text: "Hallo {name},\n\nWe hebben uw betaling van {amount} ({purpose}) op {date} ontvangen. Uw ontvangstbewijs {number} zit als bijlage bij dit bericht.\n\nBedankt,\nHet team van {organization}" },
+    refundMail: { subject: "Terugbetaling van {amount} · {organization}", text: "Hallo {name},\n\nWe betalen {amount} terug op uw betaling {number} ({purpose}). Afhankelijk van uw bank staat het bedrag binnen enkele dagen op uw rekening.\n\nHet team van {organization}" },
+    datesTakenMail: { subject: "Verblijf niet bevestigd, betaling terugbetaald · {organization}", text: "Hallo {name},\n\nTijdens uw betaling werden deze data elders geboekt: we konden uw verblijf ({purpose}) niet bevestigen. Uw betaling van {amount} wordt volledig terugbetaald.\n\nOnze excuses,\nHet team van {organization}" },
+    balanceMail: { subject: "Saldo van uw verblijf te betalen vóór {date}", text: "Hallo {name},\n\nHet saldo van uw verblijf ({purpose}), {amount}, moet vóór {date} betaald worden. U kunt het hier online betalen: {link}\n\nHet team van {organization}" },
+    purpose: {
+      BOOKING: "verblijf van {from} tot {to} in {listing}",
+      SERVICE: "{title}",
+      RESIDENT: "{title}",
+    },
+    pdf: {
+      title: "Betalingsbewijs",
+      number: "Bewijs nr.",
+      date: "Betaaldatum",
+      payer: "Betaald door",
+      object: "Betreft",
+      part: {
+        DEPOSIT: "Aanbetaling",
+        BALANCE: "Saldo",
+        FULL: "Volledige betaling",
+      },
+      amount: "Betaald bedrag",
+      method: "Betaalmiddel",
+      reference: "Referentie van de aanbieder",
+      refunds: "Terugbetalingen",
+      net: "Netto betaald",
+      footer: "Bewijs uitgegeven door {organization}. {organization} bewaart geen kaartgegevens.",
+    },
+  },
 };

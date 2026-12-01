@@ -7,7 +7,10 @@ import { ltr, ownerAmount, ownerDate } from "@/lib/i18n/bidi";
 import { fill } from "@/lib/i18n/coowner";
 import { myRequest } from "@/lib/server/resident/views";
 import { coownerContext, frameOf } from "@/lib/server/syndic/context";
-import { answerQuoteAction, cancelServiceAction } from "../../../actions";
+import { answerQuoteAction, cancelServiceAction, payResidentAction } from "../../../actions";
+import { PayButton } from "@/components/payments/PayButton";
+import { paymentsAvailability } from "@/lib/server/payments/settings";
+import { db } from "@/lib/server/db";
 
 export const metadata: Metadata = { title: "Demande" };
 
@@ -36,6 +39,9 @@ async function Content({ params }: PageProps<"/copropriete/[id]/services/[reques
       </CoownerFrame>
     );
   }
+  // V2-1: online payment once the price is agreed (devis accepted, or the catalogue's), while unpaid.
+  const [av, method] = await Promise.all([paymentsAvailability(c.viewer.organizationId), db.residentRequest.findFirst({ where: { id: r.id, organizationId: c.viewer.organizationId }, select: { paymentMethod: true } })]);
+  const payable = av.online && av.settings.residentEnabled && !r.paidAt && r.saleTotalCents !== null && r.saleTotalCents > 0 && ["ACCEPTED", "SCHEDULED", "DONE"].includes(r.status);
   const photo = (pid: string) => `/copropriete/${id}/services/${r.id}/photos/${pid}`;
   const current = r.quotes.find((q) => q.status === "SENT" || q.status === "ACCEPTED");
   const older = r.quotes.filter((q) => q !== current);
@@ -54,7 +60,16 @@ async function Content({ params }: PageProps<"/copropriete/[id]/services/[reques
         {r.serviceDate && r.status !== "DONE" && r.status !== "CANCELLED" && <p className="mt-1">{fill(k.detail.planned, { date: ownerDate(r.serviceDate, locale), window: ltr(r.window ?? "", locale) })}</p>}
         {r.doneAt && <p className="mt-1">{fill(k.detail.done, { date: ownerDate(r.doneAt.slice(0, 10), locale) })}</p>}
         {r.saleTotalCents !== null && r.status !== "QUOTED" && <p className="mt-1">{fill(k.detail.amount, { amount: ownerAmount(r.saleTotalCents, locale) })}</p>}
-        {r.status === "DONE" && <p className="mt-1 text-caption">{r.paidAt ? fill(k.detail.paid, { date: ownerDate(r.paidAt.slice(0, 10), locale) }) : k.detail.unpaid}</p>}
+        {(r.status === "DONE" || r.paidAt) && (
+          <p className="mt-1 text-caption" data-testid="resident-paid">
+            {r.paidAt ? fill(method?.paymentMethod === "ONLINE" ? k.detail.paidOnline : k.detail.paid, { date: ownerDate(r.paidAt.slice(0, 10), locale) }) : payable ? null : k.detail.unpaid}
+          </p>
+        )}
+        {payable && (
+          <div className="mt-3">
+            <PayButton action={payResidentAction.bind(null, id, r.id)} label={fill(k.detail.payOnline, { amount: ownerAmount(r.saleTotalCents!, locale) })} pendingLabel={k.detail.paying} failed={k.detail.payFailed} testId="resident-pay" />
+          </div>
+        )}
         {r.cancelReason && <p className="mt-1 text-caption">{fill(k.detail.cancelReason, { reason: r.cancelReason })}</p>}
         {r.status === "DONE" && (
           <p className="mt-3">

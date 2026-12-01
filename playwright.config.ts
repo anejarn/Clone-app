@@ -37,6 +37,9 @@ export default defineConfig({
       // Lot 13: the local AI simulation (lib/ai/mock.ts): never the real provider in tests.
       AI_PROVIDER: "mock",
       AI_ALLOW_MOCK: "1",
+      // V2-1: the simulated payment provider (lib/payments/simulated.ts): never a real bank in tests.
+      PAYMENTS_PROVIDER: "simulated",
+      PAYMENTS_ALLOW_SIMULATED: "1",
     },
   },
 });

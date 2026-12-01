@@ -1,5 +1,6 @@
 import { syndicFr } from "./syndic/fr";
 import { directFr } from "./direct/fr";
+import { paymentsFr } from "./payments/fr";
 import { dynamicFr } from "./dynamic/fr";
 import { residentFr } from "./resident/fr";
 /**
@@ -93,6 +94,10 @@ export const fr = {
     "Données de marché": "Données de marché",
     "Outil de prix externe": "Outil de prix externe",
     "Site direct": "Site direct",
+    "Paiements": "Paiements",
+    "Paiement": "Paiement",
+    "Rapprochement des paiements": "Rapprochement des paiements",
+    "Paramètres des paiements": "Paramètres des paiements",
     "Codes promo": "Codes promo",
     "Code promo": "Code promo",
     "Pages quartiers": "Pages quartiers",
@@ -128,6 +133,7 @@ export const fr = {
     "/admin/prix": "Prix",
     "/admin/revenus": "Revenus",
     "/admin/site": "Site direct",
+    "/admin/paiements": "Paiements",
     "/admin/conciergerie": "Conciergerie",
     "/admin/conciergerie/gestion": "Partenaires et services",
     "/admin/conciergerie/demandes": "Demandes de services",
@@ -1902,6 +1908,9 @@ export const fr = {
       SUBLEASE_RENT: "Loyer de sous-location dû au propriétaire",
       OWNER_ADJUSTMENT: "Ajustement propriétaire",
       OWNER_PAYOUT: "Virement au propriétaire",
+      PAYMENT_RECEIVED: "Paiement en ligne reçu",
+      PAYMENT_REFUNDED: "Remboursement en ligne",
+      PAYMENT_FEE: "Frais du prestataire de paiement",
       NONE: "—",
     },
     kind: {
@@ -1915,6 +1924,8 @@ export const fr = {
       MONTH_REOPENED: "Réouverture du mois",
       OWNER_PAYOUT: "Virement au propriétaire",
       RESIDENT_SERVICE: "Services aux résidents",
+      PAYMENT: "Paiement en ligne",
+      PAYMENT_REFUND: "Remboursement en ligne",
     },
     expenseCategory: { REPAIR: "Réparation", PURCHASE: "Achat (équipement)", SUPPLIES: "Consommables", CLEANING: "Ménage / blanchisserie", UTILITIES: "Eau, électricité, internet", OTHER: "Autre" },
     payer: { SIGMA: "Payée par Sigma", OWNER: "Payée par le propriétaire" },
@@ -2231,7 +2242,7 @@ export const fr = {
     quantity: { PER_UNIT: "Quantité", PER_PERSON: "Personnes", PER_DAY: "Jours", PER_TRIP: "Trajets", ON_QUOTE: "Quantité" },
     partnerChannel: { WHATSAPP: "WhatsApp", EMAIL: "E-mail", PHONE: "Téléphone", PORTAL: "Espace partenaire" },
     requestStatus: { NEW: "Nouvelle", SENT_TO_PARTNER: "Transmise au partenaire", CONFIRMED: "Confirmée", DONE: "Réalisée", CANCELLED: "Annulée", REFUSED: "Refusée" },
-    payment: { CASH: "Espèces", CARD: "Carte bancaire (sur place)", BANK_TRANSFER: "Virement", OTHER: "Autre" },
+    payment: { CASH: "Espèces", CARD: "Carte bancaire (sur place)", BANK_TRANSFER: "Virement", OTHER: "Autre", ONLINE: "En ligne" },
     moment: {
       BOOKING_CONFIRMED: "À la réservation (avec la confirmation)",
       BEFORE_ARRIVAL_3D: "3 jours avant l'arrivée (J-3)",
@@ -3761,5 +3772,6 @@ export const fr = {
   syndic: syndicFr,
   resident: residentFr,
   direct: directFr,
+  payments: paymentsFr,
   dynamic: dynamicFr,
 };

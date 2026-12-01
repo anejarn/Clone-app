@@ -8,6 +8,11 @@ import { fill, messages } from "@/lib/i18n/messages";
 import { createGuestRequest } from "@/lib/server/concierge/guest";
 import { submitGuideReview } from "@/lib/server/guide/review";
 import { clientKey } from "@/lib/server/rate-limit";
+import { redirect } from "next/navigation";
+import { ID_RE } from "@/lib/ids";
+import { AppError } from "@/lib/server/errors";
+import { siteOrigin } from "@/lib/server/guest-locale";
+import { startServiceCheckout } from "@/lib/server/payments/checkout";
 
 /**
  * The guest's service request from the welcome guide (Lot 4b), no account: the guide link's token is the key, and
@@ -71,4 +76,20 @@ export async function submitGuideReviewAction(token: string, _prev: GuestReviewS
   const fieldErrors: Record<string, string> = {};
   for (const code of Object.keys(result.errors) as (keyof typeof result.errors)[]) fieldErrors[code] = m.errors[code];
   return { error: m.errors.form, fieldErrors, values };
+}
+
+/**
+ * V2-1: « Payer en ligne » on a confirmed request of the guide (no account: the guide link's token is the key; the
+ * request must be this stay's, confirmed, its price final, unpaid). Redirects to the provider's page.
+ */
+export async function payServiceAction(token: string, requestId: string): Promise<{ error: string }> {
+  let url: string;
+  try {
+    if (typeof requestId !== "string" || !ID_RE.test(requestId)) return { error: "NOT_FOUND" };
+    url = (await startServiceCheckout(token, requestId, { baseUrl: await siteOrigin(), client: clientKey(await headers()) })).redirectUrl;
+  } catch (e) {
+    if (e instanceof AppError) return { error: e.code };
+    throw e;
+  }
+  redirect(url);
 }

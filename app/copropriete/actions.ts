@@ -1,6 +1,9 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { siteOrigin } from "@/lib/server/guest-locale";
+import { startResidentCheckout } from "@/lib/server/payments/checkout";
 import { coownerMessages, fill, type CoownerMessages } from "@/lib/i18n/coowner";
 import type { FormState } from "@/lib/quality/form-state";
 import { requireCoownerAction } from "@/lib/server/authz";
@@ -203,4 +206,21 @@ export async function endPlanAction(coproprieteId: string, planId: string, prev:
   }
   refresh();
   return { message: t.services.monitoring.ended, saved: (prev.saved ?? 0) + 1 };
+}
+
+/**
+ * V2-1: « Payer en ligne » on one of the resident's requests (devis accepted or catalogue price, unpaid): redirects to
+ * the provider's page. The amount is the request's, read again by the server.
+ */
+export async function payResidentAction(coproprieteId: string, requestId: string): Promise<{ error: string }> {
+  let url: string;
+  try {
+    const access = await requireCoownerAction();
+    if (!okId(coproprieteId) || !okId(requestId)) return { error: "NOT_FOUND" };
+    url = (await startResidentCheckout(access, coproprieteId, requestId, { baseUrl: await siteOrigin() })).redirectUrl;
+  } catch (e) {
+    if (e instanceof AppError) return { error: e.code };
+    throw e;
+  }
+  redirect(url);
 }

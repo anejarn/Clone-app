@@ -92,6 +92,12 @@ async function main() {
     // reset is the one place allowed to clear them, for this transaction only (sigma.ledger_reset). Never in production.
     prisma.$queryRaw`SELECT set_config('sigma.ledger_reset', 'on', true)`,
     prisma.financialEntry.deleteMany(),
+    // V2-1: online payments (they name bookings and requests) before what they name.
+    prisma.paymentEvent.deleteMany(),
+    prisma.paymentRefund.deleteMany(),
+    prisma.payment.deleteMany(),
+    prisma.bookingPaymentPlan.deleteMany(),
+    prisma.paymentSettings.deleteMany(),
     // V2-5: the copropriétés (votes are immutable too: same setting); everything under them goes with them.
     prisma.copropriete.deleteMany(),
     // V2-6: residents' requests, plans, devis and photos went with their copropriété; the catalogue goes now.

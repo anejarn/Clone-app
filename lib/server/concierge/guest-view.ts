@@ -11,6 +11,7 @@ import { pickLocalized } from "@/lib/i18n/localized";
 import { formatTimeOfDay } from "@/lib/operations/schedule";
 import { stayAdjustmentCheck } from "@/lib/upsell/proposals";
 import { db } from "../db";
+import { paymentsAvailability } from "../payments/settings";
 
 /**
  * What the guest's welcome guide shows of the conciergerie (Lot 4b): the organization's active services in the guest's
@@ -52,6 +53,10 @@ export interface GuestServiceRequest {
   /** What the guest pays; null while a quote is pending. */
   totalCents: number | null;
   paid: boolean;
+  /** V2-1: paid online (receipt e-mailed). */
+  paidOnline: boolean;
+  /** V2-1: can be paid online now (confirmed, price final, unpaid, online payment on for services). */
+  payable: boolean;
 }
 
 export interface GuestConcierge {
@@ -103,7 +108,7 @@ export async function guestConcierge(
   locale: GuestLocale,
   opts: { now: Date; open: boolean },
 ): Promise<GuestConcierge> {
-  const [services, requests] = await Promise.all([
+  const [services, requests, payments] = await Promise.all([
     db.service.findMany({
       where: { organizationId: link.organizationId, active: true },
       select: guestServiceSelect,
@@ -124,13 +129,16 @@ export async function guestConcierge(
         titleSnapshot: true,
         saleTotalCents: true,
         paidAt: true,
+        paymentMethod: true,
         serviceId: true,
         service: { select: { title: true } },
       },
       orderBy: [{ scheduledAt: "asc" }, { id: "asc" }],
       take: 50,
     }),
+    paymentsAvailability(link.organizationId),
   ]);
+  const payOnline = payments.online && payments.settings.servicesEnabled;
   const localToday = todayInTimeZone(booking.listing.place.timezone, opts.now.getTime());
   const asked = new Set(requests.filter((r) => r.status !== "CANCELLED" && r.status !== "REFUSED").map((r) => r.serviceId));
   const shown: GuestService[] = [];
@@ -160,6 +168,8 @@ export async function guestConcierge(
       options: readServiceOptions(r.options).map((o) => pickLocalized(o.label, locale)?.text ?? ""),
       totalCents: r.saleTotalCents,
       paid: !!r.paidAt,
+      paidOnline: r.paymentMethod === "ONLINE",
+      payable: payOnline && !r.paidAt && (r.status === "CONFIRMED" || r.status === "DONE") && r.saleTotalCents !== null && r.saleTotalCents > 0,
     })),
     open: opts.open,
     stay: {

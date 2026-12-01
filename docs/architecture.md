@@ -397,4 +397,34 @@ Own name/logo, Inter (or similar) instead of Cereal, own icon set (Lucide) inste
 - **Promo codes** (`lib/promo/`, pure, unit-tested `tests/unit/promo.test.ts`): a percentage (half up to the centime) or a fixed amount **off the nights only**, never more than the nights, never the cleaning fee, never the taxe de séjour (its own rule, unchanged); conditions in order: active, dates (booking day in Marrakech), homes, minimum nights, max uses (confirmed bookings), once per guest account. Tables `promo_codes`, `promo_code_listings`, `promo_redemptions` (RLS `org_isolation`, composite keys to the organization's homes and bookings, `promo_codes_check`), `bookings.discountCents` (`bookings_discount_check`: DIRECT only). The request page (`?promo=`) shows the line and the lowered totals (`staySummary(discountCents)`), `ConfirmRequest` sends `promoCode`; `createBooking` evaluates it again with the code's row locked (`FOR UPDATE`), stores `totalCents` = Σ nights − discount + cleaning + service and the redemption, audited (`promo.redeemed`); refusals are AppError codes `PROMO_*`, translated in `ui.errors`. A cancelled booking frees its use. Finances split the booking's total as usual (the discount lowers the owner's base — to confirm with the accountant). Staff: `/admin/site/codes-promo` (fr / ar / en, `lib/i18n/staff/direct/`), a used code can only be turned off; every write audited.
 - **Guide sent on confirmation**: `lib/server/guide/send.ts sendGuideOnBooking` after a site booking (`POST /api/bookings`) and a direct booking typed by the team: the stay's guide link (`stayGuideLink`, issued if none, never re-issued after a revocation) e-mailed through `lib/notifications` in `bookings.guestLocale` (`guideMail` in `lib/i18n/messages/*`), no access code; audited (`guide.sent_on_booking`, delivered or not); never fails the booking.
 - **Central calendar**: the site's quote and booking already read every CONFIRMED booking of any source (`availableAround`, `bookings_no_overlap`); `tests/integration/direct-site.test.ts` checks that nights imported from a platform's iCal feed refuse a direct booking.
-- **Not done**: online payment (V2-1, provider to choose).
+- **Online payment**: V2-1 below (simulated provider; CMI and the international link still to plug).
+
+## V2-1 — Paiement en ligne (Sigma)
+
+Built with a **simulated** provider; no real provider is chosen or integrated. Detail and what remains: `docs/PAIEMENTS.md`.
+
+- **Adapter** (`lib/payments/`, pure): `PaymentProvider` (createPayment → hosted-page URL, verifyCallback = origin +
+  signature + parse, acknowledge, refund, fetchStatus); `disabled` (default: V1 flow unchanged), `simulated` (page
+  `/paiement/simulation`, signed parameters, HMAC-signed server-to-server callback, per-environment secret, refused in
+  production unless `PAYMENTS_ALLOW_SIMULATED=1`), `cmi.ts` / `international.ts` stubs. Chosen by `PAYMENTS_PROVIDER`;
+  per-organization parameters in `payment_settings` (deposit %, balance due days, require payment for confirmation,
+  services / residents on, provider fee, currencies shown, cancellation policies and tiers, receipt prefix and counter)
+  and per-home `listings.paymentMode` / `cancellationPolicy`.
+- **Money rules** (`lib/payments/amounts.ts`, `cancellation.ts`): MAD centimes, lot 6 rounding; deposit / balance /
+  due now; provider fee; refund by policy tiers (keep ≤ paid). Tourist tax not collected online.
+- **Server** (`lib/server/payments/`): checkout (booking with a `draft` when payment confirms it, balance, conciergerie
+  request from the guide, resident request from the portal), callback (event recorded once per (provider, eventId),
+  payment row locked, amount/currency checked, receipt number, request marked paid ONLINE, journal), booking finalized
+  from the draft (`bookStayInTx` with the paid snapshot; dates taken → full automatic refund), refunds (associé,
+  guest cancellation by policy → kept part becomes the cancelled stay's gross), receipts (PDF + e-mail in the payer's
+  language), views (list, detail, reconciliation, « Mes séjours », return page), worker job `payments` (10 min).
+- **Journal**: kinds `PAYMENT` / `PAYMENT_REFUND`, accounts `PAYMENT_RECEIVED` / `PAYMENT_FEE` / `PAYMENT_REFUNDED`
+  (`syncPaymentFinance`, posting by difference, `financial_entries_payment_check`: never an owner); `PAYMENT_FEE`
+  lowers Sigma's result. Reconciliation (`lib/payments/reconcile.ts`): payments vs journal, bookings vs due, rejected
+  callbacks.
+- **UI**: tunnel payment step and return page (7 guest languages, `lib/i18n/site`), « Mes séjours » paid / due / pay the
+  balance / receipts, guide « Payer en ligne » and e-mails (`lib/i18n/messages`), copropriétaire pay button
+  (`lib/i18n/coowner/services`), staff « Paiements » (fr/ar/en, `lib/i18n/staff/payments`, associés only).
+- **Security**: RLS on the 5 tables; callback origin + signature + amount checks; idempotency; rate limits on
+  checkout (per guest) and callbacks (per address); return key 256 bits (hash stored); balance link HMAC.
+- **Tests**: `tests/unit/payments.test.ts`, `tests/integration/payments.test.ts`, `tests/e2e/paiements.spec.ts`.

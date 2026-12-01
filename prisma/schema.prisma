@@ -183,6 +183,12 @@ model Organization {
   promoCodes           PromoCode[]
   promoCodeListings    PromoCodeListing[]
   promoRedemptions     PromoRedemption[]
+  /// V2-1: online payment (lib/payments/): parameters, payments, refunds, provider events, booking payment plans.
+  paymentSettings      PaymentSettings?
+  payments             Payment[]
+  paymentRefunds       PaymentRefund[]
+  paymentEvents        PaymentEvent[]
+  bookingPaymentPlans  BookingPaymentPlan[]
 
   @@map("organizations")
 }
@@ -522,6 +528,12 @@ model Listing {
   subleaseRentCents       Int?
   subleaseRentFrom        DateTime?            @db.Date
   isGuestFavorite         Boolean              @default(false)
+  /// V2-1: what the direct booking tunnel asks to pay online for this home (NONE, DEPOSIT, FULL); null = the
+  /// organization's PaymentSettings.bookingMode.
+  paymentMode             PaymentMode?
+  /// V2-1: this home's cancellation policy (refund percentages by days before arrival: PaymentSettings
+  /// .cancellationTiers); null = the organization's PaymentSettings.cancellationDefault.
+  cancellationPolicy      CancellationPolicy?
   /// Messagerie (Lot 8): automatic messages to this home's guests (before, during, after the stay). false = none at
   /// all; autoMessagesOff = the triggers turned off for this home only (the organization's templates say which exist).
   autoMessagesEnabled     Boolean              @default(true)
@@ -740,8 +752,8 @@ model Booking {
   /// Snapshot of the taxe de séjour of this stay (Lot 5).
   touristTax        BookingTouristTax?
   /// Double-booking conflicts in which this booking holds the dates (Lot 7), or is the imported booking to re-date.
-  conflictsBlocking ChannelConflict[]  @relation("ConflictBlocking")
-  conflictsOwn      ChannelConflict[]  @relation("ConflictOwn")
+  conflictsBlocking ChannelConflict[]   @relation("ConflictBlocking")
+  conflictsOwn      ChannelConflict[]   @relation("ConflictOwn")
   /// Services the guest asked for from the welcome guide (Lot 4b, conciergerie).
   serviceRequests   ServiceRequest[]
   /// The financial split of this stay (Lot 6).
@@ -757,6 +769,9 @@ model Booking {
   guestFlags        GuestFlag[]
   /// V2-3: the promo code used for this direct booking, if any (discountCents).
   promoRedemption   PromoRedemption?
+  /// V2-1: online payments of this stay (deposit, balance, full) and what was agreed (deposit, due date, policy).
+  payments          Payment[]
+  paymentPlan       BookingPaymentPlan?
 
   @@unique([organizationId, source, externalRef])
   /// Target of tasks' (bookingId, organizationId) foreign key.
@@ -1912,6 +1927,8 @@ enum ServicePaymentMethod {
   CARD
   BANK_TRANSFER
   OTHER
+  /// V2-1: paid online through the payment provider (lib/payments/); set by the provider's confirmation only.
+  ONLINE
 }
 
 /// A partner of the organization (car rental, guide, chef, hammam…), who carries out its services. Contacts are
@@ -1994,7 +2011,8 @@ model Service {
 /// (lib/concierge/pricing.ts): later catalogue changes never alter it; the team may set the final price while it is not
 /// confirmed yet (audited, priceAdjusted). Totals all null (quote pending) or all set, margin = sale − partner ≥ 0;
 /// a confirmed or done request always has its totals. Status timestamps follow the status (service_requests_status_check).
-/// Payment is on the spot or at the conciergerie (online payment: V2); paidAt and paymentMethod go together.
+/// Payment is on the spot or at the conciergerie, or online (V2-1: paymentMethod ONLINE, set by the provider's
+/// confirmation only); paidAt and paymentMethod go together.
 model ServiceRequest {
   id                String                @id @default(cuid())
   organizationId    String
@@ -2062,7 +2080,11 @@ model ServiceRequest {
   partnerPaidById   String?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
+  /// V2-1: online payments of this request.
+  payments          Payment[]
 
+  /// V2-1: target of payments' (serviceRequestId, organizationId) foreign key.
+  @@unique([id, organizationId])
   @@index([organizationId, status, createdAt])
   @@index([organizationId, serviceDate])
   @@index([bookingId])
@@ -2295,6 +2317,10 @@ enum LedgerKind {
   OWNER_PAYOUT
   /// V2-6: a resident's service billed by the organization to the resident (never to an owner, never to a copropriété).
   RESIDENT_SERVICE
+  /// V2-1: money received online (PAYMENT_RECEIVED) and the provider's fee (PAYMENT_FEE) of one payment.
+  PAYMENT
+  /// V2-1: money given back to the payer (PAYMENT_REFUNDED, negative).
+  PAYMENT_REFUND
 }
 
 /// The journal's accounts (lib/finance/ledger.ts: labels, effect on the owner's net and on Sigma's result).
@@ -2315,6 +2341,11 @@ enum LedgerAccount {
   SUBLEASE_RENT
   OWNER_ADJUSTMENT
   OWNER_PAYOUT
+  /// V2-1: cash movements of online payments (lib/payments/): received (+), refunded (−), provider fees (+, a cost).
+  /// They don't change an owner's net nor the split of a stay; the fee is borne by the organization.
+  PAYMENT_RECEIVED
+  PAYMENT_REFUNDED
+  PAYMENT_FEE
   NONE
 }
 
@@ -2347,6 +2378,8 @@ model FinancialEntry {
   serviceRequestId  String?
   /// V2-6: the resident's request of a RESIDENT_SERVICE entry (plain id).
   residentRequestId String?
+  /// V2-1: the online payment of a PAYMENT / PAYMENT_REFUND entry (plain id).
+  paymentId         String?
   reversesId        String?
   /// French, for the journal and the export (« Séjour du 30/10/2026 au 02/11/2026 », « Dépense : … »). Never a guest's
   /// contact details.
@@ -2363,6 +2396,7 @@ model FinancialEntry {
   @@index([expenseId])
   @@index([serviceRequestId])
   @@index([residentRequestId])
+  @@index([paymentId])
   @@map("financial_entries")
 }
 
@@ -4095,7 +4129,8 @@ model ResidentPlan {
 /// RESIDENT_SERVICE, when DONE), never to the copropriété's accounts (copro_*). Totals in centimes: all null (devis
 /// pending) or all set with margin = sale − cost (resident_requests_price_check). The job is done by an agent (the task,
 /// tasks.residentRequestId) or by a partner (partnerId, who sees it in /partenaire without the sale price or margin).
-/// Payment is recorded by hand (cash on delivery, transfer…): no online payment (V2-1).
+/// Payment is recorded by hand (cash on delivery, transfer…) once DONE, or online (V2-1, method ONLINE) once the devis
+/// is accepted.
 model ResidentRequest {
   id             String                @id @default(cuid())
   organizationId String
@@ -4149,9 +4184,11 @@ model ResidentRequest {
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
 
-  quotes ResidentQuote[]
-  files  ResidentFile[]
-  task   Task?
+  quotes   ResidentQuote[]
+  files    ResidentFile[]
+  task     Task?
+  /// V2-1: online payments of this request (accepted devis or catalogue price).
+  payments Payment[]
 
   @@unique([id, organizationId])
   @@index([organizationId, status, createdAt])
@@ -4318,4 +4355,225 @@ model PromoRedemption {
   @@unique([bookingId, organizationId])
   @@index([promoCodeId])
   @@map("promo_redemptions")
+}
+
+// ---------- V2-1: paiement en ligne ----------
+
+/// What the direct booking tunnel asks to pay online: nothing (the stay is paid as today: on the spot or by transfer),
+/// a deposit (PaymentSettings.depositBps, the balance due PaymentSettings.balanceDueDays before arrival) or the whole
+/// stay at once.
+enum PaymentMode {
+  NONE
+  DEPOSIT
+  FULL
+}
+
+/// A home's cancellation policy: the refund percentage by days before arrival (PaymentSettings.cancellationTiers).
+enum CancellationPolicy {
+  FLEXIBLE
+  MODERATE
+  STRICT
+}
+
+enum PaymentPurpose {
+  BOOKING
+  SERVICE
+  RESIDENT
+}
+
+/// Which part of a stay a BOOKING payment pays (null for the other purposes).
+enum PaymentPart {
+  DEPOSIT
+  BALANCE
+  FULL
+}
+
+/// PENDING (sent to the provider's page) → SUCCEEDED, FAILED (refused), CANCELLED (the payer gave up) or EXPIRED
+/// (nothing heard after PaymentSettings.checkoutMinutes; a later success from the provider is still honoured).
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentRefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+/// What a provider's callback did: APPLIED, DUPLICATE (same event again: nothing done), IGNORED (no change, e.g. a
+/// failure after a success), REJECTED (amount or currency not the expected one, unknown payment).
+enum PaymentEventOutcome {
+  APPLIED
+  DUPLICATE
+  IGNORED
+  REJECTED
+}
+
+/// The organization's online-payment parameters (lib/payments/settings.ts; DEFAULT_PAYMENT_SETTINGS without a row).
+/// enabled: online payment offered at all (also needs a provider configured: PAYMENTS_PROVIDER). bookingMode and
+/// depositBps (basis points of the booking total), balanceDueDays (the balance is due that many days before arrival;
+/// a stay starting sooner is paid in full), requireForConfirmation (a direct booking exists only once its first payment
+/// succeeded; otherwise it is confirmed at once and the payment asked afterwards), servicesEnabled / residentEnabled
+/// (conciergerie requests, residents' services), the provider's fee (feeBps + feeFixedCents per payment, borne by the
+/// organization — a PARAMETER to set from the bank's contract), displayCurrencies (indicative equivalents shown next to
+/// MAD; the charge is always MAD), the default cancellation policy and every policy's tiers
+/// ({ FLEXIBLE: [{ days, refundBps }], … } — PLACEHOLDERS « à valider »), the checkout's lifetime, the balance reminder
+/// (days before the due date) and the next receipt number (sequential per organization).
+model PaymentSettings {
+  organizationId         String             @id
+  organization           Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  enabled                Boolean            @default(false)
+  bookingMode            PaymentMode        @default(DEPOSIT)
+  depositBps             Int                @default(3000)
+  balanceDueDays         Int                @default(14)
+  requireForConfirmation Boolean            @default(true)
+  servicesEnabled        Boolean            @default(true)
+  residentEnabled        Boolean            @default(true)
+  feeBps                 Int                @default(0)
+  feeFixedCents          Int                @default(0)
+  displayCurrencies      String[]           @default(["EUR"])
+  cancellationDefault    CancellationPolicy @default(MODERATE)
+  cancellationTiers      Json               @default("{\"FLEXIBLE\":[{\"days\":1,\"refundBps\":10000}],\"MODERATE\":[{\"days\":5,\"refundBps\":10000},{\"days\":1,\"refundBps\":5000}],\"STRICT\":[{\"days\":14,\"refundBps\":10000},{\"days\":7,\"refundBps\":5000}]}")
+  checkoutMinutes        Int                @default(30)
+  balanceReminderDays    Int                @default(3)
+  receiptPrefix          String             @default("RC-")
+  nextReceiptNumber      Int                @default(1)
+  updatedById            String?
+  updatedAt              DateTime           @updatedAt
+
+  @@map("payment_settings")
+}
+
+/// What a direct booking paid online agreed to (snapshots at booking time): the total due online (the booking's total,
+/// nights + cleaning − discount; the taxe de séjour is not collected online), the mode, the deposit, the balance's due
+/// day, the cancellation policy and its tiers. balanceReminderAt: when the balance link was last e-mailed.
+model BookingPaymentPlan {
+  bookingId          String             @id
+  organizationId     String
+  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  booking            Booking            @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  mode               PaymentMode
+  totalCents         Int
+  depositCents       Int
+  balanceDueOn       DateTime?          @db.Date
+  cancellationPolicy CancellationPolicy
+  cancellationTiers  Json
+  balanceReminderAt  DateTime?
+  createdAt          DateTime           @default(now())
+
+  @@unique([bookingId, organizationId])
+  @@index([organizationId, balanceDueOn])
+  @@map("booking_payment_plans")
+}
+
+/// One online payment (lib/server/payments/). Never any card data: the provider keeps it; Sigma keeps the provider's
+/// reference, the status, the amount (centimes of MAD), a method label (« Carte bancaire », never a number) and the fee.
+/// A BOOKING payment names its booking — or, while a booking that needs payment to be confirmed doesn't exist yet,
+/// carries `draft` (the stay asked, its price snapshot and plan) until its success creates the booking. A SERVICE
+/// payment names a conciergerie request, a RESIDENT one a resident's request. returnKeyHash: SHA-256 of the random key
+/// of the payer's return and receipt links. receiptNumber: sequential per organization, given on success. anomaly: why
+/// the payment needs a look (AMOUNT_MISMATCH, DATES_TAKEN…), shown in the reconciliation.
+model Payment {
+  id                String           @id @default(cuid())
+  organizationId    String
+  organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  purpose           PaymentPurpose
+  part              PaymentPart?
+  bookingId         String?
+  booking           Booking?         @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  serviceRequestId  String?
+  serviceRequest    ServiceRequest?  @relation(fields: [serviceRequestId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  residentRequestId String?
+  residentRequest   ResidentRequest? @relation(fields: [residentRequestId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  /// Plain id of the payer's account (guest, copropriétaire), null for a guest paying from the welcome guide.
+  payerId           String?
+  payerEmail        String?
+  payerName         String           @default("")
+  /// The payer's language: e-mails and receipts are written in it.
+  locale            String           @default("fr")
+  amountCents       Int
+  currency          String           @default("MAD")
+  status            PaymentStatus    @default(PENDING)
+  provider          String
+  providerRef       String?
+  methodLabel       String           @default("")
+  feeCents          Int              @default(0)
+  refundedCents     Int              @default(0)
+  draft             Json?
+  returnKeyHash     String
+  expiresAt         DateTime
+  paidAt            DateTime?
+  endedAt           DateTime?
+  failureReason     String?
+  anomaly           String?
+  receiptNumber     Int?
+  receiptSentAt     DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  refunds PaymentRefund[]
+  events  PaymentEvent[]
+
+  @@unique([id, organizationId])
+  @@unique([provider, providerRef])
+  @@unique([organizationId, receiptNumber])
+  @@index([organizationId, status, createdAt])
+  @@index([bookingId])
+  @@index([serviceRequestId])
+  @@index([residentRequestId])
+  @@map("payments")
+}
+
+/// Money given back on a payment (cancellation by policy, a partial or full refund by an associé). actorId: plain id of
+/// the associé, null for an automatic refund (guest's cancellation, dates taken meanwhile). policy: the cancellation
+/// policy applied, if any.
+model PaymentRefund {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  paymentId      String
+  payment        Payment             @relation(fields: [paymentId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  amountCents    Int
+  status         PaymentRefundStatus @default(PENDING)
+  reason         String
+  policy         CancellationPolicy?
+  providerRef    String?
+  actorId        String?
+  failureReason  String?
+  createdAt      DateTime            @default(now())
+  completedAt    DateTime?
+
+  @@index([paymentId])
+  @@index([organizationId, createdAt])
+  @@map("payment_refunds")
+}
+
+/// Every callback received from a provider (idempotency and audit): (provider, eventId) unique — the same event twice is
+/// applied once. organizationId / paymentId are null when the payment named is unknown. The raw body is not kept, only
+/// its SHA-256 (it may hold personal data).
+model PaymentEvent {
+  id             String              @id @default(cuid())
+  organizationId String?
+  organization   Organization?       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  provider       String
+  eventId        String
+  providerRef    String
+  paymentId      String?
+  payment        Payment?            @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  status         String
+  amountCents    Int?
+  currency       String?
+  outcome        PaymentEventOutcome
+  reason         String?
+  payloadSha256  String
+  receivedAt     DateTime            @default(now())
+
+  @@unique([provider, eventId])
+  @@index([organizationId, receivedAt])
+  @@index([paymentId])
+  @@map("payment_events")
 }

@@ -199,6 +199,9 @@ export async function declineQuote(actor: Authorized, viewer: CoownerViewer, cop
 
 async function cancelLocked(tx: Prisma.TransactionClient, actorId: string, r: LockedRequest, reason: string | null, byResident: boolean, now: Date) {
   move(r, "CANCELLED");
+  // V2-1: a request paid online is refunded first (Paiements), which puts it back to unpaid.
+  const paid = await tx.residentRequest.findUnique({ where: { id: r.id }, select: { paidAt: true } });
+  if (paid?.paidAt) throw new AppError(409, "PAID_ONLINE", "Cette demande est payée : remboursez d'abord le paiement (Paiements).");
   await tx.residentQuote.updateMany({ where: { requestId: r.id, organizationId: r.organizationId, status: "SENT" }, data: { status: "SUPERSEDED", decidedAt: now } });
   await tx.residentRequest.update({ where: { id: r.id }, data: { status: "CANCELLED", cancelledAt: now, cancelReason: reason } });
   await cancelResidentTask(tx, r.organizationId, r.id);

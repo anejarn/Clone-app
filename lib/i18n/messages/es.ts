@@ -272,4 +272,37 @@ export const es: GuestMessages = {
   share: { text: "Hola {name}, aquí tiene su guía de bienvenida para su estancia en {listing}: {link}" },
   /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
   guideMail: { subject: "Su guía de bienvenida · {listing}", text: "Hola {name}:\n\nSu reserva en {listing} del {from} al {to} está confirmada. Su guía de bienvenida está lista: {link}\n\nEn ella encontrará el itinerario, el wifi, las normas de la casa y nuestros servicios (traslados, actividades, chef, hammam). Los códigos de acceso aparecerán el día de la llegada.\n\nHasta pronto en Marrakech,\nEl equipo de {organization}" },
+  payments: {
+    payOnline: "Pagar en línea · {price}",
+    paying: "Redirigiendo al pago…",
+    failed: "No se pudo iniciar el pago en línea. Inténtelo más tarde.",
+    paidOnline: "Pagado en línea",
+    receiptMail: { subject: "Recibo {number} · {organization}", text: "Hola {name}:\n\nHemos recibido su pago de {amount} ({purpose}) el {date}. Su recibo {number} va adjunto a este mensaje.\n\nGracias,\nEl equipo de {organization}" },
+    refundMail: { subject: "Reembolso de {amount} · {organization}", text: "Hola {name}:\n\nLe reembolsamos {amount} de su pago {number} ({purpose}). Según su banco, el importe aparecerá en su cuenta en unos días.\n\nEl equipo de {organization}" },
+    datesTakenMail: { subject: "Estancia no confirmada, pago reembolsado · {organization}", text: "Hola {name}:\n\nMientras pagaba, estas fechas se reservaron por otro canal: no hemos podido confirmar su estancia ({purpose}). Le reembolsamos íntegramente su pago de {amount}.\n\nDisculpe las molestias,\nEl equipo de {organization}" },
+    balanceMail: { subject: "Saldo de su estancia a pagar antes del {date}", text: "Hola {name}:\n\nEl saldo de su estancia ({purpose}), {amount}, debe pagarse antes del {date}. Puede pagarlo en línea aquí: {link}\n\nEl equipo de {organization}" },
+    purpose: {
+      BOOKING: "estancia del {from} al {to} en {listing}",
+      SERVICE: "{title}",
+      RESIDENT: "{title}",
+    },
+    pdf: {
+      title: "Recibo de pago",
+      number: "Recibo n.º",
+      date: "Fecha del pago",
+      payer: "Pagado por",
+      object: "Concepto",
+      part: {
+        DEPOSIT: "Anticipo",
+        BALANCE: "Saldo",
+        FULL: "Pago total",
+      },
+      amount: "Importe pagado",
+      method: "Medio de pago",
+      reference: "Referencia del proveedor",
+      refunds: "Reembolsos",
+      net: "Neto pagado",
+      footer: "Recibo emitido por {organization}. {organization} no conserva ningún dato de tarjeta.",
+    },
+  },
 };

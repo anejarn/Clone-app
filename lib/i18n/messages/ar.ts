@@ -275,4 +275,37 @@ export const ar: GuestMessages = {
   share: { text: "مرحبًا {name}، هذا دليل الاستقبال الخاص بإقامتكم في {listing}: {link}" },
   /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
   guideMail: { subject: "دليل الاستقبال الخاص بكم · {listing}", text: "مرحبًا {name}،\n\nتم تأكيد حجزكم في {listing} من {from} إلى {to}. دليل الاستقبال جاهز: {link}\n\nتجدون فيه المسار وشبكة الواي فاي والنظام الداخلي وخدماتنا (التنقلات، الأنشطة، الطاهي، الحمّام). تظهر رموز الدخول فيه يوم الوصول.\n\nإلى اللقاء قريبًا في مراكش،\nفريق {organization}" },
+  payments: {
+    payOnline: "الدفع عبر الإنترنت · {price}",
+    paying: "جارٍ التحويل إلى صفحة الدفع…",
+    failed: "تعذّر بدء الدفع عبر الإنترنت. حاول لاحقًا.",
+    paidOnline: "مدفوع عبر الإنترنت",
+    receiptMail: { subject: "الإيصال {number} · {organization}", text: "مرحبًا {name}،\n\nتوصّلنا بدفعتك بمبلغ {amount} ({purpose}) بتاريخ {date}. تجد الإيصال {number} مرفقًا بهذه الرسالة.\n\nشكرًا لك،\nفريق {organization}" },
+    refundMail: { subject: "استرداد {amount} · {organization}", text: "مرحبًا {name}،\n\nنُرجع لك {amount} من دفعتك {number} ({purpose}). حسب بنكك، يظهر المبلغ في حسابك خلال بضعة أيام.\n\nفريق {organization}" },
+    datesTakenMail: { subject: "لم يتم تأكيد الإقامة، واسترجاع المبلغ · {organization}", text: "مرحبًا {name}،\n\nأثناء الدفع، حُجزت هذه التواريخ من جهة أخرى: لم نتمكن من تأكيد إقامتك ({purpose}). يُسترجع لك مبلغ {amount} كاملًا.\n\nنعتذر عن ذلك،\nفريق {organization}" },
+    balanceMail: { subject: "باقي مبلغ إقامتك يُؤدّى قبل {date}", text: "مرحبًا {name}،\n\nباقي مبلغ إقامتك ({purpose})، أي {amount}، يُؤدّى قبل {date}. يمكنك أداؤه عبر الإنترنت هنا: {link}\n\nفريق {organization}" },
+    purpose: {
+      BOOKING: "الإقامة من {from} إلى {to} في {listing}",
+      SERVICE: "{title}",
+      RESIDENT: "{title}",
+    },
+    pdf: {
+      title: "Reçu de paiement",
+      number: "Reçu n°",
+      date: "Date du paiement",
+      payer: "Payé par",
+      object: "Objet",
+      part: {
+        DEPOSIT: "Acompte",
+        BALANCE: "Solde",
+        FULL: "Paiement total",
+      },
+      amount: "Montant payé",
+      method: "Moyen de paiement",
+      reference: "Référence du prestataire",
+      refunds: "Remboursements",
+      net: "Net payé",
+      footer: "Reçu émis par {organization}. Aucune donnée de carte bancaire n'est conservée par {organization}.",
+    },
+  },
 };

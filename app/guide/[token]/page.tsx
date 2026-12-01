@@ -30,6 +30,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { CopyButton } from "@/components/guide/CopyButton";
+import { PayButton } from "@/components/payments/PayButton";
+import { payServiceAction } from "./actions";
 import { ServiceCatalog, type OpenForm } from "@/components/guide/ServiceCatalog";
 import { ReviewForm } from "@/components/guide/ReviewForm";
 import { Countdown } from "@/components/guide/Countdown";
@@ -459,9 +461,14 @@ function GuideView({ guide: g, token, preselect }: { guide: GuestGuide; token: s
                       {r.status !== "CANCELLED" && r.status !== "REFUSED" && (
                         <p className="mt-1 text-caption">
                           {r.totalCents === null ? m.services.quotePending : fill(m.services.total, { price: guestMad(r.totalCents, g.locale) })}
-                          {" · "}
-                          {r.paid ? m.services.paid : m.services.toPay}
+                          {!r.payable && " · "}
+                          {r.paid ? (r.paidOnline ? m.payments.paidOnline : m.services.paid) : r.payable ? null : m.services.toPay}
                         </p>
+                      )}
+                      {r.payable && r.totalCents !== null && (
+                        <div className="mt-2">
+                          <PayButton action={payServiceAction.bind(null, token, r.id)} label={fill(m.payments.payOnline, { price: guestMad(r.totalCents, g.locale) })} pendingLabel={m.payments.paying} failed={m.payments.failed} testId="guest-request-pay" />
+                        </div>
                       )}
                     </li>
                   ))}

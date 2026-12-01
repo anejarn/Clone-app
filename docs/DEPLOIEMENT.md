@@ -175,6 +175,14 @@ Sans clé, tout affiche « IA non configurée » et rien n'est envoyé. **Ne pas
 du transfert vers la Chine** (`docs/CNDP.md` § 3). Ensuite chaque fonction s'active dans Paramètres → IA. Jamais
 `AI_PROVIDER=mock` en production (réponses simulées, réservé aux tests).
 
+Paiement en ligne (V2-1, `docs/PAIEMENTS.md`) : `PAYMENTS_PROVIDER` vide ou `disabled` = aucun paiement en ligne (parcours
+V1, valeur de production tant que la banque n'a pas fourni CMI). `simulated` = banque simulée locale, **jamais en
+production** (refusé sauf `PAYMENTS_ALLOW_SIMULATED=1`, posé seulement par le serveur des tests e2e) ; son secret :
+`PAYMENTS_SIMULATED_SECRET` (au moins 16 caractères, par environnement), sinon dérivé de `BETTER_AUTH_SECRET`. `cmi`
+et `international` ne sont pas encore implémentés (désactivés avec un avertissement dans Paiements). Ensuite chaque
+organisation active le paiement dans Paiements → Paramètres. (`.env.example` n'a pas pu être modifié ici : ces
+variables sont documentées dans ce paragraphe et dans `docker/env.production.example`.)
+
 Réception des e-mails de réservation des plateformes (lot 7b) :
 1. Dans Sigma : Synchronisation → E-mails → générer l'adresse ; copier le jeton (fin de l'URL `/api/inbound-email/<jeton>`).
 2. Chez Brevo : activer « Inbound parsing » sur un sous-domaine (ex. `resa.sigma.ma`, MX vers Brevo) ; créer le webhook
@@ -246,6 +254,7 @@ transaction : rien ne reste sur la connexion rendue au pool). L'organisation vie
 | `systemDb` dans `lib/server/auth.ts` (Better Auth) | connexion, sessions, comptes : avant toute organisation |
 | `systemDb` dans `lib/server/org.ts` (`orgIdBySlug`) | trouver l'organisation publique par son slug |
 | `runAsSystem` : recherche d'un jeton par son empreinte (guide, iCal, e-mail entrant, invitation, import de l'outil de prix externe — V2-4) | l'organisation n'est connue qu'après ; la requête est ensuite liée à celle du jeton |
+| `runAsSystem` : rappel d'un prestataire de paiement (`lib/server/payments/callback.ts`, V2-1) et page de retour / reçu du payeur (`payerPayment`) | trouver l'organisation d'un paiement par sa référence (ou son id) ; seul l'id d'organisation est lu, la suite est confinée à elle ; un rappel pour une référence inconnue est journalisé sans organisation |
 | `runAsSystem` : `/media/<clé>` (`mediaAccess`) | trouver à qui est le fichier ; renvoie seulement l'organisation et « public ou non », puis contrôle d'accès |
 | `runAsSystem` : `checkHealth()` (`/api/health`, `/etat`) | vérifications de toute la plateforme ; ne renvoie que des états et des âges |
 | worker (`scripts/worker.ts`), `scripts/identity-purge.ts` : `setDefaultScope(system)` | tâches de toutes les organisations ; chaque tâche filtre par `organizationId` |

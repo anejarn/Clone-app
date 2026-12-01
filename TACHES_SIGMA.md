@@ -206,11 +206,13 @@ Référence : PriceLabs et les outils de prix dynamique intégrés des grands lo
 Même règles : un lot à la fois, tout vert avant le suivant.
 
 ### V2-1 — Paiement en ligne
-- [ ] **Me demander** le fournisseur avant de coder : passerelle CMI de la banque de Sigma pour les cartes marocaines, et lien de paiement international pour les voyageurs étrangers.
-- [ ] Paiement des réservations directes et des services de conciergerie, avec acompte ou paiement total selon le cas.
-- [ ] Remboursements et annulations selon la politique d'annulation de chaque bien.
-- [ ] Aucune donnée de carte stockée chez Sigma (tout passe par le fournisseur), et reçu envoyé par e-mail.
-- [ ] Rapprochement automatique des paiements avec les finances du lot 6, avec tests.
+> État au 01/12/2026 : construit avec un prestataire **SIMULÉ** à la demande des associés (adaptateur `lib/payments/`, désactivé par défaut) ; CMI et le lien international se brancheront après le contrat bancaire. Détail : `docs/PAIEMENTS.md`, test : `docs/TESTER_V1.md` « Tester le paiement en ligne (V2, simulé) ».
+- [ ] **Me demander** le fournisseur avant de coder : passerelle CMI de la banque de Sigma pour les cartes marocaines, et lien de paiement international pour les voyageurs étrangers. *Décision des associés (01/12/2026) : coder dès maintenant avec un prestataire simulé ; le choix reste ouvert.*
+- [ ] Brancher CMI (kit de la banque) et le lien de paiement international (prestataire à choisir) — stubs documentés `lib/payments/cmi.ts`, `international.ts` ; valider Office des changes et loi 09-08 (`docs/PAIEMENTS.md` § 2 à 4).
+- [x] Paiement des réservations directes et des services de conciergerie, avec acompte ou paiement total selon le cas. *Par organisation et par logement (aucun / acompte / total), solde à J-N avec lien envoyé par e-mail, confirmation après paiement (paramètre) ; aussi les services aux résidents. Avec le prestataire simulé seulement.*
+- [x] Remboursements et annulations selon la politique d'annulation de chaque bien. *Politiques flexible / modérée / stricte par logement, paliers paramétrables « à valider » ; remboursement automatique à l'annulation par le voyageur, remboursement partiel ou total par un associé ; journalisés.*
+- [x] Aucune donnée de carte stockée chez Sigma (tout passe par le fournisseur), et reçu envoyé par e-mail. *Référence, statut, montant et libellé du moyen seulement ; reçu PDF numéroté par organisation, dans la langue du payeur.*
+- [x] Rapprochement automatique des paiements avec les finances du lot 6, avec tests. *Écritures encaissé / frais / remboursé au journal, lien avec la répartition du séjour, page Rapprochement (écarts, réservations dues, rappels rejetés).*
 
 ### V2-2 — Portail partenaires
 - [x] Rôle PARTNER (loueurs de voitures, guides, chefs, transporteurs). *Décembre 2026 : compte rattaché à un partenaire de la conciergerie d'une seule organisation, invité depuis la fiche du partenaire (pas d'inscription publique), double authentification facultative ; espace /partenaire en français, arabe, anglais et espagnol.*
@@ -220,7 +222,7 @@ Même règles : un lot à la fois, tout vert avant le suivant.
 
 ### V2-3 — Site de réservation directe complet
 - [x] Construire la page détaillée du logement, qui manque dans le clone : photos, équipements, carte, règles, avis, calendrier et prix. *Fait en avance pendant la V1 (novembre 2026) : `/logements/[id]`, plan approximatif du quartier, détail du prix avec taxe de séjour, demande de réservation directe sans paiement en ligne.*
-- [ ] Tunnel de réservation avec paiement (V2-1) et guide d'accueil envoyé automatiquement. *Décembre 2026 : guide d'accueil envoyé par e-mail dès la confirmation d'une réservation directe (site, ou saisie directe avec l'e-mail du voyageur), dans la langue de la réservation, par le fournisseur d'e-mail quand il est branché (`lib/server/guide/send.ts`). **Reste le paiement**, qui attend le choix du fournisseur (V2-1).*
+- [ ] Tunnel de réservation avec paiement (V2-1) et guide d'accueil envoyé automatiquement. *Décembre 2026 : guide d'accueil envoyé par e-mail dès la confirmation d'une réservation directe (site, ou saisie directe avec l'e-mail du voyageur), dans la langue de la réservation, par le fournisseur d'e-mail quand il est branché (`lib/server/guide/send.ts`). Étape de paiement du tunnel livrée avec le prestataire simulé (V2-1) ; **reste à brancher un vrai prestataire** (CMI / lien international).*
 - [x] Référencement naturel (pages par quartier), multilingue, et codes promo pour les clients fidèles. *Pages `/{langue}/quartiers/<quartier>` pour chaque quartier où un logement est publié, textes par langue saisis par l'équipe (Site direct → Pages quartiers), `hreflang` ; `sitemap.xml` (toutes les pages publiques dans les sept langues) et `robots.txt` ; données structurées LodgingBusiness / Accommodation sur chaque fiche. Codes promo (Site direct → Codes promo, fr/ar/en) : % ou montant fixe en MAD sur les nuits seulement (jamais le ménage ni la taxe de séjour), dates, séjour minimum, utilisations, une fois par voyageur, logements ; recalculés par le serveur ; tests `tests/unit/promo.test.ts`, `tests/integration/direct-site.test.ts`. Effet de la remise sur la commission : à confirmer avec le comptable.*
 - [x] Disponibilités toujours issues du calendrier central Sigma (lot 7), pour éviter les doubles réservations. *Vérifié : devis et réservation directe lisent toutes les réservations confirmées, quelle que soit leur source ; test d'intégration : des nuits bloquées par un import iCal refusent une réservation directe.*
 
@@ -249,7 +251,7 @@ Livré le 01/12/2026 (première version complète) ; règles et paramètres à v
 - [x] Commande et livraison de bonbonnes de gaz.
 - [x] Ménage à domicile sur réservation.
 - [x] Suivi à distance de l'appartement pour les MRE (photos, rapport de visite).
-- Livré pour les copropriétaires des copropriétés gérées (espace copropriétaire, onglet Services ; équipe : Services résidents). Pas encore : les propriétaires des logements gérés, les interventions des partenaires dans leurs relevés, le paiement en ligne (V2-1). Détail : `docs/architecture.md` (V2-6), test : `docs/TESTER_V1.md`.
+- Livré pour les copropriétaires des copropriétés gérées (espace copropriétaire, onglet Services ; équipe : Services résidents). Pas encore : les propriétaires des logements gérés, les interventions des partenaires dans leurs relevés. Paiement en ligne : V2-1 (prestataire simulé pour l'instant). Détail : `docs/architecture.md` (V2-6), test : `docs/TESTER_V1.md`.
 
 ## V3 — Sigma devient un logiciel pour d'autres gestionnaires
 

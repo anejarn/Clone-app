@@ -272,7 +272,7 @@ export async function getRequest(actor: Authorized, id: string): Promise<Request
       send: sendable,
       editPrice: priceEditable(r.status),
       recordPayment: paymentRecordable(r.status) && !r.paidAt,
-      cancelPayment: !!r.paidAt,
+      cancelPayment: !!r.paidAt && r.paymentMethod !== "ONLINE",
     },
   };
 }
@@ -465,6 +465,8 @@ export async function cancelPayment(actor: Authorized, id: string): Promise<void
   await db.$transaction(async (tx) => {
     const r = await lockRequest(tx, actor, id);
     if (!r.paidAt) throw new AppError(409, "NOT_PAID", "Aucun paiement n'est enregistré sur cette demande.");
+    // V2-1: an online payment is undone by a refund (Paiements), never by hand.
+    if (r.paymentMethod === "ONLINE") throw new AppError(409, "PAID_ONLINE", "Cette demande est payée en ligne : remboursez-la depuis Paiements.");
     await tx.serviceRequest.update({ where: { id }, data: { paymentMethod: null, paidAt: null, paidById: null } });
     await audit(tx, actor, id, "service_request.payment_cancelled", { method: r.paymentMethod, amountCents: r.saleTotalCents });
   });

@@ -83,8 +83,10 @@ export const PAYMENT_METHOD_LABEL: Record<ServicePaymentMethod, string> = {
   CARD: "Carte bancaire (sur place)",
   BANK_TRANSFER: "Virement",
   OTHER: "Autre",
+  ONLINE: "En ligne",
 };
-export const PAYMENT_METHODS = Object.keys(PAYMENT_METHOD_LABEL) as [ServicePaymentMethod, ...ServicePaymentMethod[]];
+/** What an associé may record by hand; ONLINE is set by the payment provider's confirmation only (V2-1). */
+export const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "OTHER"] as const satisfies readonly ServicePaymentMethod[];
 
 /**
  * The moves a request can make. Sending (NEW → SENT_TO_PARTNER) is its own action (« Envoyer au partenaire »), and

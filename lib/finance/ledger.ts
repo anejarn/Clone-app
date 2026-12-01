@@ -36,11 +36,14 @@ export const LEDGER_ACCOUNTS = [
   "SUBLEASE_RENT",
   "OWNER_ADJUSTMENT",
   "OWNER_PAYOUT",
+  "PAYMENT_RECEIVED",
+  "PAYMENT_REFUNDED",
+  "PAYMENT_FEE",
   "NONE",
 ] as const;
 export type LedgerAccount = (typeof LEDGER_ACCOUNTS)[number];
 
-export const LEDGER_KINDS = ["BOOKING", "SERVICE", "EXPENSE", "EXPENSE_REVERSAL", "SUBLEASE_RENT", "MANUAL_ADJUSTMENT", "MONTH_CLOSED", "MONTH_REOPENED", "OWNER_PAYOUT", "RESIDENT_SERVICE"] as const;
+export const LEDGER_KINDS = ["BOOKING", "SERVICE", "EXPENSE", "EXPENSE_REVERSAL", "SUBLEASE_RENT", "MANUAL_ADJUSTMENT", "MONTH_CLOSED", "MONTH_REOPENED", "OWNER_PAYOUT", "RESIDENT_SERVICE", "PAYMENT", "PAYMENT_REFUND"] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
 
 export const ACCOUNT_LABEL: Record<LedgerAccount, string> = {
@@ -60,6 +63,9 @@ export const ACCOUNT_LABEL: Record<LedgerAccount, string> = {
   SUBLEASE_RENT: "Loyer de sous-location dû au propriétaire",
   OWNER_ADJUSTMENT: "Ajustement propriétaire",
   OWNER_PAYOUT: "Virement au propriétaire",
+  PAYMENT_RECEIVED: "Paiement en ligne reçu",
+  PAYMENT_REFUNDED: "Remboursement en ligne",
+  PAYMENT_FEE: "Frais du prestataire de paiement",
   NONE: "—",
 };
 
@@ -74,6 +80,8 @@ export const KIND_LABEL: Record<LedgerKind, string> = {
   MONTH_REOPENED: "Réouverture du mois",
   OWNER_PAYOUT: "Virement au propriétaire",
   RESIDENT_SERVICE: "Services aux résidents",
+  PAYMENT: "Paiement en ligne",
+  PAYMENT_REFUND: "Remboursement en ligne",
 };
 
 /** The booking accounts, one per part of a split; their sum is the gross revenue. */
@@ -117,6 +125,8 @@ export function sigmaEffect(account: LedgerAccount, amountCents: number): number
       return amountCents;
     case "EXPENSE_SIGMA":
     case "EXPENSE_OWNER_ADVANCE":
+    // V2-1: the payment provider's fees are borne by the organization (a parameter, to confirm with the accountant).
+    case "PAYMENT_FEE":
     case "SUBLEASE_RENT":
     case "OWNER_ADJUSTMENT":
       return -amountCents;

@@ -225,7 +225,8 @@ describe("a direct booking typed by an associé", () => {
       checkIn: at(240),
       checkOut: at(244),
     });
-    const [log] = await db.auditLog.findMany({ where: { targetId: id } });
+    // The guide's link is issued (and audited) in the same transaction: no order between the two rows without ORDER BY.
+    const [log] = await db.auditLog.findMany({ where: { targetId: id, action: "booking.created" } });
     expect(log).toMatchObject({ organizationId: sigma, actorId: adminId, action: "booking.created", targetType: "booking" });
     expect(log.details).toMatchObject({ source: "DIRECT", channel: "WHATSAPP", nights: 4, totalCents: 420_000, priceOverridden: false });
     // No guest contact in the audit trail.

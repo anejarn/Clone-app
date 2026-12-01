@@ -120,6 +120,7 @@ describe("every back-office section, for every kind of visitor", () => {
       "/admin/avis",
       "/admin/voyageurs-signales",
       "/admin/finances",
+      "/admin/paiements",
       "/admin/syndic",
       "/admin/syndic/tickets",
       "/admin/services-residents",

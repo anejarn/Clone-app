@@ -67,7 +67,7 @@ interface Reconcile {
   /** What the source should hold now, for its current party. */
   desired: Map<PostingKey, number>;
   party: Party;
-  refs: Pick<Prisma.FinancialEntryUncheckedCreateInput, "bookingId" | "serviceRequestId" | "residentRequestId">;
+  refs: Pick<Prisma.FinancialEntryUncheckedCreateInput, "bookingId" | "serviceRequestId" | "residentRequestId" | "paymentId">;
   describe: (account: LedgerAccount, month: string) => string;
   /** What explains an amount of the current party, kept on its entry (FinancialEntry.intro); undefined = nothing. */
   annotate?: (account: LedgerAccount, month: string) => Prisma.InputJsonObject | undefined;
@@ -351,6 +351,63 @@ export async function syncResidentFinance(tx: Tx, requestId: string, actorId: st
     refs: { residentRequestId: r.id },
     describe: () => `Service résident : ${r.title}${day} · ${r.copropriete.name}, lot ${r.lot.number}`.slice(0, 500),
   });
+}
+
+// ---------- Online payments (V2-1) ----------
+
+/**
+ * A payment's cash movements: PAYMENT_RECEIVED (+ amount) and PAYMENT_FEE (+ the provider's fee) in the month it was
+ * paid, PAYMENT_REFUNDED (− each succeeded refund) in the month of the refund — kinds PAYMENT / PAYMENT_REFUND, with the
+ * payment, the booking or conciergerie request it pays (link to the stay's split), the home, never an owner
+ * (financial_entries_payment_check: they change no owner's net). Posted by difference, so idempotent: the same callback
+ * applied twice, or this called again, writes nothing more. A booking payment whose booking doesn't exist yet (payment
+ * required for confirmation) waits for it, unless it was refunded meanwhile (dates taken).
+ */
+export async function syncPaymentFinance(tx: Tx, paymentId: string, actorId: string | null = null): Promise<number> {
+  const head = await tx.payment.findUnique({ where: { id: paymentId }, select: { organizationId: true } });
+  if (!head) return 0;
+  await lockForPosting(tx, head.organizationId, `payment:${paymentId}`);
+  const p = await tx.payment.findUniqueOrThrow({
+    where: { id: paymentId },
+    select: {
+      id: true,
+      organizationId: true,
+      purpose: true,
+      status: true,
+      amountCents: true,
+      feeCents: true,
+      paidAt: true,
+      bookingId: true,
+      serviceRequestId: true,
+      receiptNumber: true,
+      anomaly: true,
+      draft: true,
+      booking: { select: { listingId: true } },
+      serviceRequest: { select: { booking: { select: { listingId: true } } } },
+      refunds: { where: { status: "SUCCEEDED" }, select: { amountCents: true, completedAt: true } },
+    },
+  });
+  if (p.purpose === "BOOKING" && !p.bookingId && !p.anomaly) return 0;
+  const received = new Map<PostingKey, number>();
+  const refunded = new Map<PostingKey, number>();
+  if (p.status === "SUCCEEDED" && p.paidAt) {
+    const m = localMonth(p.paidAt);
+    received.set(postingKey(m, "PAYMENT_RECEIVED"), p.amountCents);
+    if (p.feeCents) received.set(postingKey(m, "PAYMENT_FEE"), p.feeCents);
+  }
+  for (const r of p.refunds) {
+    const k = postingKey(localMonth(r.completedAt ?? new Date()), "PAYMENT_REFUNDED");
+    refunded.set(k, (refunded.get(k) ?? 0) - r.amountCents);
+  }
+  const draftListing = (p.draft as { listingId?: unknown } | null)?.listingId;
+  const listingId = p.booking?.listingId ?? p.serviceRequest?.booking.listingId ?? (typeof draftListing === "string" ? draftListing : null);
+  const party = { listingId, ownerId: null };
+  const refs = { paymentId: p.id, bookingId: p.bookingId, serviceRequestId: p.serviceRequestId };
+  const label = `Paiement en ligne${p.receiptNumber ? ` n° ${p.receiptNumber}` : ""} · ${p.purpose === "BOOKING" ? "séjour" : p.purpose === "SERVICE" ? "conciergerie" : "service résident"}`;
+  const closed = await closedMonths(tx, p.organizationId);
+  let written = await reconcile(tx, { organizationId: p.organizationId, actorId, kind: "PAYMENT", where: { paymentId: p.id }, desired: received, party, refs, closed, describe: (a) => (a === "PAYMENT_FEE" ? `Frais du prestataire · ${label}` : label) });
+  written += await reconcile(tx, { organizationId: p.organizationId, actorId, kind: "PAYMENT_REFUND", where: { paymentId: p.id }, desired: refunded, party, refs, closed, describe: () => `Remboursement · ${label}` });
+  return written;
 }
 
 // ---------- Expenses ----------

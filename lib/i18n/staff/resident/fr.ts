@@ -9,7 +9,7 @@ export const residentFr = {
   kind: { MAINTENANCE: "Maintenance", GAS: "Gaz", CLEANING: "Ménage", MONITORING: "Visite de suivi" },
   status: { NEW: "Nouvelle", QUOTED: "Devis envoyé", ACCEPTED: "Devis accepté", SCHEDULED: "Planifiée", DONE: "Réalisée", DECLINED: "Devis refusé", CANCELLED: "Annulée" },
   quoteStatus: { SENT: "Envoyé", ACCEPTED: "Accepté", DECLINED: "Refusé", SUPERSEDED: "Remplacé" },
-  method: { CASH: "Espèces", CARD: "Carte", BANK_TRANSFER: "Virement", OTHER: "Autre" },
+  method: { CASH: "Espèces", CARD: "Carte", BANK_TRANSFER: "Virement", OTHER: "Autre", ONLINE: "En ligne" },
   filters: { status: "Statut", open: "En cours", all: "Tous", kind: "Service", allKinds: "Tous les services", copro: "Copropriété", allCopros: "Toutes", apply: "Filtrer" },
   list: {
     empty: "Aucune demande.",

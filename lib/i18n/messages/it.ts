@@ -272,4 +272,37 @@ export const it: GuestMessages = {
   share: { text: "Buongiorno {name}, ecco la sua guida di benvenuto per il soggiorno a {listing}: {link}" },
   /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
   guideMail: { subject: "La sua guida di benvenuto · {listing}", text: "Buongiorno {name},\n\nla sua prenotazione a {listing} dal {from} al {to} è confermata. La guida di benvenuto è pronta: {link}\n\nVi troverà l'itinerario, il Wi-Fi, il regolamento della casa e i nostri servizi (transfer, attività, chef, hammam). I codici di accesso appariranno il giorno dell'arrivo.\n\nA presto a Marrakech,\nIl team {organization}" },
+  payments: {
+    payOnline: "Paga online · {price}",
+    paying: "Reindirizzamento al pagamento…",
+    failed: "Non è stato possibile avviare il pagamento online. Riprova più tardi.",
+    paidOnline: "Pagato online",
+    receiptMail: { subject: "Ricevuta {number} · {organization}", text: "Buongiorno {name},\n\nAbbiamo ricevuto il suo pagamento di {amount} ({purpose}) il {date}. La ricevuta {number} è allegata a questo messaggio.\n\nGrazie,\nIl team {organization}" },
+    refundMail: { subject: "Rimborso di {amount} · {organization}", text: "Buongiorno {name},\n\nLe rimborsiamo {amount} sul pagamento {number} ({purpose}). A seconda della banca, l'importo arriverà sul conto entro qualche giorno.\n\nIl team {organization}" },
+    datesTakenMail: { subject: "Soggiorno non confermato, pagamento rimborsato · {organization}", text: "Buongiorno {name},\n\nDurante il pagamento queste date sono state prenotate altrove: non abbiamo potuto confermare il soggiorno ({purpose}). Il pagamento di {amount} le viene rimborsato per intero.\n\nCi scusiamo,\nIl team {organization}" },
+    balanceMail: { subject: "Saldo del soggiorno da pagare entro il {date}", text: "Buongiorno {name},\n\nIl saldo del soggiorno ({purpose}), {amount}, va pagato entro il {date}. Può pagarlo online qui: {link}\n\nIl team {organization}" },
+    purpose: {
+      BOOKING: "soggiorno dal {from} al {to} presso {listing}",
+      SERVICE: "{title}",
+      RESIDENT: "{title}",
+    },
+    pdf: {
+      title: "Ricevuta di pagamento",
+      number: "Ricevuta n.",
+      date: "Data del pagamento",
+      payer: "Pagato da",
+      object: "Oggetto",
+      part: {
+        DEPOSIT: "Acconto",
+        BALANCE: "Saldo",
+        FULL: "Pagamento totale",
+      },
+      amount: "Importo pagato",
+      method: "Metodo di pagamento",
+      reference: "Riferimento del fornitore",
+      refunds: "Rimborsi",
+      net: "Netto pagato",
+      footer: "Ricevuta emessa da {organization}. {organization} non conserva alcun dato della carta.",
+    },
+  },
 };

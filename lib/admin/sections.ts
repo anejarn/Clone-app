@@ -45,6 +45,7 @@ export type AdminPath =
   | "/admin/avis"
   | "/admin/voyageurs-signales"
   | "/admin/finances"
+  | "/admin/paiements"
   | "/admin/syndic"
   | "/admin/syndic/tickets"
   | "/admin/services-residents"
@@ -104,6 +105,9 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   // Finances (Lot 6): split of every booking, expenses and receipts, monthly overview by home and owner, closing,
   // journal and accounting export. Associés only (agents never see an amount).
   { href: "/admin/finances", label: "Finances", roles: ["ADMIN"], ready: true, nav: true },
+  // V2-1, paiement en ligne: payments of direct bookings, conciergerie and residents' services, refunds, reconciliation
+  // with the journal, parameters. Associés only (amounts, refunds).
+  { href: "/admin/paiements", label: "Paiements", roles: ["ADMIN"], ready: true, nav: true },
   // V2-5, syndic de copropriété: copropriétés, lots and tantièmes, budgets, calls, payments, invoices, assemblies — the
   // copropriétés' accounts, kept apart from Sigma's finances. Associés only. The common-area tickets: associés see them
   // all, an agent those assigned to them.
@@ -145,6 +149,9 @@ export const TICKETS_PATH: AdminPath = "/admin/pannes";
 export const INSPECTIONS_PATH: AdminPath = "/admin/inspections";
 export const STOCKS_PATH: AdminPath = "/admin/stocks";
 export const QUALITY_PATH: AdminPath = "/admin/qualite";
+
+/** V2-1: every payments action (refund, parameters) checks the roles of this section (associés). */
+export const PAYMENTS_PATH: AdminPath = "/admin/paiements";
 
 /** Lot 12: every revenue-management action checks the roles of this section (associés). */
 export const REVENUE_PATH: AdminPath = "/admin/revenus";

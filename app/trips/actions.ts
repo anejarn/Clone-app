@@ -9,6 +9,7 @@ import { AppError } from "@/lib/server/errors";
 import { guestLocale } from "@/lib/server/guest-locale";
 import { publicOrgId } from "@/lib/server/org";
 import { ID_RE } from "@/lib/server/schemas";
+import { refundOnGuestCancellation } from "@/lib/server/payments/refunds";
 
 export async function cancelTrip(bookingId: string): Promise<{ error?: string }> {
   const user = await getCurrentUser();
@@ -18,7 +19,10 @@ export async function cancelTrip(bookingId: string): Promise<{ error?: string }>
   // Same answer as an unknown booking, without a query.
   if (typeof bookingId !== "string" || !ID_RE.test(bookingId)) return { error: m.pages.trips.notFound };
   try {
-    await cancelBooking(await publicOrgId(), user.id, bookingId);
+    const orgId = await publicOrgId();
+    await cancelBooking(orgId, user.id, bookingId);
+    // V2-1: what was paid online is refunded by the stay's cancellation policy (never throws past a refund's failure).
+    await refundOnGuestCancellation(orgId, bookingId).catch((e) => console.error(`[payments] refund on cancellation ${bookingId}: ${(e as Error).message}`));
   } catch (e) {
     // The server's refusals are written in French; the other languages have one text per error code.
     if (e instanceof AppError) return { error: locale === "fr" ? e.message : e.code === "NOT_FOUND" ? m.pages.trips.notFound : ((m.ui.errors as Record<string, string>)[e.code] ?? m.ui.errors.fallback) };

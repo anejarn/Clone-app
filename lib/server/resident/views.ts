@@ -151,8 +151,8 @@ export async function myRequest(viewer: CoownerViewer, coproprieteId: string, id
     requestPhotos: r.files.filter((f) => f.kind === "REQUEST_PHOTO").map((f) => f.id),
     workPhotos: r.status === "DONE" ? [...(r.task?.photos.map((p) => `t-${p.id}`) ?? []), ...r.files.filter((f) => f.kind === "WORK_PHOTO").map((f) => f.id)] : [],
     checklist: r.status === "DONE" ? (r.task?.items.map((i) => ({ label: i.label, checked: !!i.checkedAt })) ?? []) : [],
-    canCancel: statusAllows && noticeOk,
-    tooLateToCancel: statusAllows && !noticeOk,
+    canCancel: statusAllows && noticeOk && !r.paidAt,
+    tooLateToCancel: statusAllows && !noticeOk && !r.paidAt,
   };
 }
 

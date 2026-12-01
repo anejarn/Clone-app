@@ -10,7 +10,7 @@ export const residentEn: Widen<typeof residentFr> = {
   kind: { MAINTENANCE: "Maintenance", GAS: "Gas", CLEANING: "Cleaning", MONITORING: "Monitoring visit" },
   status: { NEW: "New", QUOTED: "Quote sent", ACCEPTED: "Quote accepted", SCHEDULED: "Scheduled", DONE: "Done", DECLINED: "Quote declined", CANCELLED: "Cancelled" },
   quoteStatus: { SENT: "Sent", ACCEPTED: "Accepted", DECLINED: "Declined", SUPERSEDED: "Replaced" },
-  method: { CASH: "Cash", CARD: "Card", BANK_TRANSFER: "Transfer", OTHER: "Other" },
+  method: { CASH: "Cash", CARD: "Card", BANK_TRANSFER: "Transfer", OTHER: "Other", ONLINE: "Online" },
   filters: { status: "Status", open: "In progress", all: "All", kind: "Service", allKinds: "All services", copro: "Building", allCopros: "All", apply: "Filter" },
   list: {
     empty: "No request.",

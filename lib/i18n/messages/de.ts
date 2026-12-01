@@ -272,4 +272,37 @@ export const de: GuestMessages = {
   share: { text: "Guten Tag {name}, hier ist Ihr Willkommensguide für Ihren Aufenthalt in {listing}: {link}" },
   /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
   guideMail: { subject: "Ihr Willkommensguide · {listing}", text: "Guten Tag {name},\n\nIhre Buchung in {listing} vom {from} bis {to} ist bestätigt. Ihr Willkommensguide ist bereit: {link}\n\nDarin finden Sie die Wegbeschreibung, das WLAN, die Hausordnung und unsere Dienste (Transfers, Aktivitäten, Privatkoch, Hammam). Die Zugangscodes erscheinen dort am Anreisetag.\n\nBis bald in Marrakesch,\nIhr {organization}-Team" },
+  payments: {
+    payOnline: "Online bezahlen · {price}",
+    paying: "Weiterleitung zur Zahlung…",
+    failed: "Die Online-Zahlung konnte nicht starten. Bitte später erneut versuchen.",
+    paidOnline: "Online bezahlt",
+    receiptMail: { subject: "Beleg {number} · {organization}", text: "Hallo {name},\n\nwir haben Ihre Zahlung von {amount} ({purpose}) am {date} erhalten. Ihr Beleg {number} ist dieser Nachricht beigefügt.\n\nVielen Dank,\nIhr {organization}-Team" },
+    refundMail: { subject: "Rückerstattung von {amount} · {organization}", text: "Hallo {name},\n\nwir erstatten {amount} auf Ihre Zahlung {number} ({purpose}) zurück. Je nach Bank ist der Betrag in einigen Tagen auf Ihrem Konto.\n\nIhr {organization}-Team" },
+    datesTakenMail: { subject: "Aufenthalt nicht bestätigt, Zahlung erstattet · {organization}", text: "Hallo {name},\n\nwährend Ihrer Zahlung wurden diese Daten anderweitig gebucht: Wir konnten Ihren Aufenthalt ({purpose}) nicht bestätigen. Ihre Zahlung von {amount} wird vollständig erstattet.\n\nWir bitten um Entschuldigung,\nIhr {organization}-Team" },
+    balanceMail: { subject: "Restbetrag Ihres Aufenthalts fällig vor dem {date}", text: "Hallo {name},\n\nder Restbetrag Ihres Aufenthalts ({purpose}), {amount}, ist vor dem {date} fällig. Sie können ihn hier online bezahlen: {link}\n\nIhr {organization}-Team" },
+    purpose: {
+      BOOKING: "Aufenthalt vom {from} bis {to} in {listing}",
+      SERVICE: "{title}",
+      RESIDENT: "{title}",
+    },
+    pdf: {
+      title: "Zahlungsbeleg",
+      number: "Beleg Nr.",
+      date: "Zahlungsdatum",
+      payer: "Bezahlt von",
+      object: "Betreff",
+      part: {
+        DEPOSIT: "Anzahlung",
+        BALANCE: "Restbetrag",
+        FULL: "Gesamtzahlung",
+      },
+      amount: "Bezahlter Betrag",
+      method: "Zahlungsart",
+      reference: "Referenz des Anbieters",
+      refunds: "Rückerstattungen",
+      net: "Netto bezahlt",
+      footer: "Beleg ausgestellt von {organization}. {organization} speichert keine Kartendaten.",
+    },
+  },
 };

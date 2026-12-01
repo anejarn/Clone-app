@@ -17,7 +17,11 @@ import { listBookings, utcToday, type BookingView } from "@/lib/server/bookings"
 import { guestHref, guestLocale } from "@/lib/server/guest-locale";
 import { privateMetadata } from "@/lib/server/guest-metadata";
 import { publicOrgId } from "@/lib/server/org";
+import { guestBookingPayments, type GuestBookingPayment } from "@/lib/server/payments/views";
+import { paymentsAvailability } from "@/lib/server/payments/settings";
+import { guestIsoDate, guestMad } from "@/lib/i18n/format";
 import { CancelButton } from "./CancelButton";
+import { PayDueButton } from "./PayDueButton";
 
 /** In the visitor's language (their cookie, else their browser's): rendered at request time. */
 export const instant = false;
@@ -48,7 +52,10 @@ async function Trips({ locale, m }: { locale: GuestLocale; m: SiteMessages }) {
   const t = m.pages.trips;
   const user = await getCurrentUser();
   if (!user) redirect(await guestHref("/login?next=/trips"));
-  const bookings = await listBookings(await publicOrgId(), user.id);
+  const orgId = await publicOrgId();
+  const bookings = await listBookings(orgId, user.id);
+  // V2-1: what each stay paid online and what is still due.
+  const [pay, av] = await Promise.all([guestBookingPayments(orgId, user.id, bookings.map((b) => b.id)), paymentsAvailability(orgId)]);
   const today = utcToday();
   const upcoming = bookings.filter((b) => b.status === "CONFIRMED" && b.checkOut > today).reverse();
   const past = bookings.filter((b) => !upcoming.includes(b));
@@ -66,13 +73,13 @@ async function Trips({ locale, m }: { locale: GuestLocale; m: SiteMessages }) {
   }
   return (
     <div className="space-y-12">
-      {upcoming.length > 0 && <TripList title={t.upcoming} bookings={upcoming} today={today} locale={locale} m={m} />}
-      {past.length > 0 && <TripList title={t.past} bookings={past} today={today} locale={locale} m={m} />}
+      {upcoming.length > 0 && <TripList title={t.upcoming} bookings={upcoming} today={today} locale={locale} m={m} pay={pay} online={av.online} />}
+      {past.length > 0 && <TripList title={t.past} bookings={past} today={today} locale={locale} m={m} pay={pay} online={false} />}
     </div>
   );
 }
 
-function TripList({ title, bookings, today, locale, m }: { title: string; bookings: BookingView[]; today: Date; locale: GuestLocale; m: SiteMessages }) {
+function TripList({ title, bookings, today, locale, m, pay, online }: { title: string; bookings: BookingView[]; today: Date; locale: GuestLocale; m: SiteMessages; pay: Map<string, GuestBookingPayment>; online: boolean }) {
   const t = m.pages.trips;
   return (
     <section>
@@ -102,6 +109,7 @@ function TripList({ title, bookings, today, locale, m }: { title: string; bookin
                   )}
                   {b.status === "CANCELLED" && <span className="ms-2 rounded-pill bg-surface-3 px-2 py-0.5 text-micro font-semibold">{t.cancelled}</span>}
                 </p>
+                {pay.has(b.id) && <TripPayment p={pay.get(b.id)!} bookingId={b.id} payable={online && b.status === "CONFIRMED"} locale={locale} m={m} />}
                 {b.status === "CONFIRMED" && b.source === "DIRECT" && b.checkIn > today && <CancelButton bookingId={b.id} />}
               </div>
             </li>
@@ -109,5 +117,33 @@ function TripList({ title, bookings, today, locale, m }: { title: string; bookin
         })}
       </ul>
     </section>
+  );
+}
+
+/** V2-1: paid, due (and by when), the pay button and the receipts of one stay paid online. */
+function TripPayment({ p, bookingId, payable, locale, m }: { p: GuestBookingPayment; bookingId: string; payable: boolean; locale: GuestLocale; m: SiteMessages }) {
+  const t = m.pages.payment;
+  const amount = (c: number) => guestMad(c, locale);
+  return (
+    <div className="space-y-1 text-caption" data-testid="trip-payment" data-state={p.state}>
+      {p.paidCents > 0 && <p>{fill(t.paid, { amount: amount(p.paidCents) })}</p>}
+      {p.state === "PAID" ? (
+        <p className="font-semibold">{t.allPaid}</p>
+      ) : p.dueCents > 0 ? (
+        <p className={p.state === "OVERDUE" ? "font-semibold text-error" : "font-semibold"} data-testid="trip-due">
+          {p.state === "OVERDUE" ? fill(t.overdue, { amount: amount(p.dueCents) }) : p.dueOn && p.state === "BALANCE_DUE" ? fill(t.dueBy, { amount: amount(p.dueCents), date: guestIsoDate(p.dueOn, locale) }) : fill(t.due, { amount: amount(p.dueCents) })}
+        </p>
+      ) : null}
+      {payable && p.nextCents > 0 && <PayDueButton bookingId={bookingId} label={fill(p.paidCents > 0 ? t.payBalance : t.payDepositNow, { amount: amount(p.nextCents) })} />}
+      {p.receipts.length > 0 && (
+        <p className="flex flex-wrap gap-3">
+          {p.receipts.map((r) => (
+            <a key={r.id} href={`/paiement/recu/${r.id}`} className="underline" data-testid="trip-receipt">
+              {fill(t.receipt, { number: r.number })}
+            </a>
+          ))}
+        </p>
+      )}
+    </div>
   );
 }

@@ -274,4 +274,38 @@ export const fr = {
   share: { text: "Bonjour {name}, voici votre guide d'accueil pour votre séjour à {listing} : {link}" },
   /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
   guideMail: { subject: "Votre guide d'accueil · {listing}", text: "Bonjour {name},\n\nVotre réservation à {listing} du {from} au {to} est confirmée. Votre guide d'accueil est prêt : {link}\n\nVous y trouverez l'itinéraire, le Wi-Fi, le règlement et nos services (transferts, activités, chef, hammam). Les codes d'accès y apparaissent le jour de l'arrivée.\n\nÀ bientôt à Marrakech,\nL'équipe {organization}" },
+  /** V2-1: online payment (pay buttons, e-mails, the receipt PDF — Latin script only: Arabic gets the French PDF). */
+  payments: {
+    payOnline: "Payer en ligne · {price}",
+    paying: "Redirection vers le paiement…",
+    failed: "Le paiement en ligne n'a pas pu démarrer. Réessayez plus tard.",
+    paidOnline: "Payé en ligne",
+    receiptMail: { subject: "Reçu {number} · {organization}", text: "Bonjour {name},\n\nNous avons bien reçu votre paiement de {amount} ({purpose}) le {date}. Votre reçu {number} est joint à ce message.\n\nMerci,\nL'équipe {organization}" },
+    refundMail: { subject: "Remboursement de {amount} · {organization}", text: "Bonjour {name},\n\nNous vous remboursons {amount} sur votre paiement {number} ({purpose}). Selon votre banque, le montant apparaît sur votre compte sous quelques jours.\n\nL'équipe {organization}" },
+    datesTakenMail: { subject: "Séjour non confirmé, paiement remboursé · {organization}", text: "Bonjour {name},\n\nPendant votre paiement, ces dates ont été réservées par ailleurs : nous n'avons pas pu confirmer votre séjour ({purpose}). Votre paiement de {amount} vous est intégralement remboursé.\n\nToutes nos excuses,\nL'équipe {organization}" },
+    balanceMail: { subject: "Solde de votre séjour à régler avant le {date}", text: "Bonjour {name},\n\nLe solde de votre séjour ({purpose}), soit {amount}, est à régler avant le {date}. Vous pouvez le payer en ligne ici : {link}\n\nL'équipe {organization}" },
+    purpose: {
+      BOOKING: "séjour du {from} au {to} à {listing}",
+      SERVICE: "{title}",
+      RESIDENT: "{title}",
+    },
+    pdf: {
+      title: "Reçu de paiement",
+      number: "Reçu n°",
+      date: "Date du paiement",
+      payer: "Payé par",
+      object: "Objet",
+      part: {
+        DEPOSIT: "Acompte",
+        BALANCE: "Solde",
+        FULL: "Paiement total",
+      },
+      amount: "Montant payé",
+      method: "Moyen de paiement",
+      reference: "Référence du prestataire",
+      refunds: "Remboursements",
+      net: "Net payé",
+      footer: "Reçu émis par {organization}. Aucune donnée de carte bancaire n'est conservée par {organization}.",
+    },
+  },
 };

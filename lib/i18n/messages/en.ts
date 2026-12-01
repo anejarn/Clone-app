@@ -272,4 +272,37 @@ export const en: GuestMessages = {
   share: { text: "Hello {name}, here is your welcome guide for your stay at {listing}: {link}" },
   /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
   guideMail: { subject: "Your welcome guide · {listing}", text: "Hello {name},\n\nYour booking at {listing} from {from} to {to} is confirmed. Your welcome guide is ready: {link}\n\nIt has the directions, the Wi-Fi, the house rules and our services (transfers, activities, private chef, hammam). The access codes appear in it on the day of arrival.\n\nSee you soon in Marrakech,\nThe {organization} team" },
+  payments: {
+    payOnline: "Pay online · {price}",
+    paying: "Redirecting to the payment…",
+    failed: "The online payment could not start. Please try again later.",
+    paidOnline: "Paid online",
+    receiptMail: { subject: "Receipt {number} · {organization}", text: "Hello {name},\n\nWe have received your payment of {amount} ({purpose}) on {date}. Your receipt {number} is attached to this message.\n\nThank you,\nThe {organization} team" },
+    refundMail: { subject: "Refund of {amount} · {organization}", text: "Hello {name},\n\nWe are refunding {amount} on your payment {number} ({purpose}). Depending on your bank, the amount will reach your account within a few days.\n\nThe {organization} team" },
+    datesTakenMail: { subject: "Stay not confirmed, payment refunded · {organization}", text: "Hello {name},\n\nWhile you were paying, these dates were booked elsewhere: we could not confirm your stay ({purpose}). Your payment of {amount} is refunded in full.\n\nOur apologies,\nThe {organization} team" },
+    balanceMail: { subject: "Balance of your stay due before {date}", text: "Hello {name},\n\nThe balance of your stay ({purpose}), {amount}, is due before {date}. You can pay it online here: {link}\n\nThe {organization} team" },
+    purpose: {
+      BOOKING: "stay from {from} to {to} at {listing}",
+      SERVICE: "{title}",
+      RESIDENT: "{title}",
+    },
+    pdf: {
+      title: "Payment receipt",
+      number: "Receipt no.",
+      date: "Payment date",
+      payer: "Paid by",
+      object: "For",
+      part: {
+        DEPOSIT: "Deposit",
+        BALANCE: "Balance",
+        FULL: "Full payment",
+      },
+      amount: "Amount paid",
+      method: "Payment method",
+      reference: "Provider reference",
+      refunds: "Refunds",
+      net: "Net paid",
+      footer: "Receipt issued by {organization}. No card data is kept by {organization}.",
+    },
+  },
 };

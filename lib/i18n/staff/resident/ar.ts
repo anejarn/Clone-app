@@ -10,7 +10,7 @@ export const residentAr: Widen<typeof residentFr> = {
   kind: { MAINTENANCE: "الصيانة", GAS: "الغاز", CLEANING: "التنظيف", MONITORING: "زيارة متابعة" },
   status: { NEW: "جديد", QUOTED: "تم إرسال العرض", ACCEPTED: "تم قبول العرض", SCHEDULED: "مبرمج", DONE: "منجز", DECLINED: "تم رفض العرض", CANCELLED: "ملغى" },
   quoteStatus: { SENT: "مرسل", ACCEPTED: "مقبول", DECLINED: "مرفوض", SUPERSEDED: "تم تعويضه" },
-  method: { CASH: "نقدًا", CARD: "بطاقة", BANK_TRANSFER: "تحويل", OTHER: "أخرى" },
+  method: { CASH: "نقدًا", CARD: "بطاقة", BANK_TRANSFER: "تحويل", OTHER: "أخرى", ONLINE: "عبر الإنترنت" },
   filters: { status: "الحالة", open: "قيد المعالجة", all: "الكل", kind: "الخدمة", allKinds: "كل الخدمات", copro: "الملكية المشتركة", allCopros: "الكل", apply: "تصفية" },
   list: {
     empty: "لا توجد طلبات.",

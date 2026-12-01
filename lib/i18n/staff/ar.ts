@@ -1,5 +1,6 @@
 import { syndicAr } from "./syndic/ar";
 import { directAr } from "./direct/ar";
+import { paymentsAr } from "./payments/ar";
 import { dynamicAr } from "./dynamic/ar";
 import { residentAr } from "./resident/ar";
 import type { StaffMessages } from ".";
@@ -95,6 +96,10 @@ export const ar: StaffMessages = {
     "Données de marché": "بيانات السوق",
     "Outil de prix externe": "أداة تسعير خارجية",
     "Site direct": "الموقع المباشر",
+    "Paiements": "المدفوعات",
+    "Paiement": "الدفع",
+    "Rapprochement des paiements": "مطابقة المدفوعات",
+    "Paramètres des paiements": "إعدادات المدفوعات",
     "Codes promo": "رموز التخفيض",
     "Code promo": "رمز تخفيض",
     "Pages quartiers": "صفحات الأحياء",
@@ -130,6 +135,7 @@ export const ar: StaffMessages = {
     "/admin/prix": "الأسعار",
     "/admin/revenus": "المداخيل",
     "/admin/site": "الموقع المباشر",
+    "/admin/paiements": "المدفوعات",
     "/admin/conciergerie": "الكونسيرج",
     "/admin/conciergerie/gestion": "الشركاء والخدمات",
     "/admin/conciergerie/demandes": "طلبات الخدمات",
@@ -1905,6 +1911,9 @@ export const ar: StaffMessages = {
       SUBLEASE_RENT: "كراء من الباطن مستحق للمالك",
       OWNER_ADJUSTMENT: "تسوية المالك",
       OWNER_PAYOUT: "تحويل إلى المالك",
+      PAYMENT_RECEIVED: "دفع إلكتروني مستلم",
+      PAYMENT_REFUNDED: "استرداد إلكتروني",
+      PAYMENT_FEE: "رسوم مزود الدفع",
       NONE: "—",
     },
     kind: {
@@ -1918,6 +1927,8 @@ export const ar: StaffMessages = {
       MONTH_REOPENED: "إعادة فتح الشهر",
       OWNER_PAYOUT: "تحويل إلى المالك",
       RESIDENT_SERVICE: "خدمات السكان",
+      PAYMENT: "دفع إلكتروني",
+      PAYMENT_REFUND: "استرداد إلكتروني",
     },
     expenseCategory: { REPAIR: "إصلاح", PURCHASE: "شراء (تجهيز)", SUPPLIES: "مواد استهلاكية", CLEANING: "تنظيف / غسيل", UTILITIES: "الماء، الكهرباء، الإنترنت", OTHER: "أخرى" },
     payer: { SIGMA: "دفعته سيغما", OWNER: "دفعه المالك" },
@@ -2234,7 +2245,7 @@ export const ar: StaffMessages = {
     quantity: { PER_UNIT: "الكمية", PER_PERSON: "الأشخاص", PER_DAY: "الأيام", PER_TRIP: "الرحلات", ON_QUOTE: "الكمية" },
     partnerChannel: { WHATSAPP: "واتساب", EMAIL: "البريد الإلكتروني", PHONE: "الهاتف", PORTAL: "فضاء الشريك" },
     requestStatus: { NEW: "جديد", SENT_TO_PARTNER: "أُحيل إلى الشريك", CONFIRMED: "مؤكد", DONE: "مُنجز", CANCELLED: "ملغى", REFUSED: "مرفوض" },
-    payment: { CASH: "نقدًا", CARD: "بطاقة بنكية (في عين المكان)", BANK_TRANSFER: "تحويل بنكي", OTHER: "أخرى" },
+    payment: { CASH: "نقدًا", CARD: "بطاقة بنكية (في عين المكان)", BANK_TRANSFER: "تحويل بنكي", OTHER: "أخرى", ONLINE: "عبر الإنترنت" },
     moment: {
       BOOKING_CONFIRMED: "عند الحجز (مع التأكيد)",
       BEFORE_ARRIVAL_3D: "3 أيام قبل الوصول (ي-3)",
@@ -3764,5 +3775,6 @@ export const ar: StaffMessages = {
   syndic: syndicAr,
   resident: residentAr,
   direct: directAr,
+  payments: paymentsAr,
   dynamic: dynamicAr,
 };

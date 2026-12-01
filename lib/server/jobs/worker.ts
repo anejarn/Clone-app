@@ -13,6 +13,7 @@ import { runAutoMessages } from "../messaging/auto";
 import { purgeGuestFlags } from "../admin/guest-flags";
 import { recordHeartbeat } from "../health";
 import { runPreventiveMaintenance } from "../quality/maintenance";
+import { runPayments } from "../payments/jobs";
 import { finalizeTerminations } from "../quality/mandates";
 import { runQualityScores } from "../quality/score";
 import { runRevenueManagement } from "../revenue/job";
@@ -130,7 +131,13 @@ export interface IntervalJob {
 
 export const AUTO_MESSAGES_EVERY_MS = 10 * 60_000;
 
-export const INTERVAL_JOBS: readonly IntervalJob[] = [{ name: "auto-messages", everyMs: AUTO_MESSAGES_EVERY_MS, run: async () => ({ ...(await runAutoMessages()) }) }];
+export const PAYMENTS_EVERY_MS = 10 * 60_000;
+
+export const INTERVAL_JOBS: readonly IntervalJob[] = [
+  { name: "auto-messages", everyMs: AUTO_MESSAGES_EVERY_MS, run: async () => ({ ...(await runAutoMessages()) }) },
+  // V2-1: expired checkouts, bookings waiting for their payment, journal re-sync, balance reminders.
+  { name: "payments", everyMs: PAYMENTS_EVERY_MS, run: async () => ({ ...(await runPayments()) }) },
+];
 
 /** Runs an interval job when it is due (its row's nextRunAt), under its lock. Returns whether it ran. */
 export async function runIntervalJob(job: IntervalJob, opts: { locker?: Locker; now?: Date; force?: boolean } = {}): Promise<boolean> {

@@ -1,5 +1,6 @@
 import { syndicEn } from "./syndic/en";
 import { directEn } from "./direct/en";
+import { paymentsEn } from "./payments/en";
 import { dynamicEn } from "./dynamic/en";
 import { residentEn } from "./resident/en";
 import type { StaffMessages } from ".";
@@ -92,6 +93,10 @@ export const en: StaffMessages = {
     "Données de marché": "Market data",
     "Outil de prix externe": "External pricing tool",
     "Site direct": "Direct site",
+    "Paiements": "Payments",
+    "Paiement": "Payment",
+    "Rapprochement des paiements": "Payment reconciliation",
+    "Paramètres des paiements": "Payment settings",
     "Codes promo": "Promo codes",
     "Code promo": "Promo code",
     "Pages quartiers": "Neighbourhood pages",
@@ -127,6 +132,7 @@ export const en: StaffMessages = {
     "/admin/prix": "Prices",
     "/admin/revenus": "Revenue",
     "/admin/site": "Direct site",
+    "/admin/paiements": "Payments",
     "/admin/conciergerie": "Concierge",
     "/admin/conciergerie/gestion": "Partners and services",
     "/admin/conciergerie/demandes": "Service requests",
@@ -1907,6 +1913,9 @@ export const en: StaffMessages = {
       SUBLEASE_RENT: "Sublease rent due to the owner",
       OWNER_ADJUSTMENT: "Owner adjustment",
       OWNER_PAYOUT: "Transfer to the owner",
+      PAYMENT_RECEIVED: "Online payment received",
+      PAYMENT_REFUNDED: "Online refund",
+      PAYMENT_FEE: "Payment provider fees",
       NONE: "—",
     },
     kind: {
@@ -1920,6 +1929,8 @@ export const en: StaffMessages = {
       MONTH_REOPENED: "Month reopening",
       OWNER_PAYOUT: "Transfer to the owner",
       RESIDENT_SERVICE: "Residents' services",
+      PAYMENT: "Online payment",
+      PAYMENT_REFUND: "Online refund",
     },
     expenseCategory: { REPAIR: "Repair", PURCHASE: "Purchase (equipment)", SUPPLIES: "Supplies", CLEANING: "Cleaning / laundry", UTILITIES: "Water, electricity, internet", OTHER: "Other" },
     payer: { SIGMA: "Paid by Sigma", OWNER: "Paid by the owner" },
@@ -2236,7 +2247,7 @@ export const en: StaffMessages = {
     quantity: { PER_UNIT: "Quantity", PER_PERSON: "People", PER_DAY: "Days", PER_TRIP: "Trips", ON_QUOTE: "Quantity" },
     partnerChannel: { WHATSAPP: "WhatsApp", EMAIL: "E-mail", PHONE: "Phone", PORTAL: "Partner space" },
     requestStatus: { NEW: "New", SENT_TO_PARTNER: "Sent to the partner", CONFIRMED: "Confirmed", DONE: "Done", CANCELLED: "Cancelled", REFUSED: "Refused" },
-    payment: { CASH: "Cash", CARD: "Bank card (on site)", BANK_TRANSFER: "Bank transfer", OTHER: "Other" },
+    payment: { CASH: "Cash", CARD: "Bank card (on site)", BANK_TRANSFER: "Bank transfer", OTHER: "Other", ONLINE: "Online" },
     moment: {
       BOOKING_CONFIRMED: "On booking (with the confirmation)",
       BEFORE_ARRIVAL_3D: "3 days before arrival (D-3)",
@@ -3766,5 +3777,6 @@ export const en: StaffMessages = {
   syndic: syndicEn,
   resident: residentEn,
   direct: directEn,
+  payments: paymentsEn,
   dynamic: dynamicEn,
 };

@@ -70,6 +70,9 @@ import { db } from "./db";
  * cancellation with the reason's length, reminders, supplier invoices, tickets, assemblies, convocations, closing) and
  * each vote cast (actor = the copropriétaire's account; lot, resolution and choice — a vote is never changed), with the
  * copropriété's id in details (coproprieteId).
+ * V2-1, paiement en ligne (lib/server/payments/): the parameters and a home's rules, each payment's outcome (succeeded,
+ * failed, rejected callback — amount and reason, never a card), the booking created by a payment or the dates lost
+ * meanwhile, every refund (amount, reason, policy, who) — never the payer's e-mail.
  * Lot 13, AI (lib/server/ai/): the AI settings (switches, quotas, model, notice given or withdrawn), listing drafts
  * created, accepted (edited or not, French = the fiche changed) and rejected, a ticket created from a message's
  * suggestion. Every AI request itself is in ai_usage (kind, who, target, tokens, cost, redactions — never a text).
@@ -282,6 +285,15 @@ export type AuditAction =
   | "promo.updated"
   | "promo.deleted"
   | "promo.redeemed"
+  | "payment.settings_updated"
+  | "payment.listing_rule_updated"
+  | "payment.succeeded"
+  | "payment.failed"
+  | "payment.rejected"
+  | "payment.booking_created"
+  | "payment.dates_taken"
+  | "payment.refunded"
+  | "payment.refund_failed"
   | "neighbourhood_page.updated"
   | "guide.sent_on_booking"
   | "revenue_event.created"
@@ -345,7 +357,7 @@ export interface AuditEntry {
   organizationId: string;
   actorId: string | null;
   action: AuditAction;
-  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score" | "revenue_event" | "copropriete" | "copro_lot" | "copro_owner" | "copro_key" | "copro_budget" | "copro_call" | "copro_payment" | "copro_reminder" | "copro_invoice" | "copro_ticket" | "copro_assembly" | "copro_vote" | "resident_request" | "resident_offer" | "resident_plan" | "promo_code" | "neighbourhood_page";
+  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score" | "revenue_event" | "copropriete" | "copro_lot" | "copro_owner" | "copro_key" | "copro_budget" | "copro_call" | "copro_payment" | "copro_reminder" | "copro_invoice" | "copro_ticket" | "copro_assembly" | "copro_vote" | "resident_request" | "resident_offer" | "resident_plan" | "promo_code" | "neighbourhood_page" | "payment";
   targetId: string;
   details?: Prisma.InputJsonObject;
 }

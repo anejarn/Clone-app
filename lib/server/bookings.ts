@@ -185,60 +185,79 @@ function isOverlapViolation(e: unknown): boolean {
   return text.includes("bookings_no_overlap") || text.includes("23P01") || text.includes("40P01");
 }
 
+/**
+ * V2-1: the price a guest already paid for (a booking that needs its payment to be confirmed is created from its
+ * payment's snapshot): kept as it was when they paid, whatever the price rules became meanwhile; the promo code is
+ * honoured as granted then.
+ */
+export interface PricedSnapshot {
+  nightlyCents: number;
+  cleaningFeeCents: number;
+  serviceFeeCents: number;
+  totalCents: number;
+  promo: { id: string; code: string; discountCents: number } | null;
+}
+
 /** Books a stay on a listing of `orgId` for a guest account: a DIRECT booking of that organization. */
 export async function createBooking(orgId: string, guestId: string, input: BookingInput, today?: Date): Promise<BookingView> {
   try {
-    return await db.$transaction(async (tx) => {
-      const owned = await tx.listing.findFirst({ where: { id: input.listingId, organizationId: orgId }, select: { ownerId: true } });
-      // Owners block their own dates with an owner block (source OWNER, entered by the team), not as guests.
-      if (owned?.ownerId === guestId) throw new AppError(403, "OWN_LISTING", "Vous ne pouvez pas réserver votre propre logement.");
-      const q = await quoteStay(orgId, input.listingId, input, today, tx);
-      if (!q.available) throw new AppError(409, "UNAVAILABLE", "Ces dates ne sont plus disponibles.");
-      // V2-3: a promo code, checked again (its row locked: its last use can't be taken twice) and taken off the nights.
-      let promo: { id: string; code: string; discountCents: number } | null = null;
-      if (input.promoCode?.trim()) {
-        const day = toISODate(today ?? todayInTimeZone(MARRAKECH_TIMEZONE));
-        const e = await evaluatePromo(tx, orgId, input.promoCode, { listingId: input.listingId, nights: q.nights, stayCents: q.stayCents, guestId, today: day }, { lock: true });
-        if (!e.ok) throw promoError(e.reason);
-        promo = { id: e.promoCodeId, code: e.code, discountCents: e.discountCents };
-      }
-      const totalCents = q.totalCents - (promo?.discountCents ?? 0);
-      if (totalCents <= 0) throw new AppError(422, "PROMO_FREE_STAY", "Ce code promo ne peut pas s'appliquer à ce séjour.");
-      const booking = await tx.booking.create({
-        data: {
-          organizationId: orgId,
-          listingId: input.listingId,
-          source: "DIRECT",
-          guestId,
-          ...(input.locale && { guestLocale: input.locale }),
-          checkIn: fromISODate(input.checkIn),
-          checkOut: fromISODate(input.checkOut),
-          adults: input.adults,
-          children: input.children,
-          infants: input.infants,
-          pets: input.pets,
-          // The average of the nights; totalCents is the exact sum (schema: Booking.nightlyCents).
-          nightlyCents: q.nightlyCents,
-          cleaningFeeCents: q.cleaningFeeCents,
-          serviceFeeCents: q.serviceFeeCents,
-          ...(promo && { discountCents: promo.discountCents }),
-          totalCents,
-        },
-        select: bookingSelect,
-      });
-      if (promo) {
-        await tx.promoRedemption.create({ data: { organizationId: orgId, promoCodeId: promo.id, bookingId: booking.id, guestId, discountCents: promo.discountCents } });
-        await recordAudit(tx, { organizationId: orgId, actorId: guestId, action: "promo.redeemed", targetType: "booking", targetId: booking.id, details: { promoCodeId: promo.id, code: promo.code, discountCents: promo.discountCents } });
-      }
-      // The team's field tasks for the stay (linen, welcome, cleaning): lib/operations/sync.ts.
-      await syncBookingTasks(tx, booking.id, { today });
-      return booking;
-    });
+    return await db.$transaction((tx) => bookStayInTx(tx, orgId, guestId, input, { today }));
   } catch (e) {
     if (isOverlapViolation(e)) throw new AppError(409, "UNAVAILABLE", "Ces dates ne sont plus disponibles.");
     throw e;
   }
 }
+
+/** createBooking's work inside the caller's transaction (V2-1: the payment's finalization); `snapshot`: the paid price. */
+export async function bookStayInTx(tx: Prisma.TransactionClient, orgId: string, guestId: string, input: BookingInput, opts: { today?: Date; snapshot?: PricedSnapshot } = {}): Promise<BookingView> {
+  const { today, snapshot } = opts;
+  const owned = await tx.listing.findFirst({ where: { id: input.listingId, organizationId: orgId }, select: { ownerId: true } });
+  // Owners block their own dates with an owner block (source OWNER, entered by the team), not as guests.
+  if (owned?.ownerId === guestId) throw new AppError(403, "OWN_LISTING", "Vous ne pouvez pas réserver votre propre logement.");
+  const q = await quoteStay(orgId, input.listingId, input, today, tx);
+  if (!q.available) throw new AppError(409, "UNAVAILABLE", "Ces dates ne sont plus disponibles.");
+  // V2-3: a promo code, checked again (its row locked: its last use can't be taken twice) and taken off the nights.
+  let promo: { id: string; code: string; discountCents: number } | null = snapshot ? snapshot.promo : null;
+  if (!snapshot && input.promoCode?.trim()) {
+    const day = toISODate(today ?? todayInTimeZone(MARRAKECH_TIMEZONE));
+    const e = await evaluatePromo(tx, orgId, input.promoCode, { listingId: input.listingId, nights: q.nights, stayCents: q.stayCents, guestId, today: day }, { lock: true });
+    if (!e.ok) throw promoError(e.reason);
+    promo = { id: e.promoCodeId, code: e.code, discountCents: e.discountCents };
+  }
+  const totalCents = snapshot ? snapshot.totalCents : q.totalCents - (promo?.discountCents ?? 0);
+  if (totalCents <= 0) throw new AppError(422, "PROMO_FREE_STAY", "Ce code promo ne peut pas s'appliquer à ce séjour.");
+  const booking = await tx.booking.create({
+    data: {
+      organizationId: orgId,
+      listingId: input.listingId,
+      source: "DIRECT",
+      guestId,
+      ...(input.locale && { guestLocale: input.locale }),
+      checkIn: fromISODate(input.checkIn),
+      checkOut: fromISODate(input.checkOut),
+      adults: input.adults,
+      children: input.children,
+      infants: input.infants,
+      pets: input.pets,
+      // The average of the nights; totalCents is the exact sum (schema: Booking.nightlyCents).
+      nightlyCents: snapshot?.nightlyCents ?? q.nightlyCents,
+      cleaningFeeCents: snapshot?.cleaningFeeCents ?? q.cleaningFeeCents,
+      serviceFeeCents: snapshot?.serviceFeeCents ?? q.serviceFeeCents,
+      ...(promo && { discountCents: promo.discountCents }),
+      totalCents,
+    },
+    select: bookingSelect,
+  });
+  if (promo) {
+    await tx.promoRedemption.create({ data: { organizationId: orgId, promoCodeId: promo.id, bookingId: booking.id, guestId, discountCents: promo.discountCents } });
+    await recordAudit(tx, { organizationId: orgId, actorId: guestId, action: "promo.redeemed", targetType: "booking", targetId: booking.id, details: { promoCodeId: promo.id, code: promo.code, discountCents: promo.discountCents } });
+  }
+  // The team's field tasks for the stay (linen, welcome, cleaning): lib/operations/sync.ts.
+  await syncBookingTasks(tx, booking.id, { today });
+  return booking;
+}
+
+export { isOverlapViolation };
 
 /**
  * The guest's stays in this organization only: rows whose guestId is this account. Platform bookings and owner

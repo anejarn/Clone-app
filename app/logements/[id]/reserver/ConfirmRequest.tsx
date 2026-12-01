@@ -16,8 +16,11 @@ interface BookingRequest {
   promoCode?: string | null;
 }
 
-/** Sends the request to the site's direct booking (POST /api/bookings), then opens « Mes séjours ». */
-export function ConfirmRequest({ input, changeHref }: { input: BookingRequest; changeHref: string }) {
+/**
+ * Sends the request to the site's direct booking (POST /api/bookings), then opens « Mes séjours ». V2-1, with
+ * `payLabel` (online payment asked): POST /api/payments/checkout instead, then the browser goes to the provider's page.
+ */
+export function ConfirmRequest({ input, changeHref, payLabel = null }: { input: BookingRequest; changeHref: string; payLabel?: string | null }) {
   const router = useRouter();
   const { t, locale, href } = useSiteI18n();
   const c = t.confirm;
@@ -28,7 +31,12 @@ export function ConfirmRequest({ input, changeHref }: { input: BookingRequest; c
     setError(null);
     try {
       // The page's language goes with the request: the stay's guide and messages will be in it.
-      const res = await fetch("/api/bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, locale }) });
+      const res = await fetch(payLabel ? "/api/payments/checkout" : "/api/bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, locale }) });
+      if (res.ok && payLabel) {
+        const { redirectUrl } = (await res.json()) as { redirectUrl: string };
+        window.location.assign(redirectUrl);
+        return;
+      }
       if (res.ok) {
         router.push(href("/trips"));
         return;
@@ -50,7 +58,7 @@ export function ConfirmRequest({ input, changeHref }: { input: BookingRequest; c
         disabled={pending}
         className="h-12 rounded-sm bg-brand px-8 font-semibold text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-deep disabled:opacity-60"
       >
-        {pending ? c.sending : c.send}
+        {pending ? c.sending : (payLabel ?? c.send)}
       </button>
       <Link href={changeHref} className="font-semibold underline underline-offset-2">
         {c.changeDates}
