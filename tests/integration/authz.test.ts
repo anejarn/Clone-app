@@ -121,6 +121,7 @@ describe("every back-office section, for every kind of visitor", () => {
       "/admin/finances",
       "/admin/syndic",
       "/admin/syndic/tickets",
+      "/admin/services-residents",
       "/admin/utilisateurs",
       "/admin/parametres",
     ]);

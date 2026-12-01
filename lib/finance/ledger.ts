@@ -40,7 +40,7 @@ export const LEDGER_ACCOUNTS = [
 ] as const;
 export type LedgerAccount = (typeof LEDGER_ACCOUNTS)[number];
 
-export const LEDGER_KINDS = ["BOOKING", "SERVICE", "EXPENSE", "EXPENSE_REVERSAL", "SUBLEASE_RENT", "MANUAL_ADJUSTMENT", "MONTH_CLOSED", "MONTH_REOPENED", "OWNER_PAYOUT"] as const;
+export const LEDGER_KINDS = ["BOOKING", "SERVICE", "EXPENSE", "EXPENSE_REVERSAL", "SUBLEASE_RENT", "MANUAL_ADJUSTMENT", "MONTH_CLOSED", "MONTH_REOPENED", "OWNER_PAYOUT", "RESIDENT_SERVICE"] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
 
 export const ACCOUNT_LABEL: Record<LedgerAccount, string> = {
@@ -73,6 +73,7 @@ export const KIND_LABEL: Record<LedgerKind, string> = {
   MONTH_CLOSED: "Clôture du mois",
   MONTH_REOPENED: "Réouverture du mois",
   OWNER_PAYOUT: "Virement au propriétaire",
+  RESIDENT_SERVICE: "Services aux résidents",
 };
 
 /** The booking accounts, one per part of a split; their sum is the gross revenue. */

@@ -18,6 +18,8 @@ import { computeSplit, type BookingSplit, type IntroTerms, type SplitTerms } fro
  *   — and by refreshBookingTax (taxe de séjour), by the e-mail enrichment of amounts, and by the split's own form;
  * - syncServiceFinance(tx, requestId): a conciergerie request's margin, posted when it is DONE (realised), in the
  *   month of its service date;
+ * - syncResidentFinance(tx, requestId): a resident's service (V2-6), the same way (margin and cost when DONE, in the
+ *   month of its service day), for no home and no owner: the organization's revenue from the resident;
  * - postExpense / postExpenseReversal: an expense validated / reversed (lib/server/finance/expenses.ts);
  * - postSubleaseRents: the month's sublease rents, when the month is closed (lib/server/finance/closing.ts).
  *
@@ -65,7 +67,7 @@ interface Reconcile {
   /** What the source should hold now, for its current party. */
   desired: Map<PostingKey, number>;
   party: Party;
-  refs: Pick<Prisma.FinancialEntryUncheckedCreateInput, "bookingId" | "serviceRequestId">;
+  refs: Pick<Prisma.FinancialEntryUncheckedCreateInput, "bookingId" | "serviceRequestId" | "residentRequestId">;
   describe: (account: LedgerAccount, month: string) => string;
   /** What explains an amount of the current party, kept on its entry (FinancialEntry.intro); undefined = nothing. */
   annotate?: (account: LedgerAccount, month: string) => Prisma.InputJsonObject | undefined;
@@ -312,6 +314,42 @@ export async function syncServiceFinance(tx: Tx, requestId: string, actorId: str
     party: { listingId: r.booking.listingId, ownerId: r.booking.listing.ownerId },
     refs: { serviceRequestId: r.id },
     describe: () => `Conciergerie : ${r.titleSnapshot} du ${formatDate(r.serviceDate)}`,
+  });
+}
+
+// ---------- Services aux résidents (V2-6) ----------
+
+/**
+ * A resident's service, posted like a conciergerie request: once DONE, its margin (SERVICE_MARGIN, the organization's
+ * revenue) and its cost (SERVICE_PARTNER_COST: the partner or the supplies) in the month of its service day, under the
+ * kind RESIDENT_SERVICE, with no home and no owner (financial_entries_resident_check): billed by the organization to the
+ * resident, it never reaches an owner's statement, and the copropriété's accounts (copro_*) are never written.
+ * Reversed if it ever leaves DONE. Idempotent (posting by difference).
+ */
+export async function syncResidentFinance(tx: Tx, requestId: string, actorId: string | null): Promise<number> {
+  const head = await tx.residentRequest.findUnique({ where: { id: requestId }, select: { organizationId: true } });
+  if (!head) return 0;
+  await lockForPosting(tx, head.organizationId, `resident:${requestId}`);
+  const r = await tx.residentRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: { id: true, organizationId: true, status: true, serviceDate: true, doneAt: true, marginCents: true, costTotalCents: true, title: true, lot: { select: { number: true } }, copropriete: { select: { name: true } } },
+  });
+  const desired = new Map<PostingKey, number>();
+  if (r.status === "DONE" && r.marginCents !== null && r.costTotalCents !== null) {
+    const month = r.serviceDate ? monthOfDay(isoDay(r.serviceDate)) : localMonth(r.doneAt ?? new Date());
+    if (r.marginCents) desired.set(postingKey(month, "SERVICE_MARGIN"), r.marginCents);
+    if (r.costTotalCents) desired.set(postingKey(month, "SERVICE_PARTNER_COST"), r.costTotalCents);
+  }
+  const day = r.serviceDate ? ` du ${formatDate(r.serviceDate)}` : "";
+  return reconcile(tx, {
+    organizationId: r.organizationId,
+    actorId,
+    kind: "RESIDENT_SERVICE",
+    where: { residentRequestId: r.id },
+    desired,
+    party: { listingId: null, ownerId: null },
+    refs: { residentRequestId: r.id },
+    describe: () => `Service résident : ${r.title}${day} · ${r.copropriete.name}, lot ${r.lot.number}`.slice(0, 500),
   });
 }
 

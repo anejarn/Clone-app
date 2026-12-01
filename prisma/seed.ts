@@ -29,6 +29,9 @@ import { priceStay, type PricingRule } from "../lib/pricing";
 import { PROVISIONAL_EVENTS } from "../lib/revenue/events-seed";
 import { computeCall, provisionalAmounts } from "../lib/syndic/allocation";
 import { periodLabel } from "../lib/syndic/params";
+import { syncResidentFinance } from "../lib/finance/post";
+import { DEFAULT_RESIDENT_CHECKLISTS } from "../lib/resident/offers";
+import { catalogueTotals, quoteTotals } from "../lib/resident/quote";
 import { lineTotals } from "../lib/concierge/pricing";
 import { localInstant } from "../lib/operations/schedule";
 import { backfillTasks, syncBookingTasks } from "../lib/operations/sync";
@@ -91,6 +94,8 @@ async function main() {
     prisma.financialEntry.deleteMany(),
     // V2-5: the copropriétés (votes are immutable too: same setting); everything under them goes with them.
     prisma.copropriete.deleteMany(),
+    // V2-6: residents' requests, plans, devis and photos went with their copropriété; the catalogue goes now.
+    prisma.residentOffer.deleteMany(),
     // Lot 6b: statements and transfers are immutable too (same setting); owner documents hold their homes.
     prisma.ownerPayout.deleteMany(),
     prisma.ownerStatement.deleteMany(),
@@ -295,6 +300,7 @@ async function main() {
   const requests = await seedConcierge(organizationId, guideLinks.find((g) => g.what === "séjour en cours")?.bookingId ?? null, today);
   await seedPartnerLogin(organizationId);
   const syndic = await seedSyndic(organizationId, today);
+  const residents = await seedResidents(organizationId, today);
   // After the declarations: the splits carry the demo stay's taxe de séjour.
   const quality = await seedQuality(organizationId, listings, today);
   const finance = await seedFinances(organizationId, listings, waiting.id, today);
@@ -306,7 +312,7 @@ async function main() {
       `(${staff.length} staff, ${owners.length} owners), ${listings.length} listings ` +
       `(${listings.filter((l) => l.managementType === "SUBLEASE").length} sub-let), ` +
       `${reviews.length} reviews, ${bookings.length + platform.length + ownerBlocks.length} bookings ` +
-      `(${bookings.length} direct, ${platform.length} from platforms, ${ownerBlocks.length} owner blocks), ${rules.length} price rules, ${tasks.created} field tasks, 2 breakdown reports, ${guideLinks.length} demo guide links, ${travelers} fictitious travellers and a demo taxe de séjour rate, ${DEMO_PARTNERS.length} demo partners, ${DEMO_SERVICES.length} services and ${requests} service requests, ${finance.splits} booking splits and ${finance.expenses} expenses, ${messaging.templates} message templates and ${messaging.auto} automatic messages planned, ${quality.mandates} mandates with rooms, stocks, maintenance plans and quality scores, ${revenue.homes} homes under revenue management and ${revenue.events} revenue events, a demo copropriété of ${syndic.lots} lots.`,
+      `(${bookings.length} direct, ${platform.length} from platforms, ${ownerBlocks.length} owner blocks), ${rules.length} price rules, ${tasks.created} field tasks, 2 breakdown reports, ${guideLinks.length} demo guide links, ${travelers} fictitious travellers and a demo taxe de séjour rate, ${DEMO_PARTNERS.length} demo partners, ${DEMO_SERVICES.length} services and ${requests} service requests, ${finance.splits} booking splits and ${finance.expenses} expenses, ${messaging.templates} message templates and ${messaging.auto} automatic messages planned, ${quality.mandates} mandates with rooms, stocks, maintenance plans and quality scores, ${revenue.homes} homes under revenue management and ${revenue.events} revenue events, a demo copropriété of ${syndic.lots} lots, ${residents.offers} residents' services and ${residents.requests} residents' requests with a monitoring plan.`,
   );
   for (const g of guideLinks) console.log(`  Guide (${g.what}): ${(process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/guide/${g.token}`);
 }
@@ -425,6 +431,96 @@ async function seedSyndic(organizationId: string, today: Date): Promise<{ lots: 
     ],
   });
   return { lots: c.lots.length };
+}
+
+/**
+ * V2-6, services aux résidents (demo, fictitious; prices are DEMO values, every label says « démo »): the catalogue
+ * (maintenance categories on devis, gas bottles, cleaning packages, a remote-monitoring plan), and for the demo
+ * copropriétaire (coproprietaire@demo.sigma.test, lot A01) requests in every state — a new maintenance request, a devis
+ * waiting for an answer, a gas delivery scheduled, a cleaning done and paid, a job given to a demo partner — and a
+ * remote-monitoring plan with a past visit report and the next visit planned. Done requests are posted to the journal
+ * like the app does (lib/finance/post.ts syncResidentFinance).
+ */
+async function seedResidents(organizationId: string, today: Date): Promise<{ offers: number; requests: number }> {
+  const DAY = 86_400_000;
+  const day = (n: number) => new Date(today.getTime() + n * DAY);
+  const tz = "Africa/Casablanca";
+  const L = (fr: string, ar: string, en: string, es: string) => ({ fr, ar, en, es });
+  const offers: Prisma.ResidentOfferCreateManyInput[] = (
+    [
+    { id: "rof_demo_boiler", organizationId, kind: "MAINTENANCE", label: L("Chaudière, chauffe-eau (démo)", "سخان الماء (تجريبي)", "Boiler, water heater (demo)", "Caldera, calentador (demo)"), position: 1 },
+    { id: "rof_demo_ac", organizationId, kind: "MAINTENANCE", label: L("Climatisation (démo)", "التكييف (تجريبي)", "Air conditioning (demo)", "Aire acondicionado (demo)"), position: 2 },
+    { id: "rof_demo_plumbing", organizationId, kind: "MAINTENANCE", label: L("Plomberie (démo)", "الترصيص (تجريبي)", "Plumbing (demo)", "Fontanería (demo)"), position: 3 },
+    { id: "rof_demo_electricity", organizationId, kind: "MAINTENANCE", label: L("Électricité (démo)", "الكهرباء (تجريبي)", "Electricity (demo)", "Electricidad (demo)"), position: 4 },
+    { id: "rof_demo_gas12", organizationId, kind: "GAS", label: L("Bonbonne butane 12 kg (démo)", "قنينة غاز البوتان 12 كلغ (تجريبي)", "Butane bottle 12 kg (demo)", "Bombona de butano 12 kg (demo)"), priceCents: 6_000, costCents: 4_500, position: 1 },
+    { id: "rof_demo_gas3", organizationId, kind: "GAS", label: L("Bonbonne butane 3 kg (démo)", "قنينة غاز البوتان 3 كلغ (تجريبي)", "Butane bottle 3 kg (demo)", "Bombona de butano 3 kg (demo)"), priceCents: 2_000, costCents: 1_400, position: 2 },
+    { id: "rof_demo_clean2", organizationId, kind: "CLEANING", label: L("Ménage 2 h (démo)", "تنظيف ساعتان (تجريبي)", "Cleaning 2 h (demo)", "Limpieza 2 h (demo)"), priceCents: 20_000, costCents: 8_000, durationMinutes: 120, position: 1 },
+    { id: "rof_demo_clean4", organizationId, kind: "CLEANING", label: L("Grand ménage 4 h (démo)", "تنظيف كبير 4 ساعات (تجريبي)", "Deep cleaning 4 h (demo)", "Limpieza a fondo 4 h (demo)"), priceCents: 38_000, costCents: 16_000, durationMinutes: 240, position: 2 },
+    { id: "rof_demo_mre", organizationId, kind: "MONITORING", label: L("Suivi à distance, 2 visites par mois (démo)", "متابعة عن بعد، زيارتان في الشهر (تجريبي)", "Remote monitoring, 2 visits a month (demo)", "Supervisión a distancia, 2 visitas al mes (demo)"), priceCents: 25_000, costCents: 9_000, visitsPerMonth: 2, position: 1 },
+    ] as Omit<Prisma.ResidentOfferCreateManyInput, "description" | "checklist">[]
+  ).map((o) => ({ ...o, description: { fr: "Service de démonstration, prix fictif." }, checklist: DEFAULT_RESIDENT_CHECKLISTS[o.kind as keyof typeof DEFAULT_RESIDENT_CHECKLISTS] as unknown as Prisma.InputJsonArray }));
+  await prisma.residentOffer.createMany({ data: offers });
+  // A partner for the residents' maintenance jobs (fictitious, no account).
+  await prisma.partner.create({ data: { id: "ptn_demo_clim", organizationId, name: "Clim & Plomberie Atlas (démo)", type: "OTHER", phone: "+212600000107", whatsapp: "+212600000107", preferredChannel: "WHATSAPP", notes: "Partenaire fictif des interventions chez les résidents." } });
+
+  const nadia = { coproprieteId: DEMO_COPRO.id, lotId: "lot_demo_a01", coproOwnerId: "cown_demo_nadia", requesterId: "coowner_nadia" };
+  const base = { organizationId, ...nadia };
+  const slot = (n: number, start: number, end: number) => ({ serviceDate: day(n), startMinutes: start, endMinutes: end });
+  const task = async (requestId: string, kind: keyof typeof DEFAULT_RESIDENT_CHECKLISTS, title: string, n: number, start: number, end: number, done: { by: string; notes: string } | null) => {
+    const t = await prisma.task.create({
+      data: {
+        organizationId,
+        residentRequestId: requestId,
+        type: "OTHER",
+        title: title.slice(0, 120),
+        scheduledDate: day(n),
+        startsAt: localInstant(day(n), start, tz),
+        endsAt: localInstant(day(n), end, tz),
+        assigneeId: done?.by ?? null,
+        ...(done && { status: "DONE" as const, startedAt: localInstant(day(n), start, tz), completedAt: localInstant(day(n), end - 15, tz), fieldNotes: done.notes }),
+      },
+    });
+    await prisma.taskChecklistItem.createMany({ data: DEFAULT_RESIDENT_CHECKLISTS[kind].map((it, position) => ({ organizationId, taskId: t.id, position, label: it.label, requiresPhoto: it.requiresPhoto, ...(done && { checkedAt: localInstant(day(n), end - 20, tz), checkedById: done.by }) })) });
+  };
+
+  // 1. A maintenance request just received (waiting for a devis).
+  await prisma.residentRequest.create({ data: { ...base, id: "rr_demo_new", kind: "MAINTENANCE", offerId: "rof_demo_ac", title: "La climatisation du salon ne refroidit plus", description: "Elle souffle de l'air tiède depuis deux jours. Modèle mural, environ 5 ans.", createdAt: day(-1) } });
+  // 2. A devis sent, waiting for the resident's answer.
+  const q = quoteTotals([
+    { label: "Déplacement et diagnostic", quantity: 1, unitCents: 15_000, costUnitCents: 10_000 },
+    { label: "Groupe de sécurité du chauffe-eau (pièce)", quantity: 1, unitCents: 42_000, costUnitCents: 30_000 },
+    { label: "Main-d'œuvre (heure)", quantity: 2, unitCents: 12_000, costUnitCents: 8_000 },
+  ]);
+  if (!q.ok) throw new Error("demo devis");
+  await prisma.residentRequest.create({ data: { ...base, id: "rr_demo_quoted", kind: "MAINTENANCE", offerId: "rof_demo_boiler", status: "QUOTED", title: "Le chauffe-eau fuit par en dessous", description: "Une flaque se forme sous le chauffe-eau de la salle de bain.", quotedAt: day(-2), saleTotalCents: q.totals.totalCents, costTotalCents: q.totals.costTotalCents, marginCents: q.totals.marginCents, createdAt: day(-4) } });
+  await prisma.residentQuote.create({ data: { organizationId, requestId: "rr_demo_quoted", number: 1, lines: q.totals.lines as unknown as Prisma.InputJsonArray, totalCents: q.totals.totalCents, costTotalCents: q.totals.costTotalCents, marginCents: q.totals.marginCents, validUntil: day(12), note: "Intervention possible sous 48 h après acceptation.", createdById: "staff_amine", createdAt: day(-2) } });
+  // 3. Two gas bottles to deliver the day after tomorrow (unassigned task).
+  const gas = catalogueTotals(6_000, 4_500, 2);
+  await prisma.residentRequest.create({ data: { ...base, id: "rr_demo_gas", kind: "GAS", offerId: "rof_demo_gas12", status: "SCHEDULED", title: "Bonbonne butane 12 kg (démo)", quantity: 2, unitPriceCents: 6_000, ...gas, ...slot(2, 540, 720), plannedAt: day(-1), createdAt: day(-1) } });
+  await task("rr_demo_gas", "GAS", "Livraison de gaz : Bonbonne butane 12 kg (démo)", 2, 540, 720, null);
+  // 4. A cleaning done five days ago by the field agent, paid in cash.
+  const clean = catalogueTotals(20_000, 8_000, 1);
+  await prisma.residentRequest.create({ data: { ...base, id: "rr_demo_clean", kind: "CLEANING", offerId: "rof_demo_clean2", status: "DONE", title: "Ménage 2 h (démo)", unitPriceCents: 20_000, ...clean, ...slot(-5, 840, 960), plannedAt: day(-9), doneAt: localInstant(day(-5), 950, tz), workNote: "Ménage fait, poubelles sorties.", paymentMethod: "CASH", paidAt: localInstant(day(-5), 960, tz), paidById: "staff_amine", reportSentAt: localInstant(day(-5), 960, tz), createdAt: day(-9) } });
+  await task("rr_demo_clean", "CLEANING", "Ménage à domicile : Ménage 2 h (démo)", -5, 840, 960, { by: "staff_agent_1", notes: "Ménage fait, poubelles sorties." });
+  // 5. A devis accepted, the job given to the demo partner next week.
+  const p = quoteTotals([{ label: "Remplacement du mitigeur de cuisine (fourni)", quantity: 1, unitCents: 65_000, costUnitCents: 48_000 }]);
+  if (!p.ok) throw new Error("demo devis");
+  await prisma.residentRequest.create({ data: { ...base, id: "rr_demo_partner", kind: "MAINTENANCE", offerId: "rof_demo_plumbing", status: "SCHEDULED", title: "Mitigeur de la cuisine à remplacer", description: "Le mitigeur goutte en continu.", quotedAt: day(-8), acceptedAt: day(-7), plannedAt: day(-6), partnerId: "ptn_demo_clim", saleTotalCents: p.totals.totalCents, costTotalCents: p.totals.costTotalCents, marginCents: p.totals.marginCents, ...slot(6, 540, 660), createdAt: day(-10) } });
+  await prisma.residentQuote.create({ data: { organizationId, requestId: "rr_demo_partner", number: 1, lines: p.totals.lines as unknown as Prisma.InputJsonArray, totalCents: p.totals.totalCents, costTotalCents: p.totals.costTotalCents, marginCents: p.totals.marginCents, validUntil: day(7), status: "ACCEPTED", decidedAt: day(-7), createdById: "staff_amine", createdAt: day(-8) } });
+
+  // 6. Remote monitoring of lot A01: started three weeks ago, a visit done six days ago (report), the next one planned.
+  await prisma.residentPlan.create({ data: { id: "rpl_demo_a01", organizationId, coproprieteId: nadia.coproprieteId, lotId: nadia.lotId, coproOwnerId: nadia.coproOwnerId, offerId: "rof_demo_mre", visitsPerMonth: 2, visitPriceCents: 25_000, visitCostCents: 9_000, startsOn: day(-21), notes: "Arroser les plantes du balcon, relever le courrier.", createdById: "coowner_nadia", createdAt: day(-22) } });
+  const visit = { ...base, requesterId: null, kind: "MONITORING" as const, offerId: "rof_demo_mre", planId: "rpl_demo_a01", title: "Suivi à distance, 2 visites par mois (démo)", description: "Arroser les plantes du balcon, relever le courrier.", unitPriceCents: 25_000, saleTotalCents: 25_000, costTotalCents: 9_000, marginCents: 16_000 };
+  await prisma.residentRequest.create({ data: { ...visit, id: "rr_demo_visit1", status: "DONE", ...slot(-6, 540, 720), plannedAt: day(-13), doneAt: localInstant(day(-6), 650, tz), workNote: "Appartement en ordre. Plantes arrosées, deux lettres relevées et posées sur la table de l'entrée. Compteur d'eau : 01234 m³.", reportSentAt: localInstant(day(-6), 660, tz), createdAt: day(-13) } });
+  await task("rr_demo_visit1", "MONITORING", "Visite de suivi : Suivi à distance (démo)", -6, 540, 720, { by: "staff_agent_1", notes: "Appartement en ordre. Plantes arrosées, deux lettres relevées et posées sur la table de l'entrée. Compteur d'eau : 01234 m³." });
+  await prisma.residentRequest.create({ data: { ...visit, id: "rr_demo_visit2", status: "SCHEDULED", ...slot(9, 540, 720), plannedAt: day(-1), createdAt: day(-1) } });
+  await task("rr_demo_visit2", "MONITORING", "Visite de suivi : Suivi à distance (démo)", 9, 540, 720, null);
+
+  // The journal: what the organization earned on the two services done (never in the copropriété's accounts).
+  await prisma.$transaction(async (tx) => {
+    for (const id of ["rr_demo_clean", "rr_demo_visit1"]) await syncResidentFinance(tx, id, "staff_amine");
+  });
+  return { offers: offers.length, requests: 7 };
 }
 
 /**

@@ -102,6 +102,22 @@ export function TaskFacts({ task, bookingHref, locale = "fr" }: { task: TaskView
         <dt className="text-micro font-medium text-ink-muted">{t.assignedTo}</dt>
         <dd data-testid="task-assignee">{task.assignee?.name ?? t.nobody}</dd>
       </div>
+      {task.resident && (
+        <div className="sm:col-span-2" data-testid="task-resident">
+          <dt className="text-micro font-medium text-ink-muted">{t.resident}</dt>
+          <dd>
+            {task.resident.name}
+            {task.resident.phone && (
+              <>
+                {" · "}
+                <a href={`tel:${task.resident.phone.replace(/\s/g, "")}`} className="underline underline-offset-2">
+                  <bdi>{task.resident.phone}</bdi>
+                </a>
+              </>
+            )}
+          </dd>
+        </div>
+      )}
       {task.booking && (
         <div className="sm:col-span-2">
           <dt className="text-micro font-medium text-ink-muted">{t.stay}</dt>

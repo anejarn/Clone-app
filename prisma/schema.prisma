@@ -83,6 +83,15 @@ model Organization {
   /// in centimes, used for an owner who set none of their own (OwnerSettings.expenseApprovalThresholdCents, which
   /// wins). Null = no default: such an owner is never asked (organizations_expense_approval_default_check).
   expenseApprovalDefaultCents Int?
+  /// V2-6, services aux résidents (lib/resident/): the hours of notice a gas delivery or a home cleaning needs
+  /// (residentLeadHours, 0–720), until when before its start a resident may cancel a cleaning or a delivery online
+  /// (residentCancelNoticeHours, 0–720; later, only the team can), how long a maintenance devis stays valid
+  /// (residentQuoteValidityDays, 1–90), and the slots offered for deliveries and cleanings: [{ start, end }] in minutes
+  /// after local midnight (organizations_resident_check, lib/resident/slots.ts). Defaults to confirm with the associés.
+  residentLeadHours          Int               @default(24)
+  residentCancelNoticeHours  Int               @default(24)
+  residentQuoteValidityDays  Int               @default(15)
+  residentSlots              Json              @default("[{\"start\":540,\"end\":720},{\"start\":840,\"end\":1080}]")
   createdAt                  DateTime          @default(now())
 
   users                User[]
@@ -156,6 +165,12 @@ model Organization {
   aiDailySummaries     AiDailySummary[]
   /// V2-5: the copropriétés this organization manages as syndic (everything below them carries the organization too).
   coproprietes         Copropriete[]
+  /// V2-6: services aux résidents (catalogue, requests, devis, monitoring plans, photos).
+  residentOffers       ResidentOffer[]
+  residentPlans        ResidentPlan[]
+  residentRequests     ResidentRequest[]
+  residentQuotes       ResidentQuote[]
+  residentFiles        ResidentFile[]
 
   @@map("organizations")
 }
@@ -923,10 +938,15 @@ model Task {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  listingId      String
-  listing        Listing      @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// The home of the task; null exactly for a resident's service (V2-6: residentRequestId set instead, tasks_place_check).
+  listingId      String?
+  listing        Listing?     @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
   bookingId      String?
   booking        Booking?     @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// V2-6: the resident's request this task carries out (maintenance by an agent, gas delivery, home cleaning, remote
+  /// monitoring visit), at the resident's apartment (copro_lots). One task per request.
+  residentRequestId String?
+  residentRequest   ResidentRequest? @relation(fields: [residentRequestId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
   type           TaskType
   status         TaskStatus   @default(TODO)
   /// Manual tasks only (OTHER, or a one-off cleaning); generated tasks are named by their type.
@@ -955,6 +975,7 @@ model Task {
   tickets Ticket[]
 
   @@unique([bookingId, type])
+  @@unique([residentRequestId, organizationId])
   /// Target of the items' and photos' (taskId, organizationId) foreign keys.
   @@unique([id, organizationId])
   @@index([organizationId, scheduledDate])
@@ -1898,6 +1919,8 @@ model Partner {
   /// V2-2: the partner's accounts on the portal (role PARTNER) and the invitations to it.
   users       User[]           @relation("PartnerUsers")
   invitations Invitation[]
+  /// V2-6: residents' maintenance jobs given to this partner.
+  residentRequests ResidentRequest[]
 
   @@unique([id, organizationId])
   @@index([organizationId, active])
@@ -2250,6 +2273,8 @@ enum LedgerKind {
   MONTH_CLOSED
   MONTH_REOPENED
   OWNER_PAYOUT
+  /// V2-6: a resident's service billed by the organization to the resident (never to an owner, never to a copropriété).
+  RESIDENT_SERVICE
 }
 
 /// The journal's accounts (lib/finance/ledger.ts: labels, effect on the owner's net and on Sigma's result).
@@ -2300,6 +2325,8 @@ model FinancialEntry {
   bookingId        String?
   expenseId        String?
   serviceRequestId String?
+  /// V2-6: the resident's request of a RESIDENT_SERVICE entry (plain id).
+  residentRequestId String?
   reversesId       String?
   /// French, for the journal and the export (« Séjour du 30/10/2026 au 02/11/2026 », « Dépense : … »). Never a guest's
   /// contact details.
@@ -2315,6 +2342,7 @@ model FinancialEntry {
   @@index([bookingId])
   @@index([expenseId])
   @@index([serviceRequestId])
+  @@index([residentRequestId])
   @@map("financial_entries")
 }
 
@@ -3452,6 +3480,9 @@ model Copropriete {
   tickets    CoproTicket[]
   assemblies CoproAssembly[]
   files      CoproFile[]
+  /// V2-6: the residents' private services (billed by the organization to the resident: never in these accounts).
+  residentRequests ResidentRequest[]
+  residentPlans    ResidentPlan[]
 
   @@unique([id, organizationId])
   @@index([organizationId])
@@ -3494,6 +3525,8 @@ model CoproLot {
   tantiemes  CoproTantieme[]
   callItems  CoproCallItem[]
   votes      CoproVote[]
+  residentRequests ResidentRequest[]
+  residentPlans    ResidentPlan[]
 
   @@unique([id, coproprieteId])
   @@unique([coproprieteId, number])
@@ -3523,6 +3556,8 @@ model CoproOwner {
   reminders   CoproReminder[]
   votes       CoproVote[]
   invitations Invitation[]
+  residentRequests ResidentRequest[]
+  residentPlans    ResidentPlan[]
 
   @@unique([id, organizationId])
   @@unique([id, coproprieteId])
@@ -3893,4 +3928,224 @@ model CoproFile {
 
   @@index([coproprieteId])
   @@map("copro_files")
+}
+
+// ---------- V2-6: services aux résidents ----------
+
+/// What a resident asks: a private maintenance job (on devis), gas bottles, a home cleaning, a remote-monitoring visit.
+enum ResidentServiceKind {
+  MAINTENANCE
+  GAS
+  CLEANING
+  MONITORING
+}
+
+/// NEW (asked) → QUOTED (devis sent, maintenance) → ACCEPTED (the resident accepted it) → SCHEDULED (a date, an agent's
+/// task or a partner) → DONE; DECLINED (the resident refused the devis), CANCELLED. Gas, cleaning and visits are
+/// SCHEDULED at once (their price comes from the catalogue). Moves: lib/resident/status.ts.
+enum ResidentRequestStatus {
+  NEW
+  QUOTED
+  ACCEPTED
+  SCHEDULED
+  DONE
+  DECLINED
+  CANCELLED
+}
+
+/// A devis: SENT to the resident, then ACCEPTED or DECLINED by them, or SUPERSEDED by a newer devis of the request.
+enum ResidentQuoteStatus {
+  SENT
+  ACCEPTED
+  DECLINED
+  SUPERSEDED
+}
+
+/// REQUEST_PHOTO: sent by the resident with the request; WORK_PHOTO: taken by the partner who did the job (an agent's
+/// photos are the task's own, task_photos).
+enum ResidentFileKind {
+  REQUEST_PHOTO
+  WORK_PHOTO
+}
+
+/// The organization's catalogue of residents' services (parameters, nothing hard-coded): label and description are
+/// localized JSON { fr, ar?, en?, es? } (French required). Amounts in centimes of dirham. priceCents: the resident's
+/// price per unit (a bottle, a cleaning package, a monitoring visit), null exactly for MAINTENANCE (a devis gives it);
+/// costCents: what one unit costs the organization (bottle bought, partner) — the margin is their difference.
+/// durationMinutes: CLEANING packages; visitsPerMonth: MONITORING plans; checklist: [{ label, requiresPhoto }] copied
+/// onto the task (resident_offers_check).
+model ResidentOffer {
+  id              String              @id @default(cuid())
+  organizationId  String
+  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  kind            ResidentServiceKind
+  label           Json
+  description     Json                @default("{}")
+  priceCents      Int?
+  costCents       Int                 @default(0)
+  durationMinutes Int?
+  visitsPerMonth  Int?
+  checklist       Json                @default("[]")
+  active          Boolean             @default(true)
+  position        Int                 @default(0)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  requests ResidentRequest[]
+  plans    ResidentPlan[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, kind, active])
+  @@map("resident_offers")
+}
+
+/// A remote-monitoring plan (« suivi à distance », for residents living abroad — MRE) of one apartment: visitsPerMonth
+/// visits, each a request MONITORING with its task and report, billed visitPriceCents (snapshots of the offer). Active
+/// while endedOn is null; the worker's daily job schedules the next visit (lib/server/resident/plans.ts).
+model ResidentPlan {
+  id              String         @id @default(cuid())
+  organizationId  String
+  organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  coproprieteId   String
+  copropriete     Copropriete    @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  lotId           String
+  lot             CoproLot       @relation(fields: [lotId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  coproOwnerId    String
+  coproOwner      CoproOwner     @relation(fields: [coproOwnerId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  offerId         String
+  offer           ResidentOffer  @relation(fields: [offerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  visitsPerMonth  Int
+  visitPriceCents Int
+  visitCostCents  Int            @default(0)
+  startsOn        DateTime       @db.Date
+  endedOn         DateTime?      @db.Date
+  /// Instructions for the visits (plants to water, mail, windows…), from the resident or the team.
+  notes           String         @default("")
+  createdById     String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  visits ResidentRequest[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, endedOn])
+  @@index([coproOwnerId])
+  @@map("resident_plans")
+}
+
+/// A resident's request for a private service at their apartment (a lot of a copropriété of the organization, owned by
+/// the copropriétaire coproOwnerId: checked by the application and by resident_requests_owner_check). Billed by the
+/// organization to the resident: the money is posted to the organization's journal (financial_entries, kind
+/// RESIDENT_SERVICE, when DONE), never to the copropriété's accounts (copro_*). Totals in centimes: all null (devis
+/// pending) or all set with margin = sale − cost (resident_requests_price_check). The job is done by an agent (the task,
+/// tasks.residentRequestId) or by a partner (partnerId, who sees it in /partenaire without the sale price or margin).
+/// Payment is recorded by hand (cash on delivery, transfer…): no online payment (V2-1).
+model ResidentRequest {
+  id             String                @id @default(cuid())
+  organizationId String
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  coproprieteId  String
+  copropriete    Copropriete           @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  lotId          String
+  lot            CoproLot              @relation(fields: [lotId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  coproOwnerId   String
+  coproOwner     CoproOwner            @relation(fields: [coproOwnerId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  /// Plain id of who asked (the COOWNER account, or an associé typing it for the resident).
+  requesterId    String?
+  kind           ResidentServiceKind
+  status         ResidentRequestStatus @default(NEW)
+  offerId        String?
+  offer          ResidentOffer?        @relation(fields: [offerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  planId         String?
+  plan           ResidentPlan?         @relation(fields: [planId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  /// Snapshot of the offer's French label (or the resident's own title for a maintenance job).
+  title          String
+  description    String                @default("")
+  /// Local day and window (Africa/Casablanca), set when scheduled (asked at once for gas and cleaning).
+  serviceDate    DateTime?             @db.Date
+  startMinutes   Int?
+  endMinutes     Int?
+  quantity       Int                   @default(1)
+  unitPriceCents Int?
+  saleTotalCents Int?
+  costTotalCents Int?
+  marginCents    Int?
+  partnerId      String?
+  partner        Partner?              @relation(fields: [partnerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  /// What was done (the agent's or partner's report), shown to the resident and printed on the visit report.
+  workNote       String                @default("")
+  /// The team's note; never shown to the resident or the partner.
+  internalNote   String                @default("")
+  /// The resident's portal language when asking (e-mails are written in it).
+  locale         String                @default("fr")
+  quotedAt       DateTime?
+  acceptedAt     DateTime?
+  plannedAt      DateTime?
+  doneAt         DateTime?
+  declinedAt     DateTime?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  paymentMethod  ServicePaymentMethod?
+  paidAt         DateTime?
+  paidById       String?
+  /// When the resident was told the job is done (with the visit report for a monitoring visit).
+  reportSentAt   DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  quotes ResidentQuote[]
+  files  ResidentFile[]
+  task   Task?
+
+  @@unique([id, organizationId])
+  @@index([organizationId, status, createdAt])
+  @@index([coproOwnerId, createdAt])
+  @@index([partnerId])
+  @@index([planId])
+  @@map("resident_requests")
+}
+
+/// A devis of a maintenance request: lines [{ label, quantity, unitCents, costUnitCents }] and their totals
+/// (lib/resident/quote.ts computes them; resident_quotes_check keeps margin = total − cost ≥ 0), valid until validUntil
+/// (a local day). Sending a new devis supersedes the previous one. Never deleted.
+model ResidentQuote {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  requestId      String
+  request        ResidentRequest     @relation(fields: [requestId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  number         Int
+  lines          Json
+  totalCents     Int
+  costTotalCents Int
+  marginCents    Int
+  validUntil     DateTime            @db.Date
+  status         ResidentQuoteStatus @default(SENT)
+  note           String              @default("")
+  createdById    String?
+  createdAt      DateTime            @default(now())
+  decidedAt      DateTime?
+
+  @@unique([requestId, number])
+  @@map("resident_quotes")
+}
+
+/// A photo of a resident's request, stored by lib/storage under residents/<organizationId>/<requestId>/…, served to the
+/// organization's staff (/media), to the resident of the request (/copropriete/…/services/…/photos/…) and, for the
+/// partner's own work photos and the resident's request photos of a job given to them, to that partner.
+model ResidentFile {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  requestId      String
+  request        ResidentRequest  @relation(fields: [requestId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  kind           ResidentFileKind
+  fileKey        String           @unique
+  contentType    String
+  sizeBytes      Int
+  uploadedById   String?
+  createdAt      DateTime         @default(now())
+
+  @@index([requestId])
+  @@map("resident_files")
 }

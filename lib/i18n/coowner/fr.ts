@@ -1,3 +1,5 @@
+import { servicesFr } from "./services/fr";
+
 /**
  * Copropriétaires' portal texts in French (V2-5): the reference catalog (lib/i18n/coowner/index.ts). ar.ts, en.ts and
  * es.ts have exactly the same keys (CoownerMessages makes a missing key a type error). Placeholders in braces are
@@ -7,7 +9,7 @@ export const fr = {
   brand: "Espace copropriétaire",
   language: "Langue",
   signOut: "Se déconnecter",
-  nav: { label: "Espace copropriétaire", dashboard: "Tableau de bord", account: "Mon compte", expenses: "Dépenses", tickets: "Tickets", assemblies: "Assemblées", security: "Sécurité" },
+  nav: { label: "Espace copropriétaire", dashboard: "Tableau de bord", account: "Mon compte", expenses: "Dépenses", tickets: "Tickets", assemblies: "Assemblées", services: "Services", security: "Sécurité" },
   switcher: "Changer de copropriété",
   home: {
     title: "Mes copropriétés",
@@ -155,6 +157,7 @@ export const fr = {
     noQuorum: "Quorum non atteint",
     tally: "Pour : {for} · contre : {against} · abstention : {abstain} tantièmes (sur {total})",
   },
+  services: servicesFr,
   security: {
     title: "Sécurité du compte",
     intro: "La double authentification protège votre espace : en plus du mot de passe, un code à 6 chiffres de votre téléphone.",

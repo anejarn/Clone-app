@@ -1,4 +1,5 @@
 import { syndicAr } from "./syndic/ar";
+import { residentAr } from "./resident/ar";
 import type { StaffMessages } from ".";
 
 /**
@@ -12,6 +13,10 @@ export const ar: StaffMessages = {
     "Syndic": "وكالة الاتحاد",
     "Copropriété": "الملكية المشتركة",
     "Tickets des parties communes": "بلاغات الأجزاء المشتركة",
+    "Services aux résidents": "خدمات السكان",
+    "Demande d'un résident": "طلب ساكن",
+    "Suivis à distance": "المتابعة عن بعد",
+    "Catalogue des services aux résidents": "قائمة خدمات السكان",
     "Ticket de partie commune": "بلاغ جزء مشترك",
     "Assemblée générale": "الجمع العام",
     "Appel de charges": "طلب أداء التكاليف",
@@ -124,6 +129,7 @@ export const ar: StaffMessages = {
     "/admin/finances": "المالية",
     "/admin/syndic": "وكالة الاتحاد",
     "/admin/syndic/tickets": "الأجزاء المشتركة",
+    "/admin/services-residents": "خدمات السكان",
     "/admin/utilisateurs": "المستخدمون",
     "/admin/parametres": "الإعدادات",
     "/admin/securite": "أمان الحساب",
@@ -158,6 +164,7 @@ export const ar: StaffMessages = {
     unassigned: "غير مسندة",
     when: "متى",
     home: "المسكن",
+    resident: "الساكن (خدمة منزلية)",
     statusLabel: "الحالة",
     assignedTo: "مسندة إلى",
     nobody: "لا أحد",
@@ -1898,6 +1905,7 @@ export const ar: StaffMessages = {
       MONTH_CLOSED: "إقفال الشهر",
       MONTH_REOPENED: "إعادة فتح الشهر",
       OWNER_PAYOUT: "تحويل إلى المالك",
+      RESIDENT_SERVICE: "خدمات السكان",
     },
     expenseCategory: { REPAIR: "إصلاح", PURCHASE: "شراء (تجهيز)", SUPPLIES: "مواد استهلاكية", CLEANING: "تنظيف / غسيل", UTILITIES: "الماء، الكهرباء، الإنترنت", OTHER: "أخرى" },
     payer: { SIGMA: "دفعته سيغما", OWNER: "دفعه المالك" },
@@ -3741,4 +3749,5 @@ export const ar: StaffMessages = {
     },
   },
   syndic: syndicAr,
+  resident: residentAr,
 };

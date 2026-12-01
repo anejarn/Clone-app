@@ -307,13 +307,27 @@ export type AuditAction =
   | "syndic.assembly_convened"
   | "syndic.vote_cast"
   | "syndic.assembly_closed"
-  | "syndic.assembly_cancelled";
+  | "syndic.assembly_cancelled"
+  | "resident.request_created"
+  | "resident.quote_sent"
+  | "resident.quote_accepted"
+  | "resident.quote_declined"
+  | "resident.scheduled"
+  | "resident.done"
+  | "resident.cancelled"
+  | "resident.payment_recorded"
+  | "resident.note_updated"
+  | "resident.offer_saved"
+  | "resident.settings_updated"
+  | "resident.plan_created"
+  | "resident.plan_ended"
+  | "resident.partner_done";
 
 export interface AuditEntry {
   organizationId: string;
   actorId: string | null;
   action: AuditAction;
-  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score" | "revenue_event" | "copropriete" | "copro_lot" | "copro_owner" | "copro_key" | "copro_budget" | "copro_call" | "copro_payment" | "copro_reminder" | "copro_invoice" | "copro_ticket" | "copro_assembly" | "copro_vote";
+  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score" | "revenue_event" | "copropriete" | "copro_lot" | "copro_owner" | "copro_key" | "copro_budget" | "copro_call" | "copro_payment" | "copro_reminder" | "copro_invoice" | "copro_ticket" | "copro_assembly" | "copro_vote" | "resident_request" | "resident_offer" | "resident_plan";
   targetId: string;
   details?: Prisma.InputJsonObject;
 }

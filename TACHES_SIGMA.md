@@ -245,10 +245,11 @@ Livré le 01/12/2026 (première version complète) ; règles et paramètres à v
 - [ ] Procurations (pouvoirs), prorata en cas de vente d'un lot en cours d'année, export comptable de la copropriété.
 
 ### V2-6 — Services aux résidents
-- [ ] Maintenance privative (chaudière, climatisation) sur demande, avec devis et suivi.
-- [ ] Commande et livraison de bonbonnes de gaz.
-- [ ] Ménage à domicile sur réservation.
-- [ ] Suivi à distance de l'appartement pour les MRE (photos, rapport de visite).
+- [x] Maintenance privative (chaudière, climatisation) sur demande, avec devis et suivi.
+- [x] Commande et livraison de bonbonnes de gaz.
+- [x] Ménage à domicile sur réservation.
+- [x] Suivi à distance de l'appartement pour les MRE (photos, rapport de visite).
+- Livré pour les copropriétaires des copropriétés gérées (espace copropriétaire, onglet Services ; équipe : Services résidents). Pas encore : les propriétaires des logements gérés, les interventions des partenaires dans leurs relevés, le paiement en ligne (V2-1). Détail : `docs/architecture.md` (V2-6), test : `docs/TESTER_V1.md`.
 
 ## V3 — Sigma devient un logiciel pour d'autres gestionnaires
 

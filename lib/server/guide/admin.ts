@@ -279,7 +279,7 @@ export async function revealTaskSecrets(actor: Authorized, taskId: string, today
       where: { id: taskId, organizationId: actor.organizationId },
       select: { id: true, listingId: true, assigneeId: true, scheduledDate: true, status: true },
     });
-    if (!task || !canRevealForTask({ role: actor.user.role, userId: actor.user.id }, task, today)) {
+    if (!task || !task.listingId || !canRevealForTask({ role: actor.user.role, userId: actor.user.id }, task, today)) {
       throw new AppError(404, "NOT_FOUND", "Codes indisponibles pour cette tâche (réservés aux tâches qui vous sont confiées aujourd'hui ou demain).");
     }
     const s = await readSecrets(tx, actor.organizationId, task.listingId);

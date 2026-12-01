@@ -1,6 +1,6 @@
 "use client";
 
-import { Award, Banknote, Building2, Hammer, ChartLine, CalendarDays, CalendarRange, CalendarSync, ClipboardCheck, ClipboardList, ConciergeBell, FileBadge, Home, Inbox, LayoutDashboard, ListChecks, LogOut, MessagesSquare, Package, Settings, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Star, Tags, Users, Wrench } from "lucide-react";
+import { Award, Banknote, Building2, Hammer, HandPlatter, ChartLine, CalendarDays, CalendarRange, CalendarSync, ClipboardCheck, ClipboardList, ConciergeBell, FileBadge, Home, Inbox, LayoutDashboard, ListChecks, LogOut, MessagesSquare, Package, Settings, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Star, Tags, Users, Wrench } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { setInterfaceLocaleAction } from "@/app/admin/langue/actions";
@@ -37,6 +37,7 @@ const ICONS: Record<AdminPath, typeof Home> = {
   "/admin/finances": Banknote,
   "/admin/syndic": Building2,
   "/admin/syndic/tickets": Hammer,
+  "/admin/services-residents": HandPlatter,
   "/admin/utilisateurs": Users,
   "/admin/parametres": Settings,
   "/admin/securite": ShieldCheck,

@@ -214,7 +214,8 @@ export async function ticketListings(organizationId: string) {
 /** The task a ticket would be reported from, if the caller may see it (agents: their own tasks). */
 export async function ticketSourceTask(actor: Authorized, taskId: string) {
   return db.task.findFirst({
-    where: { id: taskId, organizationId: actor.organizationId, ...(!canSeeAllTasks(actor.user.role) && { assigneeId: actor.user.id }) },
+    // A breakdown is about a home: a resident's task (V2-6, no listing) is not a source.
+    where: { id: taskId, organizationId: actor.organizationId, listingId: { not: null }, ...(!canSeeAllTasks(actor.user.role) && { assigneeId: actor.user.id }) },
     select: { id: true, type: true, title: true, listingId: true, bookingId: true, listing: { select: { title: true } } },
   });
 }

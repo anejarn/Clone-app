@@ -18,6 +18,7 @@ import { runQualityScores } from "../quality/score";
 import { runRevenueManagement } from "../revenue/job";
 import { runDailySummaries } from "../ai/summary";
 import { runSyndicReminders } from "../syndic/accounts";
+import { runResidentVisits } from "../resident/plans";
 
 /**
  * The background worker (scripts/worker.ts, `pnpm worker`: a process of its own, never inside a web request). Each
@@ -30,7 +31,7 @@ import { runSyndicReminders } from "../syndic/accounts";
  * - every 10 minutes, the automatic messages of the stays (Lot 8, lib/server/messaging/auto.ts): plans, makes the due
  *   ones in the guest's language and hands them to their channel (without a provider: « À envoyer » in the inbox);
  * - runs the daily jobs that are due (DAILY_JOBS), at their hour in Marrakech (purges: identities, journals, booking
- *   e-mails, price reminders, the list of guests with a problem). Lot 11: mandate terminations, preventive maintenance, quality scores. Lot 12: revenue management (suggestions refreshed, automatic mode). Lot 13: the AI daily summary. V2-5: the syndic's automatic reminders.
+ *   e-mails, price reminders, the list of guests with a problem). Lot 11: mandate terminations, preventive maintenance, quality scores. Lot 12: revenue management (suggestions refreshed, automatic mode). Lot 13: the AI daily summary. V2-5: the syndic's automatic reminders. V2-6: the residents' monitoring visits.
  * Every job and feed runs under its Postgres advisory lock: several workers can run side by side, never the same job
  * twice at once. scheduled_jobs keeps when each daily job runs next and how its last run went.
  */
@@ -105,6 +106,12 @@ export const DAILY_JOBS: readonly DailyJob[] = [
     name: "syndic-reminders",
     at: 6 * 60 + 20,
     run: async () => ({ ...(await runSyndicReminders()) }),
+  },
+  {
+    // V2-6: the remote-monitoring visits due within a week (one request and its task per visit).
+    name: "resident-visits",
+    at: 6 * 60 + 35,
+    run: async () => ({ ...(await runResidentVisits()) }),
   },
   {
     // Lot 13: the associés' daily summary, written by the AI from aggregated figures (organizations that turned it on).

@@ -6,6 +6,7 @@ import { negotiatePartnerLocale, PARTNER_LOCALE_COOKIE, partnerMessages, type Pa
 import { requirePartnerAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { acceptRequest, completeRequest, refuseRequest } from "@/lib/server/partner/portal";
+import { completeJob } from "@/lib/server/resident/partner";
 import { ID_RE } from "@/lib/server/schemas";
 
 /**
@@ -59,4 +60,24 @@ export async function refuseRequestAction(id: string, _prev: PartnerActionState,
 
 export async function completeRequestAction(id: string): Promise<PartnerActionState> {
   return run(id, completeRequest, (t) => t.request.completed);
+}
+
+/**
+ * V2-6: the partner confirms a job at a resident's done, with photos and remarks (lib/server/resident/partner.ts: only
+ * a job given to this partner, still to do).
+ */
+export async function completeJobAction(id: string, prev: { saved?: number }, form: FormData): Promise<PartnerActionState & { saved?: number }> {
+  const t = await texts();
+  try {
+    const { viewer } = await requirePartnerAction();
+    if (typeof id !== "string" || !ID_RE.test(id)) return { error: t.errors.notFound };
+    const files = form.getAll("photos").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f && (f as File).size > 0);
+    const photos = await Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer())));
+    await completeJob(viewer, id, String(form.get("note") ?? ""), photos);
+  } catch (e) {
+    if (e instanceof AppError && (e.code === "PHOTO_REQUIRED" || e.code === "INVALID_FILE" || e.code === "TOO_MANY_PHOTOS")) return { error: t.jobs.photoError };
+    return failure(e, t);
+  }
+  refresh();
+  return { message: t.jobs.done, saved: (prev.saved ?? 0) + 1 };
 }
