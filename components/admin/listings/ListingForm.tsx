@@ -282,6 +282,12 @@ export function ListingForm({
         )}
       </div>
 
+      {mode === "edit" && (
+        <label className="block">
+          <span className="mb-1 block font-medium">{f.priceReason}</span>
+          <input name="priceReason" maxLength={500} className={input} />
+        </label>
+      )}
       {mode === "create" && <p className="text-ink-muted">{f.createdAsDraft}</p>}
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Link href={cancelHref} className="inline-flex h-12 items-center justify-center rounded-sm px-6 font-semibold underline underline-offset-2">

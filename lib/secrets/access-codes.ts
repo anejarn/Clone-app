@@ -69,13 +69,14 @@ export function setKeyring(k: Keyring | undefined) {
  * - a guide link's token: { org, booking, purpose: "guide-token" }
  * - a listing's iCal export token / the platform's import URL (Lot 7): { org, listing, purpose, scope: platform }
  * - the organization's booking e-mail webhook token (Lot 7b): { org, purpose: "inbound-email-token" }
+ * - the organization's external pricing tool token (V2-4): { org, purpose: "pricing-tool-token" }
  * - an owner's bank account number (Lot 11): { org, purpose: "owner-bank-account", scope: ownerId }
  */
 export interface SecretContext {
   organizationId: string;
   listingId?: string;
   bookingId?: string;
-  purpose: "access-code" | "wifi" | "guide-token" | "ical-export-token" | "ical-import-url" | "inbound-email-token" | "owner-bank-account";
+  purpose: "access-code" | "wifi" | "guide-token" | "ical-export-token" | "ical-import-url" | "inbound-email-token" | "pricing-tool-token" | "owner-bank-account";
   /** Narrower binding, e.g. the platform of a listing's iCal feed (Lot 7). Left out of older values' context. */
   scope?: string;
 }

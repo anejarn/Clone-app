@@ -15,6 +15,7 @@ import {
   type RevenueEventInput,
   type RevenueParams,
 } from "@/lib/revenue";
+import { DEFAULT_MARKET_SIGNAL, marketSignal, statsOf, type MarketObservation, type MarketSignalParams } from "@/lib/market";
 import { db } from "../db";
 import { pricingRules, revenueRule } from "../pricing";
 
@@ -27,7 +28,10 @@ import { pricingRules, revenueRule } from "../pricing";
  * - live price = the engine's price with them (what guests and the team see now);
  * - occupancy = dashboard's rule over the window around the night (this home, or every home of the organization);
  * - isolated gap = free run of at most gapMaxNights nights between two confirmed stays or blocks (any source);
- * - the revenue events covering the night.
+ * - the revenue events covering the night;
+ * - (V2-4) the market: the comparable homes' observations of the home's neighbourhood (its place's slug) and bedrooms
+ *   around the night, when the organization gives them a weight.
+ * Homes whose prices belong to the external pricing tool (externalPricing) are left out.
  * A night is listed when the suggestion changes its live price or minimum stay.
  */
 
@@ -37,8 +41,14 @@ const asDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
 export async function revenueParams(organizationId: string, tx: Prisma.TransactionClient = db): Promise<RevenueParams> {
   const row = await tx.revenueSettings.findUnique({ where: { organizationId } });
   if (!row) return { ...DEFAULT_REVENUE_PARAMS };
-  const { organizationId: _o, updatedAt: _u, ...p } = row;
+  const { organizationId: _o, updatedAt: _u, marketWeightBps: _w, marketMinSamples: _s, marketWindowDays: _d, ...p } = row;
   return p;
+}
+
+/** V2-4: the organization's market signal parameters (DEFAULT_MARKET_SIGNAL without a row: off). */
+export async function marketParams(organizationId: string, tx: Prisma.TransactionClient = db): Promise<MarketSignalParams> {
+  const row = await tx.revenueSettings.findUnique({ where: { organizationId }, select: { marketWeightBps: true, marketMinSamples: true, marketWindowDays: true } });
+  return row ? { weightBps: row.marketWeightBps, minSamples: row.marketMinSamples, windowDays: row.marketWindowDays } : { ...DEFAULT_MARKET_SIGNAL };
 }
 
 export function toEventInput(e: { id: string; name: string; startDate: Date; endDate: Date; adjustmentType: "PERCENT" | "FIXED"; percentBps: number | null; amountCents: number | null; toVerify: boolean }): RevenueEventInput {
@@ -81,9 +91,9 @@ export interface ListingPlan {
  */
 export async function planRevenue(organizationId: string, today: string, opts: { listingIds?: readonly string[]; tx?: Prisma.TransactionClient } = {}): Promise<ListingPlan[]> {
   const tx = opts.tx ?? db;
-  const params = await revenueParams(organizationId, tx);
+  const [params, market] = await Promise.all([revenueParams(organizationId, tx), marketParams(organizationId, tx)]);
   const managed = await tx.revenueListing.findMany({
-    where: { organizationId, ...(opts.listingIds && { listingId: { in: [...opts.listingIds] } }), listing: { category: "HOME" } },
+    where: { organizationId, externalPricing: false, ...(opts.listingIds && { listingId: { in: [...opts.listingIds] } }), listing: { category: "HOME" } },
     select: {
       listingId: true,
       mode: true,
@@ -91,7 +101,7 @@ export async function planRevenue(organizationId: string, today: string, opts: {
       ceilingCents: true,
       maxDailyChangeBps: true,
       lastAutoRunOn: true,
-      listing: { select: { title: true, priceCents: true, cleaningFeeCents: true, minNights: true } },
+      listing: { select: { title: true, priceCents: true, cleaningFeeCents: true, minNights: true, bedrooms: true, place: { select: { slug: true } } } },
     },
     orderBy: [{ listing: { title: "asc" } }, { listingId: "asc" }],
   });
@@ -106,7 +116,8 @@ export async function planRevenue(organizationId: string, today: string, opts: {
   const homeIds = homes.map((h) => h.id);
   const managedIds = managed.map((m) => m.listingId);
 
-  const [refRules, nightRows, events, bookings, rejected] = await Promise.all([
+  const neighbourhoods = [...new Set(managed.map((m) => m.listing.place.slug))];
+  const [refRules, nightRows, events, bookings, rejected, observations] = await Promise.all([
     pricingRules(organizationId, { from: asDate(today), to: asDate(end), revenue: false }, tx),
     tx.revenueNightPrice.findMany({
       where: { organizationId, listingId: { in: managedIds }, night: { gte: asDate(today), lt: asDate(end) } },
@@ -121,7 +132,33 @@ export async function planRevenue(organizationId: string, today: string, opts: {
       where: { organizationId, listingId: { in: managedIds }, status: "REJECTED", night: { gte: asDate(today), lt: asDate(end) } },
       select: { listingId: true, night: true, currentCents: true, suggestedCents: true, suggestedMinNights: true },
     }),
+    market.weightBps > 0
+      ? tx.marketObservation.findMany({
+          where: {
+            organizationId,
+            neighbourhood: { in: neighbourhoods },
+            bedrooms: { in: [...new Set(managed.map((m) => m.listing.bedrooms))] },
+            date: { gte: asDate(addNights(today, -market.windowDays)), lte: asDate(addNights(end, market.windowDays)) },
+          },
+          select: { neighbourhood: true, bedrooms: true, date: true, priceCents: true, occupied: true },
+        })
+      : Promise.resolve([]),
   ]);
+  // Observations by neighbourhood, bedrooms and night, for the window around each night.
+  const obsByKey = new Map<string, MarketObservation[]>();
+  for (const o of observations) {
+    const k = `${o.neighbourhood}|${o.bedrooms}|${isoNight(o.date)}`;
+    const row = { neighbourhood: o.neighbourhood, bedrooms: o.bedrooms, date: isoNight(o.date), priceCents: o.priceCents, occupied: o.occupied };
+    const list = obsByKey.get(k);
+    if (list) list.push(row);
+    else obsByKey.set(k, [row]);
+  }
+  const signalOf = (neighbourhood: string, bedrooms: number, night: string) => {
+    if (market.weightBps <= 0) return null;
+    const around: MarketObservation[] = [];
+    for (let d = -market.windowDays; d <= market.windowDays; d++) around.push(...(obsByKey.get(`${neighbourhood}|${bedrooms}|${addNights(night, d)}`) ?? []));
+    return marketSignal(statsOf(around), market);
+  };
   const eventInputs = events.map(toEventInput);
   const metricsBookings: MetricsBooking[] = bookings.map((b) => ({
     listingId: b.listingId,
@@ -160,7 +197,16 @@ export async function planRevenue(organizationId: string, today: string, opts: {
         occupancyBps = orgOccupancy.get(n)!;
       }
       const s = suggestNight(
-        { night: n, referenceCents, leadDays: lead, occupancyBps, gapLength: gaps.get(n) ?? null, minNights: refMin, events: eventInputs.filter((e) => eventCoversNight(e, n)) },
+        {
+          night: n,
+          referenceCents,
+          leadDays: lead,
+          occupancyBps,
+          gapLength: gaps.get(n) ?? null,
+          minNights: refMin,
+          events: eventInputs.filter((e) => eventCoversNight(e, n)),
+          market: signalOf(m.listing.place.slug, m.listing.bedrooms, n),
+        },
         params,
         { floorCents: m.floorCents, ceilingCents: m.ceilingCents },
       );

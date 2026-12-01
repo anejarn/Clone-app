@@ -217,7 +217,7 @@ describe("the proposal with the automatic message", () => {
     // During the stay: the arrival's proposals (activity, late check-out: nobody arrives after).
     const during = (await getGuestGuide(tokenA, { now: at(401, 12 * 60) }))!;
     expect(during.proposals.map((p) => [p.trigger, p.services.map((s) => s.id)])).toEqual([["ARRIVAL_DAY", [svc.activity, svc.late]]]);
-    expect(JSON.stringify(during)).not.toMatch(/partnerPrice|marginCents|80\b/);
+    expect(JSON.stringify(during)).not.toMatch(/partnerPrice|marginCents|":(80|8000)[,}]/);
   });
 });
 

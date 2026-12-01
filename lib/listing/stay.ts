@@ -1,6 +1,7 @@
 import { madToEur } from "@/lib/finance/statement";
 import { addNights, priceCalendar, stayNights, type PricedListing, type PricingRule } from "@/lib/pricing/engine";
 import { SERVICE_FEE_RATE, breakdownOfStay } from "@/lib/pricing/stay";
+import { applyDiscount } from "@/lib/promo/rules";
 import { computeStayTax, taxGuests, type ListingTaxVersion, type OrgTaxVersion } from "@/lib/tax/engine";
 
 /**
@@ -91,7 +92,9 @@ export interface StaySummary {
   cleaningFeeCents: number;
   /** Always 0 at Sigma (SERVICE_FEE_RATE): kept so the sum stays the quote's. */
   serviceFeeCents: number;
-  /** stay + cleaning + service: what the booking records (Booking.totalCents) and the guest pays Sigma. */
+  /** V2-3: a promo code's discount on the nights (0 without one; never more than the nights). */
+  discountCents: number;
+  /** stay − discount + cleaning + service: what the booking records (Booking.totalCents) and the guest pays Sigma. */
   totalCents: number;
   /**
    * Estimated taxe de séjour, collected on top for the commune (Lot 5): every guest counted taxable unless the
@@ -120,6 +123,8 @@ export function staySummary(input: {
   guests: StayGuests;
   tax: TaxVersions;
   eurRateMicros: number | null;
+  /** V2-3: a promo code's discount (lib/promo/rules.ts promoDiscount); the tax is never reduced. */
+  discountCents?: number;
 }): StaySummary {
   const expected = stayNights(input.checkIn, input.checkOut);
   if (expected.length !== input.nightPrices.length || expected.some((d, i) => input.nightPrices[i].date !== d)) {
@@ -141,7 +146,8 @@ export function staySummary(input: {
     listingVersions: input.tax.listing,
   });
   const touristTaxCents = nights > 0 && tax.missingRateNights < nights ? tax.totalCents : null;
-  const grandTotalCents = b.totalCents + (touristTaxCents ?? 0);
+  const d = applyDiscount({ stayCents: b.stayCents, cleaningFeeCents: b.cleaningFeeCents, serviceFeeCents: b.serviceFeeCents, touristTaxCents }, input.discountCents ?? 0);
+  const grandTotalCents = d.grandTotalCents;
   const first = input.nightPrices[0]?.priceCents ?? 0;
   return {
     nights,
@@ -150,7 +156,8 @@ export function staySummary(input: {
     averageNightlyCents: nights ? Math.round(stayCents / nights) : 0,
     cleaningFeeCents: b.cleaningFeeCents,
     serviceFeeCents: b.serviceFeeCents,
-    totalCents: b.totalCents,
+    discountCents: d.discountCents,
+    totalCents: d.totalCents,
     touristTaxCents,
     untaxedNights: touristTaxCents === null ? 0 : tax.missingRateNights,
     grandTotalCents,

@@ -10,6 +10,7 @@ import type { Authorized } from "../authz";
 import { db } from "../db";
 import { AppError } from "../errors";
 import { pricingRules, pricingRuleSelect, toPricingRule } from "../pricing";
+import { journalRuleChange } from "../revenue/journal";
 
 /**
  * Prix (ADMIN only): the organization's seasons and events, and the price calendar of a home. Every function takes
@@ -174,7 +175,7 @@ function ruleLike(input: PriceRuleInput): RuleLike {
 /** A rule's listings in price_rule_listings, with the organization of both foreign keys. */
 const links = (organizationId: string, ruleId: string, ids: string[]) => ids.map((listingId) => ({ ruleId, listingId, organizationId }));
 
-export async function createPriceRule(actor: Authorized, input: PriceRuleInput): Promise<{ id: string }> {
+export async function createPriceRule(actor: Authorized, input: PriceRuleInput, reason = ""): Promise<{ id: string }> {
   const { organizationId } = actor;
   return db.$transaction(async (tx) => {
     await assertListings(tx, organizationId, input.listingIds);
@@ -183,11 +184,73 @@ export async function createPriceRule(actor: Authorized, input: PriceRuleInput):
     await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "price_rule.created", targetType: "price_rule", targetId: rule.id, details: auditDetails(input) });
     // Prices don't go through iCal: a reminder per connected platform of the homes concerned (lot 7b).
     await recordRuleChange(tx, organizationId, rule.id, null, ruleLike(input));
+    // V2-4: the price journal (undo from Revenus → Journal des prix).
+    await journalRuleChange(tx, { organizationId, ruleId: rule.id, before: null, after: auditDetails(input), actorId: actor.user.id, reason });
     return rule;
   });
 }
 
-export async function updatePriceRule(actor: Authorized, id: string, input: PriceRuleInput): Promise<void> {
+/** V2-4: a rule's snapshot as the price journal keeps it (the audit's shape), and back. */
+export const ruleSnapshot = auditDetails;
+
+export function ruleFromSnapshot(json: unknown): PriceRuleInput | null {
+  if (!json || typeof json !== "object") return null;
+  const o = json as Record<string, unknown>;
+  const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00Z`) : null);
+  const startDate = day(o.startDate);
+  const endDate = day(o.endDate);
+  if (!startDate || !endDate || typeof o.name !== "string" || typeof o.kind !== "string") return null;
+  const adjustment: PriceRuleInput["adjustment"] = o.adjustmentType === "FIXED" ? { type: "FIXED", cents: Number(o.fixedCents ?? 0) } : { type: "PERCENT", bps: Number(o.percentBps ?? 0) };
+  return {
+    kind: o.kind as PriceRuleKind,
+    name: o.name,
+    startDate,
+    endDate,
+    recurring: o.recurring === true,
+    adjustment,
+    minNights: typeof o.minNights === "number" ? o.minNights : null,
+    priority: typeof o.priority === "number" ? o.priority : 0,
+    allListings: o.allListings === true,
+    listingIds: Array.isArray(o.listingIds) ? o.listingIds.filter((x): x is string => typeof x === "string") : [],
+  };
+}
+
+/** The current snapshot of a rule of the organization (null: it doesn't exist). */
+export async function currentRuleSnapshot(tx: Prisma.TransactionClient, organizationId: string, id: string): Promise<Prisma.InputJsonObject | null> {
+  const r = await tx.priceRule.findFirst({ where: { id, organizationId }, select: pricingRuleSelect });
+  return r ? auditDetails(fromStored(r)) : null;
+}
+
+/**
+ * V2-4 undo: puts a rule back as `snapshot` says (null: deletes it; it is recreated with the same id when it was
+ * deleted), with the platforms' reminders and the audit. Homes deleted since are left out of its homes. The caller
+ * journals it.
+ */
+export async function restoreRule(tx: Prisma.TransactionClient, actor: Authorized, id: string, snapshot: unknown): Promise<void> {
+  const { organizationId } = actor;
+  const current = await tx.priceRule.findFirst({ where: { id, organizationId }, select: pricingRuleSelect });
+  const before = current ? fromStored(current) : null;
+  if (snapshot === null) {
+    if (!current) return;
+    await tx.priceRule.delete({ where: { id, organizationId } });
+    await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "price_rule.deleted", targetType: "price_rule", targetId: id, details: { ...auditDetails(before!), undo: true } });
+    await recordRuleChange(tx, organizationId, id, ruleLike(before!), null);
+    return;
+  }
+  const input = ruleFromSnapshot(snapshot);
+  if (!input) throw new AppError(409, "CHANGED_SINCE", "Version précédente de la règle illisible.");
+  const existing = input.listingIds.length ? await tx.listing.findMany({ where: { organizationId, category: "HOME", id: { in: input.listingIds } }, select: { id: true } }) : [];
+  input.listingIds = input.listingIds.filter((l) => existing.some((e) => e.id === l));
+  if (current) {
+    await tx.priceRule.update({ where: { id, organizationId }, data: ruleData(input) });
+    await tx.priceRuleListing.deleteMany({ where: { ruleId: id, organizationId } });
+  } else await tx.priceRule.create({ data: { id, organizationId, ...ruleData(input) } });
+  if (input.listingIds.length) await tx.priceRuleListing.createMany({ data: links(organizationId, id, input.listingIds) });
+  await recordAudit(tx, { organizationId, actorId: actor.user.id, action: current ? "price_rule.updated" : "price_rule.created", targetType: "price_rule", targetId: id, details: { ...auditDetails(input), undo: true } });
+  await recordRuleChange(tx, organizationId, id, before ? ruleLike(before) : null, ruleLike(input));
+}
+
+export async function updatePriceRule(actor: Authorized, id: string, input: PriceRuleInput, reason = ""): Promise<void> {
   const { organizationId } = actor;
   await db.$transaction(async (tx) => {
     const before = await tx.priceRule.findFirst({ where: { id, organizationId }, select: pricingRuleSelect });
@@ -205,6 +268,7 @@ export async function updatePriceRule(actor: Authorized, id: string, input: Pric
       details: { from: auditDetails(fromStored(before)), to: auditDetails(input) },
     });
     await recordRuleChange(tx, organizationId, id, ruleLike(fromStored(before)), ruleLike(input));
+    await journalRuleChange(tx, { organizationId, ruleId: id, before: auditDetails(fromStored(before)), after: auditDetails(input), actorId: actor.user.id, reason });
   });
 }
 
@@ -225,7 +289,7 @@ function fromStored(r: Prisma.PriceRuleGetPayload<{ select: typeof pricingRuleSe
   };
 }
 
-export async function deletePriceRule(actor: Authorized, id: string): Promise<{ name: string }> {
+export async function deletePriceRule(actor: Authorized, id: string, reason = ""): Promise<{ name: string }> {
   const { organizationId } = actor;
   return db.$transaction(async (tx) => {
     const before = await tx.priceRule.findFirst({ where: { id, organizationId }, select: pricingRuleSelect });
@@ -233,6 +297,7 @@ export async function deletePriceRule(actor: Authorized, id: string): Promise<{ 
     await tx.priceRule.delete({ where: { id, organizationId } });
     await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "price_rule.deleted", targetType: "price_rule", targetId: id, details: auditDetails(fromStored(before)) });
     await recordRuleChange(tx, organizationId, id, ruleLike(fromStored(before)), null);
+    await journalRuleChange(tx, { organizationId, ruleId: id, before: auditDetails(fromStored(before)), after: null, actorId: actor.user.id, reason });
     return { name: before.name };
   });
 }

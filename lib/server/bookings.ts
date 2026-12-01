@@ -6,11 +6,14 @@ import { todayInTimeZone } from "@/lib/dates";
 import { MAX_STAY_NIGHTS } from "@/lib/listing/stay";
 import { syncBookingTasks } from "@/lib/operations/sync";
 import { nightsBetween, priceStay, type PriceBreakdown } from "@/lib/pricing";
-import { fromISODate, isoDate } from "@/lib/search/params";
+import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
+import { fromISODate, isoDate, toISODate } from "@/lib/search/params";
 import { availableAround, PUBLISHED } from "./catalog";
 import { db } from "./db";
 import { AppError } from "./errors";
+import { recordAudit } from "./audit";
 import { pricingRules } from "./pricing";
+import { evaluatePromo, promoError } from "./promo";
 import { idSchema } from "./schemas";
 
 export const MAX_NIGHTS = MAX_STAY_NIGHTS;
@@ -37,10 +40,12 @@ export const bookingInputSchema = stayInputSchema.extend({
     .max(20)
     .nullish()
     .transform((v) => matchLocale(v) ?? undefined),
+  /** V2-3: a promo code typed by the guest; checked and applied again here (lib/server/promo.ts). */
+  promoCode: z.string().max(40).nullish(),
 });
 
 export type StayInput = z.infer<typeof stayInputSchema>;
-export type BookingInput = Omit<z.infer<typeof bookingInputSchema>, "locale"> & { locale?: GuestLocale };
+export type BookingInput = Omit<z.infer<typeof bookingInputSchema>, "locale" | "promoCode"> & { locale?: GuestLocale; promoCode?: string | null };
 
 export function utcToday(now = Date.now()): Date {
   const d = new Date(now);
@@ -153,6 +158,7 @@ const bookingSelect = {
   nightlyCents: true,
   cleaningFeeCents: true,
   serviceFeeCents: true,
+  discountCents: true,
   totalCents: true,
   status: true,
   createdAt: true,
@@ -188,6 +194,16 @@ export async function createBooking(orgId: string, guestId: string, input: Booki
       if (owned?.ownerId === guestId) throw new AppError(403, "OWN_LISTING", "Vous ne pouvez pas réserver votre propre logement.");
       const q = await quoteStay(orgId, input.listingId, input, today, tx);
       if (!q.available) throw new AppError(409, "UNAVAILABLE", "Ces dates ne sont plus disponibles.");
+      // V2-3: a promo code, checked again (its row locked: its last use can't be taken twice) and taken off the nights.
+      let promo: { id: string; code: string; discountCents: number } | null = null;
+      if (input.promoCode?.trim()) {
+        const day = toISODate(today ?? todayInTimeZone(MARRAKECH_TIMEZONE));
+        const e = await evaluatePromo(tx, orgId, input.promoCode, { listingId: input.listingId, nights: q.nights, stayCents: q.stayCents, guestId, today: day }, { lock: true });
+        if (!e.ok) throw promoError(e.reason);
+        promo = { id: e.promoCodeId, code: e.code, discountCents: e.discountCents };
+      }
+      const totalCents = q.totalCents - (promo?.discountCents ?? 0);
+      if (totalCents <= 0) throw new AppError(422, "PROMO_FREE_STAY", "Ce code promo ne peut pas s'appliquer à ce séjour.");
       const booking = await tx.booking.create({
         data: {
           organizationId: orgId,
@@ -205,10 +221,15 @@ export async function createBooking(orgId: string, guestId: string, input: Booki
           nightlyCents: q.nightlyCents,
           cleaningFeeCents: q.cleaningFeeCents,
           serviceFeeCents: q.serviceFeeCents,
-          totalCents: q.totalCents,
+          ...(promo && { discountCents: promo.discountCents }),
+          totalCents,
         },
         select: bookingSelect,
       });
+      if (promo) {
+        await tx.promoRedemption.create({ data: { organizationId: orgId, promoCodeId: promo.id, bookingId: booking.id, guestId, discountCents: promo.discountCents } });
+        await recordAudit(tx, { organizationId: orgId, actorId: guestId, action: "promo.redeemed", targetType: "booking", targetId: booking.id, details: { promoCodeId: promo.id, code: promo.code, discountCents: promo.discountCents } });
+      }
       // The team's field tasks for the stay (linen, welcome, cleaning): lib/operations/sync.ts.
       await syncBookingTasks(tx, booking.id, { today });
       return booking;

@@ -273,4 +273,6 @@ export const ar: GuestMessages = {
   },
   notFound: { title: "الدليل غير موجود", body: "هذا الرابط لا يعمل أو لم يعد صالحًا. تواصلوا مع الفريق الذي أرسله إليكم." },
   share: { text: "مرحبًا {name}، هذا دليل الاستقبال الخاص بإقامتكم في {listing}: {link}" },
+  /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
+  guideMail: { subject: "دليل الاستقبال الخاص بكم · {listing}", text: "مرحبًا {name}،\n\nتم تأكيد حجزكم في {listing} من {from} إلى {to}. دليل الاستقبال جاهز: {link}\n\nتجدون فيه المسار وشبكة الواي فاي والنظام الداخلي وخدماتنا (التنقلات، الأنشطة، الطاهي، الحمّام). تظهر رموز الدخول فيه يوم الوصول.\n\nإلى اللقاء قريبًا في مراكش،\nفريق {organization}" },
 };

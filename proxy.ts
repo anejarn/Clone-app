@@ -6,6 +6,7 @@ import { isWellFormedId } from "@/lib/ids";
 import { publicHomeExists } from "@/lib/server/catalog";
 import { resolveGuideLink } from "@/lib/server/guide/guest";
 import { guideNotFoundHtml } from "@/lib/server/guide/not-found-html";
+import { publicNeighbourhoodExists } from "@/lib/server/neighbourhoods";
 import { publicOrgId } from "@/lib/server/org";
 import { clientKey } from "@/lib/server/rate-limit";
 
@@ -25,10 +26,16 @@ import { clientKey } from "@/lib/server/rate-limit";
  * - /guide/<token>: the guest guide's link is checked here (lib/server/guide/guest.ts: unknown, revoked, cancelled
  *   stay, owner block, expired), so a link that opens nothing gets a real 404 — the page itself streams from a shell
  *   and could only answer 200. Failed lookups count against the client (rate limit). The page checks again.
+ * - /quartiers/<slug> (V2-3): a neighbourhood without a published home of the public organization gets a real 404.
  * - /logements/<id> and its booking request page: a home that isn't a published home of the public organization
  *   (draft, experience, another organization's, unknown id) gets a real 404, for the same reason. The pages check again.
  */
 const NOT_FOUND = "/_logement-introuvable";
+
+/** /quartiers/<slug>: a neighbourhood with a published home of the public organization (V2-3). */
+async function publicNeighbourhood(path: string): Promise<boolean> {
+  return publicNeighbourhoodExists(await publicOrgId(), path.split("/")[2] ?? "");
+}
 
 async function publicHome(path: string): Promise<boolean> {
   // Ids are [A-Za-z0-9_-]: anything percent-encoded is malformed, and never decoded.
@@ -50,6 +57,7 @@ export async function proxy(request: NextRequest) {
     const notFound = () => NextResponse.rewrite(new URL(NOT_FOUND, request.url), { request: { headers } });
     if (!isPublicPath(inner) && !isPrivate) return notFound();
     if (inner.startsWith("/logements/") && !(await publicHome(inner))) return notFound();
+    if (inner.startsWith("/quartiers/") && !(await publicNeighbourhood(inner))) return notFound();
     const to = request.nextUrl.clone();
     to.pathname = inner;
     const response = NextResponse.rewrite(to, { request: { headers } });
@@ -65,6 +73,7 @@ export async function proxy(request: NextRequest) {
   // An unprefixed public page: to the visitor's language (server actions post to the prefixed address they came from).
   if (isPublicPath(path)) {
     if (path.startsWith("/logements/") && !(await publicHome(path))) return NextResponse.rewrite(new URL(NOT_FOUND, request.url));
+    if (path.startsWith("/quartiers/") && !(await publicNeighbourhood(path))) return NextResponse.rewrite(new URL(NOT_FOUND, request.url));
     if (request.method !== "GET" && request.method !== "HEAD") return next();
     const locale = visitorLocale({ cookie: request.cookies.get(GUEST_LOCALE_COOKIE)?.value, acceptLanguage: request.headers.get("accept-language") });
     const to = request.nextUrl.clone();
@@ -116,6 +125,7 @@ export const config = {
     "/services",
     "/aide",
     "/s/:place/homes",
+    "/quartiers/:slug",
     "/logements/:id",
     "/logements/:id/reserver",
     "/trips",

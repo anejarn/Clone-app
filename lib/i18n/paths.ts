@@ -29,6 +29,7 @@ export function isPublicPath(path: string): boolean {
     path === "/services" ||
     path === "/aide" ||
     /^\/logements\/[^/]+$/.test(path) ||
+    /^\/quartiers\/[^/]+$/.test(path) ||
     /^\/s\/[^/]+\/homes$/.test(path)
   );
 }

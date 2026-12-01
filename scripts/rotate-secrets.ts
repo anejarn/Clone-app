@@ -79,6 +79,11 @@ async function main() {
     const v = rotate(o.inboundEmailTokenEnc!, { organizationId: o.id, purpose: "inbound-email-token" }, `inbound token ${o.id}`);
     if (v) await prisma.organization.update({ where: { id: o.id }, data: { inboundEmailTokenEnc: v } });
   }
+  // The external pricing tool's import tokens (V2-4).
+  for (const o of await prisma.organization.findMany({ where: { pricingToolTokenEnc: { not: null } }, select: { id: true, pricingToolTokenEnc: true } })) {
+    const v = rotate(o.pricingToolTokenEnc!, { organizationId: o.id, purpose: "pricing-tool-token" }, `pricing tool token ${o.id}`);
+    if (v) await prisma.organization.update({ where: { id: o.id }, data: { pricingToolTokenEnc: v } });
+  }
   for (const m of await prisma.inboundEmail.findMany({ where: { OR: [{ rawEnc: { not: null } }, { detailsEnc: { not: null } }] }, select: { id: true, organizationId: true, messageIdHash: true, rawEnc: true, detailsEnc: true } })) {
     const ctx = { organizationId: m.organizationId, messageIdHash: m.messageIdHash };
     try {

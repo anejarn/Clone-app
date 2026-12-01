@@ -270,4 +270,6 @@ export const de: GuestMessages = {
   },
   notFound: { title: "Guide nicht gefunden", body: "Dieser Link funktioniert nicht oder ist nicht mehr gültig. Wenden Sie sich an das Team, das ihn Ihnen geschickt hat." },
   share: { text: "Guten Tag {name}, hier ist Ihr Willkommensguide für Ihren Aufenthalt in {listing}: {link}" },
+  /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
+  guideMail: { subject: "Ihr Willkommensguide · {listing}", text: "Guten Tag {name},\n\nIhre Buchung in {listing} vom {from} bis {to} ist bestätigt. Ihr Willkommensguide ist bereit: {link}\n\nDarin finden Sie die Wegbeschreibung, das WLAN, die Hausordnung und unsere Dienste (Transfers, Aktivitäten, Privatkoch, Hammam). Die Zugangscodes erscheinen dort am Anreisetag.\n\nBis bald in Marrakesch,\nIhr {organization}-Team" },
 };

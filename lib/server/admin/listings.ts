@@ -12,6 +12,7 @@ import { db } from "../db";
 import { AppError } from "../errors";
 import { requireListingOwner } from "../listings";
 import { recordListingPriceChange } from "../channels/price-reminders";
+import { journalListingChange } from "../revenue/journal";
 
 /**
  * Back-office listing management (Biens, ADMIN only): list, detail, create, edit, photos. Every function takes the
@@ -179,7 +180,7 @@ export async function createAdminListing(organizationId: string, input: ListingI
  * Replaces every editable field of a home of the organization, amenities included. A new base price, minimum stay or
  * cleaning fee leaves a reminder to report it on each connected platform (lot 7b: iCal carries no price).
  */
-export async function updateAdminListing(organizationId: string, id: string, input: ListingInput): Promise<void> {
+export async function updateAdminListing(organizationId: string, id: string, input: ListingInput, journal: { actorId: string | null; reason?: string } = { actorId: null }): Promise<void> {
   await db.$transaction(async (tx) => {
     const current = await tx.listing.findFirst({ where: { ...homes(organizationId), id }, select: { id: true, priceCents: true, minNights: true, cleaningFeeCents: true, _count: { select: { photos: true } } } });
     if (!current) throw notFound();
@@ -193,6 +194,9 @@ export async function updateAdminListing(organizationId: string, id: string, inp
       select: { title: true, priceCents: true, minNights: true, cleaningFeeCents: true },
     });
     await recordListingPriceChange(tx, organizationId, id, current, updated, updated.title);
+    // V2-4: base price, minimum stay or cleaning fee changed → the price journal (undo from Revenus → Journal).
+    const pick = (v: { priceCents: number; minNights: number; cleaningFeeCents: number }) => ({ priceCents: v.priceCents, minNights: v.minNights, cleaningFeeCents: v.cleaningFeeCents });
+    await journalListingChange(tx, { organizationId, listingId: id, before: pick(current), after: pick(updated), actorId: journal.actorId, reason: journal.reason ?? "" });
   });
 }
 

@@ -270,4 +270,6 @@ export const nl: GuestMessages = {
   },
   notFound: { title: "Gids niet gevonden", body: "Deze link werkt niet of is niet meer geldig. Neem contact op met het team dat hem u heeft gestuurd." },
   share: { text: "Dag {name}, hier is uw welkomstgids voor uw verblijf in {listing}: {link}" },
+  /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
+  guideMail: { subject: "Uw welkomstgids · {listing}", text: "Dag {name},\n\nUw boeking in {listing} van {from} tot {to} is bevestigd. Uw welkomstgids staat klaar: {link}\n\nU vindt er de route, de wifi, de huisregels en onze diensten (transfers, activiteiten, chef-kok, hammam). De toegangscodes verschijnen erin op de dag van aankomst.\n\nTot snel in Marrakesh,\nHet {organization}-team" },
 };

@@ -272,4 +272,6 @@ export const fr = {
   },
   notFound: { title: "Guide introuvable", body: "Ce lien ne fonctionne pas ou n'est plus valable. Contactez l'équipe qui vous l'a envoyé." },
   share: { text: "Bonjour {name}, voici votre guide d'accueil pour votre séjour à {listing} : {link}" },
+  /** V2-3: the e-mail sent with the guide when a direct booking is confirmed. */
+  guideMail: { subject: "Votre guide d'accueil · {listing}", text: "Bonjour {name},\n\nVotre réservation à {listing} du {from} au {to} est confirmée. Votre guide d'accueil est prêt : {link}\n\nVous y trouverez l'itinéraire, le Wi-Fi, le règlement et nos services (transferts, activités, chef, hammam). Les codes d'accès y apparaissent le jour de l'arrivée.\n\nÀ bientôt à Marrakech,\nL'équipe {organization}" },
 };

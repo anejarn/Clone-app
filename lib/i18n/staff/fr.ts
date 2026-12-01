@@ -1,4 +1,6 @@
 import { syndicFr } from "./syndic/fr";
+import { directFr } from "./direct/fr";
+import { dynamicFr } from "./dynamic/fr";
 import { residentFr } from "./resident/fr";
 /**
  * Back-office texts in French: the reference catalog (lib/i18n/staff/index.ts). ar.ts and en.ts have exactly the same
@@ -87,6 +89,14 @@ export const fr = {
     "Ventes au bon moment": "Ventes au bon moment",
     "Voyageurs signalés": "Voyageurs signalés",
     "Événements": "Événements",
+    "Journal des prix": "Journal des prix",
+    "Données de marché": "Données de marché",
+    "Outil de prix externe": "Outil de prix externe",
+    "Site direct": "Site direct",
+    "Codes promo": "Codes promo",
+    "Code promo": "Code promo",
+    "Pages quartiers": "Pages quartiers",
+    "Page quartier": "Page quartier",
   },
   language: { label: "Langue de l'interface", saved: "Langue enregistrée.", invalid: "Langue non prise en charge." },
   chrome: {
@@ -117,6 +127,7 @@ export const fr = {
     "/admin/declarations": "Déclarations",
     "/admin/prix": "Prix",
     "/admin/revenus": "Revenus",
+    "/admin/site": "Site direct",
     "/admin/conciergerie": "Conciergerie",
     "/admin/conciergerie/gestion": "Partenaires et services",
     "/admin/conciergerie/demandes": "Demandes de services",
@@ -1341,6 +1352,7 @@ export const fr = {
       draft: "Brouillon (invisible sur le site)",
       published: "Publié sur le site",
       createdAsDraft: "Le bien est créé en brouillon : ajoutez ensuite les photos, puis publiez-le.",
+      priceReason: "Raison du changement de prix (facultatif, gardée dans le journal des prix)",
       cancel: "Annuler",
       saving: "Enregistrement…",
       create: "Créer le bien",
@@ -3087,6 +3099,7 @@ export const fr = {
       base: "{place} · base {price} / nuit",
       deleteTitle: "Supprimer la règle",
       deleteHelp: "Les nuits concernées reprennent le prix des autres règles ou le prix de base. Les réservations déjà enregistrées gardent leur montant.",
+      priceReason: "Raison du changement de prix (facultatif, gardée dans le journal des prix)",
       confirm: "Je confirme la suppression",
       wait: "Un instant…",
       delete: "Supprimer",
@@ -3747,4 +3760,6 @@ export const fr = {
   },
   syndic: syndicFr,
   resident: residentFr,
+  direct: directFr,
+  dynamic: dynamicFr,
 };

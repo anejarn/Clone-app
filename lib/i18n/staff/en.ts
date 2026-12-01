@@ -1,4 +1,6 @@
 import { syndicEn } from "./syndic/en";
+import { directEn } from "./direct/en";
+import { dynamicEn } from "./dynamic/en";
 import { residentEn } from "./resident/en";
 import type { StaffMessages } from ".";
 
@@ -86,6 +88,14 @@ export const en: StaffMessages = {
     "Ventes au bon moment": "Well-timed offers",
     "Voyageurs signalés": "Flagged guests",
     "Événements": "Events",
+    "Journal des prix": "Price journal",
+    "Données de marché": "Market data",
+    "Outil de prix externe": "External pricing tool",
+    "Site direct": "Direct site",
+    "Codes promo": "Promo codes",
+    "Code promo": "Promo code",
+    "Pages quartiers": "Neighbourhood pages",
+    "Page quartier": "Neighbourhood page",
   },
   language: { label: "Interface language", saved: "Language saved.", invalid: "Unsupported language." },
   chrome: {
@@ -116,6 +126,7 @@ export const en: StaffMessages = {
     "/admin/declarations": "Declarations",
     "/admin/prix": "Prices",
     "/admin/revenus": "Revenue",
+    "/admin/site": "Direct site",
     "/admin/conciergerie": "Concierge",
     "/admin/conciergerie/gestion": "Partners and services",
     "/admin/conciergerie/demandes": "Service requests",
@@ -1346,6 +1357,7 @@ export const en: StaffMessages = {
       draft: "Draft (hidden on the website)",
       published: "Published on the website",
       createdAsDraft: "The property is created as a draft: then add the photos and publish it.",
+      priceReason: "Reason for the price change (optional, kept in the price journal)",
       cancel: "Cancel",
       saving: "Saving…",
       create: "Create the property",
@@ -3092,6 +3104,7 @@ export const en: StaffMessages = {
       base: "{place} · base {price} / night",
       deleteTitle: "Delete the rule",
       deleteHelp: "The nights concerned go back to the other rules' price or the base price. Bookings already recorded keep their amount.",
+      priceReason: "Reason for the price change (optional, kept in the price journal)",
       confirm: "I confirm the deletion",
       wait: "One moment…",
       delete: "Delete",
@@ -3752,4 +3765,6 @@ export const en: StaffMessages = {
   },
   syndic: syndicEn,
   resident: residentEn,
+  direct: directEn,
+  dynamic: dynamicEn,
 };

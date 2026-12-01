@@ -20,9 +20,12 @@ import { placeName, placeTagline } from "@/lib/i18n/site/places";
 import { isWellFormedId } from "@/lib/ids";
 import { MIN_REVIEWS_FOR_RATING } from "@/lib/labels";
 import { searchHref } from "@/lib/server/cards";
-import { guestLocale } from "@/lib/server/guest-locale";
+import { localizeHref } from "@/lib/i18n/paths";
+import { jsonLdText, listingJsonLd } from "@/lib/site/seo";
+import { guestLocale, siteOrigin } from "@/lib/server/guest-locale";
 import { publicMetadata } from "@/lib/server/guest-metadata";
 import { listingPage, type ListingPage } from "@/lib/server/listing-page";
+import { db } from "@/lib/server/db";
 import { publicOrgId } from "@/lib/server/org";
 import { parseSearchQuery } from "@/lib/search/params";
 
@@ -36,6 +39,12 @@ import { parseSearchQuery } from "@/lib/search/params";
  * Prices and availability are read at request time (today in Marrakech, the latest bookings), so no Suspense shell.
  */
 export const instant = false;
+
+/** The public organization's name (the brand of the structured data; never hard-coded). */
+const organizationName = cache(async (): Promise<string> => {
+  const id = await publicOrgId();
+  return (await db.organization.findUnique({ where: { id }, select: { name: true } }))?.name ?? "";
+});
 
 const load = cache(async (id: string): Promise<ListingPage | null> => (isWellFormedId(id) ? listingPage(await publicOrgId(), id) : null));
 
@@ -79,11 +88,34 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
   const groupLabels = m.pages.amenityGroups as Record<string, string>;
   const groups = Map.groupBy(l.amenities, (a) => a.group);
   const count = (forms: SiteMessages["pages"]["listing"]["guests"], n: number) => plural(forms, n, locale);
+  // V2-3: structured data for search engines (schema.org), in the page's language; the neighbourhood's position only.
+  const origin = await siteOrigin();
+  const absolute = (u: string) => (u.startsWith("http") ? u : origin + u);
+  const jsonLd = listingJsonLd({
+    url: origin + localizeHref(`/logements/${encodeURIComponent(l.id)}`, locale),
+    name: x.title.text,
+    description: x.description.text.slice(0, 500),
+    images: l.photos.map((p) => absolute(p.url)),
+    neighbourhood: place,
+    city: "Marrakech",
+    country: "MA",
+    lat: l.place.lat,
+    lng: l.place.lng,
+    maxGuests: l.maxGuests,
+    bedrooms: l.bedrooms,
+    bathrooms: l.bathrooms,
+    amenities: l.amenities.map((a) => amenityLabels[a.id] ?? a.label),
+    priceCents: l.priceCents,
+    rating: hasRating ? { value: l.ratingAvg!, count: l.reviewCount } : null,
+    brand: await organizationName(),
+    locale: LOCALE_INFO[locale].hreflang,
+  });
 
   return (
     <GuestShell locale={locale}>
       <Header variant="compact" />
       <main className="gutter mx-auto max-w-[1180px] pb-24 pt-6" data-testid="listing-page">
+        <script type="application/ld+json" data-testid="listing-jsonld" dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }} />
         <nav aria-label={t.breadcrumb} className="mb-3 text-caption text-ink-muted">
           <Link href="/homes" className="underline-offset-2 hover:underline">
             {t.homes}
@@ -199,6 +231,9 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
             </h2>
             {tagline && <p className="mb-4 text-ink-muted">{tagline}</p>}
             <NeighbourhoodMap place={{ ...l.place, name: place }} locale={locale} texts={{ title: fill(t.mapTitle, { place }), caption: t.mapCaption, link: t.mapLink }} />
+            <Link href={`/quartiers/${l.place.slug}`} className="mt-3 inline-block font-semibold underline underline-offset-2" data-testid="neighbourhood-link">
+              {fill(m.pages.neighbourhood.heading, { place })}
+            </Link>
           </section>
 
           <Reviews l={l} hasRating={hasRating} locale={locale} t={t} />

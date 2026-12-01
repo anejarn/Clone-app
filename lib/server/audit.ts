@@ -266,6 +266,24 @@ export type AuditAction =
   | "revenue.suggestions_rejected"
   | "revenue.auto_applied"
   | "revenue.change_undone"
+  // V2-4: prix dynamique avancé (manual night prices, market data, the external pricing tool).
+  | "revenue.manual_prices"
+  | "revenue.market_settings_updated"
+  | "market.imported"
+  | "market.fetched"
+  | "market.cleared"
+  | "pricing_tool.token_issued"
+  | "pricing_tool.token_revoked"
+  | "pricing_tool.settings_updated"
+  | "pricing_tool.listing_updated"
+  | "pricing_tool.imported"
+  // V2-3: site de réservation directe (promo codes, neighbourhood pages, guide sent on a direct booking).
+  | "promo.created"
+  | "promo.updated"
+  | "promo.deleted"
+  | "promo.redeemed"
+  | "neighbourhood_page.updated"
+  | "guide.sent_on_booking"
   | "revenue_event.created"
   | "revenue_event.updated"
   | "revenue_event.deleted"
@@ -327,7 +345,7 @@ export interface AuditEntry {
   organizationId: string;
   actorId: string | null;
   action: AuditAction;
-  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score" | "revenue_event" | "copropriete" | "copro_lot" | "copro_owner" | "copro_key" | "copro_budget" | "copro_call" | "copro_payment" | "copro_reminder" | "copro_invoice" | "copro_ticket" | "copro_assembly" | "copro_vote" | "resident_request" | "resident_offer" | "resident_plan";
+  targetType: "user" | "invitation" | "booking" | "price_rule" | "task" | "ticket" | "listing" | "organization" | "channel_feed" | "channel_conflict" | "inbound_email" | "price_reminder" | "partner" | "service" | "service_request" | "expense" | "finance_month" | "owner_statement" | "owner_payout" | "owner_document" | "conversation" | "message" | "message_template" | "auto_message" | "review" | "guest_flag" | "mandate" | "owner_settings" | "inspection_room" | "inspection" | "stock_item" | "maintenance_plan" | "quality_score" | "revenue_event" | "copropriete" | "copro_lot" | "copro_owner" | "copro_key" | "copro_budget" | "copro_call" | "copro_payment" | "copro_reminder" | "copro_invoice" | "copro_ticket" | "copro_assembly" | "copro_vote" | "resident_request" | "resident_offer" | "resident_plan" | "promo_code" | "neighbourhood_page";
   targetId: string;
   details?: Prisma.InputJsonObject;
 }

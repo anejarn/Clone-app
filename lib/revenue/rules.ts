@@ -1,3 +1,4 @@
+import { marketPull, type MarketSignal } from "@/lib/market/signal";
 import { MIN_NIGHTLY_CENTS, PERCENT_BPS_MAX, PERCENT_BPS_MIN, addNights, ruleCoversNight, type PriceAdjustment } from "@/lib/pricing/engine";
 
 /**
@@ -14,7 +15,9 @@ import { MIN_NIGHTLY_CENTS, PERCENT_BPS_MAX, PERCENT_BPS_MIN, addNights, ruleCov
  *      for nights less than occupancyHorizonDays ahead (far nights are always empty);
  *   3. the lead time: less than lastMinuteDays before the night → last-minute discount; farFutureDays or more → premium;
  *   4. an isolated gap (a free run of at most gapMaxNights nights between two booked nights) → discount, and the minimum
- *      stay of its nights lowered to the gap's length (when gapMinStay and that is shorter).
+ *      stay of its nights lowered to the gap's length (when gapMinStay and that is shorter);
+ *   5. (V2-4) the market: with enough comparable homes (lib/market/), the price so far moves toward their median by the
+ *      organization's weight (lib/market/signal.ts marketPull), then is rounded to the whole dirham again.
  * Percentages are **added** (+15 % event − 10 % last minute = +5 %), the sum kept within −90 % … +500 % (the bounds of
  * Prix), then fixed amounts (an event « +300 MAD ») are added, then the price is **rounded once** to the whole dirham,
  * half up, and finally **clamped to [floor, ceiling]** of the home (the floor agreed with the owner always wins), never
@@ -132,7 +135,7 @@ export const DAILY_CAP_BPS_MIN = 100;
 export const DAILY_CAP_BPS_MAX = 10_000;
 export const DEFAULT_DAILY_CAP_BPS = 1_000;
 
-export type ReasonCode = "EVENT" | "HIGH_OCCUPANCY" | "LOW_OCCUPANCY" | "LAST_MINUTE" | "FAR_FUTURE" | "GAP" | "FLOOR" | "CEILING";
+export type ReasonCode = "EVENT" | "HIGH_OCCUPANCY" | "LOW_OCCUPANCY" | "LAST_MINUTE" | "FAR_FUTURE" | "GAP" | "MARKET" | "FLOOR" | "CEILING";
 
 export interface Reason {
   code: ReasonCode;
@@ -157,6 +160,8 @@ export interface NightContext {
   minNights: number;
   /** The revenue events covering the night. */
   events: readonly RevenueEventInput[];
+  /** V2-4: the comparable homes' signal for the night (null / absent: none, or off). */
+  market?: MarketSignal | null;
 }
 
 export interface NightSuggestion {
@@ -281,7 +286,19 @@ export function suggestNight(ctx: NightContext, params: RevenueParams, bounds: P
   }
 
   const priced = reasons.some((r) => r.bps !== undefined || r.cents !== undefined);
-  const raw = priced ? combine(ctx.referenceCents, bps, cents) : ctx.referenceCents;
+  let raw = priced ? combine(ctx.referenceCents, bps, cents) : ctx.referenceCents;
+  if (ctx.market) {
+    const m = ctx.market;
+    const pulled = Math.max(0, divRoundHalfUp(raw + marketPull(raw, m), 100) * 100);
+    if (pulled !== raw) {
+      reasons.push({
+        code: "MARKET",
+        label: `Marché du quartier : médiane ${fmtCents(m.medianCents)} (${m.samples} comparable${m.samples > 1 ? "s" : ""}, remplissage ${fmtPercent(m.occupancyBps)} %), poids ${fmtPercent(m.weightBps)} % ${signedCents(pulled - raw)}`,
+        cents: pulled - raw,
+      });
+      raw = pulled;
+    }
+  }
   const clamped = clampPrice(raw, bounds);
   if (clamped > raw && clamped === bounds.floorCents) reasons.push({ code: "FLOOR", label: `Ramené au prix plancher (${fmtCents(bounds.floorCents)})`, cents: bounds.floorCents });
   if (clamped < raw) reasons.push({ code: "CEILING", label: `Ramené au prix plafond (${fmtCents(bounds.ceilingCents)})`, cents: bounds.ceilingCents });

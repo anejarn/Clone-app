@@ -16,7 +16,11 @@ import { placeName } from "@/lib/i18n/site/places";
 import { isWellFormedId } from "@/lib/ids";
 import { staySummary } from "@/lib/listing/stay";
 import { getCurrentUser } from "@/lib/server/auth";
+import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
+import { todayInTimeZone } from "@/lib/dates";
 import { quoteStay, stayInputSchema, type Quote } from "@/lib/server/bookings";
+import { db } from "@/lib/server/db";
+import { evaluatePromo, promoError } from "@/lib/server/promo";
 import { listingHref } from "@/lib/server/cards";
 import { AppError } from "@/lib/server/errors";
 import { guestHref, guestLocale } from "@/lib/server/guest-locale";
@@ -73,15 +77,26 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
 
   let quote: Quote | null = null;
   let problem: string | null = parsed.success ? null : t.chooseOnListing;
+  // The server's refusals are written in French; the other languages have one text per error code.
+  const refusal = (e: AppError) => (locale === "fr" ? e.message : (errors[e.code] ?? errors.fallback));
   if (parsed.success) {
     try {
       quote = await quoteStay(orgId, id, parsed.data);
       if (!quote.available) problem = t.unavailable;
     } catch (e) {
       if (!(e instanceof AppError)) throw e;
-      // The server's refusals are written in French; the other languages have one text per error code.
-      problem = locale === "fr" ? e.message : (errors[e.code] ?? errors.fallback);
+      problem = refusal(e);
     }
+  }
+  // V2-3: a promo code typed by the guest (?promo=), checked here for the breakdown and again when the request is sent.
+  const promoRaw = (sp.get("promo") ?? "").trim().slice(0, 40);
+  let promo: { code: string; discountCents: number } | null = null;
+  let promoProblem: string | null = null;
+  if (promoRaw && quote && !problem) {
+    const day = todayInTimeZone(MARRAKECH_TIMEZONE).toISOString().slice(0, 10);
+    const e = await evaluatePromo(db, orgId, promoRaw, { listingId: id, nights: quote.nights, stayCents: quote.stayCents, guestId: user.id, today: day });
+    if (e.ok) promo = { code: e.code, discountCents: e.discountCents };
+    else promoProblem = refusal(promoError(e.reason));
   }
 
   const title = pickTranslated(l.title, l.titleTranslations, locale).text;
@@ -104,7 +119,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
                 </Link>
               </div>
             ) : (
-              <Request l={l} quote={quote} input={parsed.data} locale={locale} m={m} />
+              <Request l={l} quote={quote} input={parsed.data} locale={locale} m={m} promo={promo} promoProblem={promoProblem} promoRaw={promoRaw} sp={sp} promoAction={await guestHref(`/logements/${encodeURIComponent(id)}/reserver`)} />
             )}
           </div>
           <aside className="h-fit overflow-hidden rounded-lg border border-line">
@@ -131,12 +146,22 @@ function Request({
   input,
   locale,
   m,
+  promo,
+  promoProblem,
+  promoRaw,
+  sp,
+  promoAction,
 }: {
   l: NonNullable<Awaited<ReturnType<typeof listingPage>>>;
   quote: Quote;
   input: ReturnType<typeof stayInputSchema.parse>;
   locale: GuestLocale;
   m: SiteMessages;
+  promo: { code: string; discountCents: number } | null;
+  promoProblem: string | null;
+  promoRaw: string;
+  sp: URLSearchParams;
+  promoAction: string;
 }) {
   const t = m.pages.booking;
   const x = m.ui.planner;
@@ -149,6 +174,7 @@ function Request({
     guests: input,
     tax: l.tax,
     eurRateMicros: l.eurRateMicros,
+    discountCents: promo?.discountCents ?? 0,
   });
   const n = plural(m.ui.counts.nights, s.nights, locale);
   const price = (cents: number) => guestPrice(cents, locale);
@@ -178,6 +204,7 @@ function Request({
             label={s.uniformNightlyCents !== null ? fill(x.nightsAt, { price: price(s.uniformNightlyCents), nights: n }) : fill(x.nightsAverage, { nights: n, price: price(s.averageNightlyCents) })}
             amount={price(s.stayCents)}
           />
+          {s.discountCents > 0 && promo && <Line label={fill(t.promoLine, { code: promo.code })} amount={`−${price(s.discountCents)}`} testId="request-discount" />}
           {s.cleaningFeeCents > 0 && <Line label={x.cleaning} amount={price(s.cleaningFeeCents)} />}
           <Line label={x.total} amount={price(s.totalCents)} strong testId="request-total" />
           {s.touristTaxCents !== null && <Line label={t.taxLine} amount={price(s.touristTaxCents)} />}
@@ -187,6 +214,36 @@ function Request({
           {fill(t.indicative, { amounts: indicativeLine(s.grandTotalCents, indicativeRates({ eurRateMicros: l.eurRateMicros }), locale) })}
         </p>
       </section>
+      <form method="get" action={promoAction} className="space-y-2" data-testid="promo-form">
+        {[...sp.entries()]
+          .filter(([k]) => k !== "promo")
+          .map(([k, v]) => (
+            <input key={k} type="hidden" name={k} value={v} />
+          ))}
+        <label htmlFor="promo" className="block font-semibold">
+          {t.promoLabel}
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="promo"
+            name="promo"
+            defaultValue={promoRaw}
+            maxLength={40}
+            autoComplete="off"
+            aria-invalid={promoProblem ? true : undefined}
+            aria-describedby={promoProblem ? "promo-problem" : undefined}
+            className="h-11 w-full max-w-[240px] rounded-sm border border-ink-faint bg-white px-3 uppercase outline-none focus:border-ink focus:ring-1 focus:ring-ink"
+          />
+          <button type="submit" className="h-11 rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
+            {t.promoApply}
+          </button>
+        </div>
+        {promoProblem && (
+          <p id="promo-problem" role="alert" className="text-error" data-testid="promo-problem">
+            {promoProblem}
+          </p>
+        )}
+      </form>
       <section aria-labelledby="terms" className="space-y-2 text-ink-muted">
         <h2 id="terms" className="text-title-s font-semibold text-ink">
           {t.before}
@@ -195,7 +252,7 @@ function Request({
         <p>{t.cancellation}</p>
       </section>
       <ConfirmRequest
-        input={{ listingId: l.id, checkIn: quote.checkIn, checkOut: quote.checkOut, adults: input.adults, children: input.children, infants: input.infants, pets: input.pets }}
+        input={{ listingId: l.id, checkIn: quote.checkIn, checkOut: quote.checkOut, adults: input.adults, children: input.children, infants: input.infants, pets: input.pets, promoCode: promo?.code ?? null }}
         changeHref={`/logements/${encodeURIComponent(l.id)}?${toSearchParams({ checkin: quote.checkIn, checkout: quote.checkOut }).toString()}#disponibilites`}
       />
     </div>

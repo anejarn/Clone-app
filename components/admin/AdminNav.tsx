@@ -1,6 +1,6 @@
 "use client";
 
-import { Award, Banknote, Building2, Hammer, HandPlatter, ChartLine, CalendarDays, CalendarRange, CalendarSync, ClipboardCheck, ClipboardList, ConciergeBell, FileBadge, Home, Inbox, LayoutDashboard, ListChecks, LogOut, MessagesSquare, Package, Settings, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Star, Tags, Users, Wrench } from "lucide-react";
+import { Award, Banknote, Globe, Building2, Hammer, HandPlatter, ChartLine, CalendarDays, CalendarRange, CalendarSync, ClipboardCheck, ClipboardList, ConciergeBell, FileBadge, Home, Inbox, LayoutDashboard, ListChecks, LogOut, MessagesSquare, Package, Settings, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Star, Tags, Users, Wrench } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { setInterfaceLocaleAction } from "@/app/admin/langue/actions";
@@ -27,6 +27,7 @@ const ICONS: Record<AdminPath, typeof Home> = {
   "/admin/declarations": FileBadge,
   "/admin/prix": Tags,
   "/admin/revenus": ChartLine,
+  "/admin/site": Globe,
   "/admin/conciergerie": ConciergeBell,
   "/admin/conciergerie/gestion": ConciergeBell,
   "/admin/conciergerie/demandes": Inbox,

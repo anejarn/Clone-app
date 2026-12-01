@@ -18,6 +18,10 @@ Portail propriétaire : français, arabe, anglais, espagnol. Espace équipe : in
   (« {max} مسافرين »), le niveau de langue (pluriel de politesse).
 - [ ] Relecture simple (non juridique) de l'italien, du néerlandais et de l'allemand par un locuteur natif : ton,
   vouvoiement, noms des quartiers.
+- [ ] V2-3 : relire dans les six langues les textes ajoutés en décembre 2026 — pages quartiers (`pages.neighbourhood`),
+  code promo (`pages.booking.promo*`, `ui.errors.PROMO_*`) et l'e-mail du guide (`guideMail` de
+  `lib/i18n/messages/<langue>.ts`) ; les textes propres à chaque quartier sont rédigés par l'équipe (Site direct →
+  Pages quartiers), jamais copiés d'un autre site.
 - [ ] Taux indicatifs EUR / GBP / USD : valeurs par défaut à revoir par les associés (`lib/i18n/currency.ts`).
 - [ ] Traduire les fiches : titre et description de chaque bien dans les langues voulues (Biens → un bien →
   « Textes (IA) » → « Traductions »), règlement intérieur et textes du guide (onglet « Guide d'accueil »).
@@ -28,7 +32,8 @@ Portail propriétaire : français, arabe, anglais, espagnol. Espace équipe : in
 ## Adresses : une par langue pour les pages publiques
 
 - `/fr/…`, `/es/…`, `/en/…`, `/it/…`, `/nl/…`, `/de/…`, `/ar/…` pour l'accueil, `homes`, `experiences`, `services`,
-  `aide`, `logements/<id>` et `s/<quartier>/homes`.
+  `aide`, `logements/<id>`, `s/<quartier>/homes` et (V2-3) `quartiers/<quartier>` ; `sitemap.xml` liste chaque page
+  publique dans les sept langues avec ses alternatives `hreflang` et `x-default`.
 - **Les dossiers de routes ne bougent pas.** `proxy.ts` réécrit `/{langue}/…` vers la route existante et indique la
   langue à la page par un en-tête de requête (`x-sigma-locale`), lu par `lib/server/guest-locale.ts`. Un en-tête
   envoyé par le visiteur est ignoré.

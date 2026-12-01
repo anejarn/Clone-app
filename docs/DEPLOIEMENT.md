@@ -245,7 +245,7 @@ transaction : rien ne reste sur la connexion rendue au pool). L'organisation vie
 | --- | --- |
 | `systemDb` dans `lib/server/auth.ts` (Better Auth) | connexion, sessions, comptes : avant toute organisation |
 | `systemDb` dans `lib/server/org.ts` (`orgIdBySlug`) | trouver l'organisation publique par son slug |
-| `runAsSystem` : recherche d'un jeton par son empreinte (guide, iCal, e-mail entrant, invitation) | l'organisation n'est connue qu'après ; la requête est ensuite liée à celle du jeton |
+| `runAsSystem` : recherche d'un jeton par son empreinte (guide, iCal, e-mail entrant, invitation, import de l'outil de prix externe — V2-4) | l'organisation n'est connue qu'après ; la requête est ensuite liée à celle du jeton |
 | `runAsSystem` : `/media/<clé>` (`mediaAccess`) | trouver à qui est le fichier ; renvoie seulement l'organisation et « public ou non », puis contrôle d'accès |
 | `runAsSystem` : `checkHealth()` (`/api/health`, `/etat`) | vérifications de toute la plateforme ; ne renvoie que des états et des âges |
 | worker (`scripts/worker.ts`), `scripts/identity-purge.ts` : `setDefaultScope(system)` | tâches de toutes les organisations ; chaque tâche filtre par `organizationId` |

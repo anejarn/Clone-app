@@ -1,4 +1,6 @@
 import { syndicAr } from "./syndic/ar";
+import { directAr } from "./direct/ar";
+import { dynamicAr } from "./dynamic/ar";
 import { residentAr } from "./resident/ar";
 import type { StaffMessages } from ".";
 
@@ -89,6 +91,14 @@ export const ar: StaffMessages = {
     "Ventes au bon moment": "عروض في الوقت المناسب",
     "Voyageurs signalés": "نزلاء مُبلَّغ عنهم",
     "Événements": "الأحداث",
+    "Journal des prix": "سجل الأسعار",
+    "Données de marché": "بيانات السوق",
+    "Outil de prix externe": "أداة تسعير خارجية",
+    "Site direct": "الموقع المباشر",
+    "Codes promo": "رموز التخفيض",
+    "Code promo": "رمز تخفيض",
+    "Pages quartiers": "صفحات الأحياء",
+    "Page quartier": "صفحة حي",
   },
   language: { label: "لغة الواجهة", saved: "تم حفظ اللغة.", invalid: "لغة غير مدعومة." },
   chrome: {
@@ -119,6 +129,7 @@ export const ar: StaffMessages = {
     "/admin/declarations": "التصاريح",
     "/admin/prix": "الأسعار",
     "/admin/revenus": "المداخيل",
+    "/admin/site": "الموقع المباشر",
     "/admin/conciergerie": "الكونسيرج",
     "/admin/conciergerie/gestion": "الشركاء والخدمات",
     "/admin/conciergerie/demandes": "طلبات الخدمات",
@@ -1344,6 +1355,7 @@ export const ar: StaffMessages = {
       draft: "مسودة (غير مرئية على الموقع)",
       published: "منشور على الموقع",
       createdAsDraft: "يُنشأ العقار كمسودة: أضف الصور بعد ذلك، ثم انشره.",
+      priceReason: "سبب تغيير السعر (اختياري، يُحفظ في سجل الأسعار)",
       cancel: "إلغاء",
       saving: "جارٍ التسجيل…",
       create: "إنشاء العقار",
@@ -3090,6 +3102,7 @@ export const ar: StaffMessages = {
       base: "{place} · الأساس {price} / ليلة",
       deleteTitle: "حذف القاعدة",
       deleteHelp: "تعود الليالي المعنية إلى سعر القواعد الأخرى أو السعر الأساسي. تحتفظ الحجوزات المسجلة بمبلغها.",
+      priceReason: "سبب تغيير السعر (اختياري، يُحفظ في سجل الأسعار)",
       confirm: "أؤكد الحذف",
       wait: "لحظة…",
       delete: "حذف",
@@ -3750,4 +3763,6 @@ export const ar: StaffMessages = {
   },
   syndic: syndicAr,
   resident: residentAr,
+  direct: directAr,
+  dynamic: dynamicAr,
 };

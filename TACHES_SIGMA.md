@@ -220,15 +220,15 @@ Même règles : un lot à la fois, tout vert avant le suivant.
 
 ### V2-3 — Site de réservation directe complet
 - [x] Construire la page détaillée du logement, qui manque dans le clone : photos, équipements, carte, règles, avis, calendrier et prix. *Fait en avance pendant la V1 (novembre 2026) : `/logements/[id]`, plan approximatif du quartier, détail du prix avec taxe de séjour, demande de réservation directe sans paiement en ligne.*
-- [ ] Tunnel de réservation avec paiement (V2-1) et guide d'accueil envoyé automatiquement.
-- [ ] Référencement naturel (pages par quartier), multilingue, et codes promo pour les clients fidèles.
-- [ ] Disponibilités toujours issues du calendrier central Sigma (lot 7), pour éviter les doubles réservations.
+- [ ] Tunnel de réservation avec paiement (V2-1) et guide d'accueil envoyé automatiquement. *Décembre 2026 : guide d'accueil envoyé par e-mail dès la confirmation d'une réservation directe (site, ou saisie directe avec l'e-mail du voyageur), dans la langue de la réservation, par le fournisseur d'e-mail quand il est branché (`lib/server/guide/send.ts`). **Reste le paiement**, qui attend le choix du fournisseur (V2-1).*
+- [x] Référencement naturel (pages par quartier), multilingue, et codes promo pour les clients fidèles. *Pages `/{langue}/quartiers/<quartier>` pour chaque quartier où un logement est publié, textes par langue saisis par l'équipe (Site direct → Pages quartiers), `hreflang` ; `sitemap.xml` (toutes les pages publiques dans les sept langues) et `robots.txt` ; données structurées LodgingBusiness / Accommodation sur chaque fiche. Codes promo (Site direct → Codes promo, fr/ar/en) : % ou montant fixe en MAD sur les nuits seulement (jamais le ménage ni la taxe de séjour), dates, séjour minimum, utilisations, une fois par voyageur, logements ; recalculés par le serveur ; tests `tests/unit/promo.test.ts`, `tests/integration/direct-site.test.ts`. Effet de la remise sur la commission : à confirmer avec le comptable.*
+- [x] Disponibilités toujours issues du calendrier central Sigma (lot 7), pour éviter les doubles réservations. *Vérifié : devis et réservation directe lisent toutes les réservations confirmées, quelle que soit leur source ; test d'intégration : des nuits bloquées par un import iCal refusent une réservation directe.*
 
 ### V2-4 — Prix dynamique avancé
 La gestion des revenus de base est dans le lot 12 (V1.2). La V2 ajoute :
-- [ ] Données de marché externes (prix et remplissage des logements concurrents du quartier).
-- [ ] Toute modification de prix est journalisée et peut être annulée.
-- [ ] Possibilité de brancher un outil externe de prix dynamique à la place.
+- [x] Données de marché externes (prix et remplissage des logements concurrents du quartier). *Décembre 2026 : adaptateur `lib/market/` indépendant de la source — import CSV (quartier, chambres, nuit, prix, occupé) et interface HTTP pour une future source payante, **désactivée** tant qu'aucune n'est choisie ; jamais de collecte sur Airbnb, Booking.com ou un autre site. Médiane et remplissage par quartier, chambres et nuit ; signal de plus des suggestions avec un poids par organisation (0 % par défaut), toujours entre plancher et plafond. Le choix et le coût d'une source restent à décider.*
+- [x] Toute modification de prix est journalisée et peut être annulée. *Journal des prix (Revenus → Journal des prix) : prix par nuit (suggestion acceptée, automatique, à la main, outil externe), prix de base d'un logement, saisons et événements, avec avant / après, auteur ou source et raison ; « Annuler » = un nouveau changement qui remet la valeur d'avant, refusé si un changement plus récent a touché les mêmes nuits.*
+- [x] Possibilité de brancher un outil externe de prix dynamique à la place. *Revenus → Outil de prix externe : adresse d'import secrète par organisation, logements confiés à l'outil (Sigma ne fait plus de suggestions ni d'automatique pour eux), prix contrôlés (plancher, plafond, séjour minimum) et journalisés.*
 
 ### V2-5 — Syndic de copropriété (loi 18-00 modifiée par 106-12 et 30-24)
 Livré le 01/12/2026 (première version complète) ; règles et paramètres à valider : `docs/SYNDIC.md`, test : `docs/TESTER_V1.md` « Tester le syndic (V2) ».

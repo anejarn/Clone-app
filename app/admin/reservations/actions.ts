@@ -17,6 +17,7 @@ import {
 import { BOOKING_ENTRY_PATH } from "@/lib/admin/sections";
 import { TAGS } from "@/lib/data/repo";
 import { cancelStaffBooking, createStaffEntry, rescheduleStaffBooking } from "@/lib/server/admin/bookings";
+import { sendGuideOnBooking } from "@/lib/server/guide/send";
 import { requireAdminAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
@@ -71,6 +72,8 @@ export async function createEntryAction(kind: EntryKind, _prev: EntryState, form
   } catch (e) {
     return { ...failure(e), values };
   }
+  // V2-3: a direct booking with the guest's e-mail gets its welcome guide at once (when a provider is configured).
+  if (kind === "directe") await sendGuideOnBooking(access.organizationId, id);
   changed();
   redirect(`/admin/reservations/${id}?cree=${kind}`);
 }

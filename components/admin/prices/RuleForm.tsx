@@ -61,6 +61,10 @@ export function RuleForm({
       )}
       {/* Drawn again from the values sent back after each answer (React resets the form). */}
       <Fields key={JSON.stringify(values)} listings={listings} values={values} errors={errors} t={t} locale={locale} />
+      <label className="block">
+        <span className="mb-1 block font-medium">{t.form.priceReason}</span>
+        <input name="priceReason" maxLength={500} className={input} />
+      </label>
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Link href="/admin/prix" className="inline-flex h-12 items-center justify-center rounded-sm px-6 font-semibold underline underline-offset-2">
           {t.form.cancel}
@@ -193,6 +197,10 @@ export function DeleteRuleForm({ action, t }: { action: (prev: DeleteRuleState, 
           {state.error}
         </p>
       )}
+      <label className="block">
+        <span className="mb-1 block font-medium">{t.priceReason}</span>
+        <input name="priceReason" maxLength={500} className={input} />
+      </label>
       <label className="flex items-start gap-3">
         <input type="checkbox" name="confirm" className="mt-1 size-4 accent-brand" />
         <span>{t.confirm}</span>

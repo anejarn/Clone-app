@@ -13,6 +13,9 @@ import { requireAdminAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
 
+/** V2-4: the optional reason typed for the price journal. */
+const priceReason = (form: FormData) => String(form.get("priceReason") ?? "").trim().slice(0, 500);
+
 /**
  * Prix (ADMIN only): seasons and events. Every action checks the session, the role and double authentification again
  * (requireAdminAction), and only touches the caller's organization: rule and listing ids come from the browser and
@@ -53,7 +56,7 @@ export async function createRuleAction(_prev: RuleFormState, form: FormData): Pr
   if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   let id: string;
   try {
-    ({ id } = await createPriceRule(access, parsed.input));
+    ({ id } = await createPriceRule(access, parsed.input, priceReason(form)));
   } catch (e) {
     return { ...failure(e), values };
   }
@@ -70,7 +73,7 @@ export async function updateRuleAction(ruleId: string, _prev: RuleFormState, for
   const parsed = parseRuleForm(values);
   if (!parsed.ok) return { error: t.fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   try {
-    await updatePriceRule(access, ruleId, parsed.input);
+    await updatePriceRule(access, ruleId, parsed.input, priceReason(form));
   } catch (e) {
     return { ...failure(e), values };
   }
@@ -85,7 +88,7 @@ export async function deleteRuleAction(ruleId: string, _prev: DeleteRuleState, f
   if (typeof ruleId !== "string" || !ID_RE.test(ruleId)) return { error: t.notFound };
   if (form.get("confirm") !== "on") return { error: t.confirm };
   try {
-    await deletePriceRule(access, ruleId);
+    await deletePriceRule(access, ruleId, priceReason(form));
   } catch (e) {
     return failure(e);
   }

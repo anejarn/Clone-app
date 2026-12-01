@@ -79,7 +79,7 @@ export async function updateListingAction(listingId: string, _prev: FormState, f
   const parsed = parseListingForm(values);
   if (!parsed.ok) return { error: texts(access).fixFields, fieldErrors: localizeFieldErrors(parsed.fieldErrors, requestStaffLocale()), values };
   try {
-    await updateAdminListing(organizationId, listingId, parsed.input);
+    await updateAdminListing(organizationId, listingId, parsed.input, { actorId: access.user.id, reason: String(form.get("priceReason") ?? "").trim().slice(0, 500) });
   } catch (e) {
     return { ...failure(e), values };
   }

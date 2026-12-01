@@ -3,6 +3,7 @@ import type { MetricsBooking } from "@/lib/dashboard/metrics";
 import { isoNight } from "@/lib/pricing";
 import { monthlyReport, monthWindows, parseReasons, type MonthAccepted, type MonthRow, type Reason } from "@/lib/revenue";
 import { db } from "../db";
+import { journalBatches } from "./journal";
 
 /** Gestion des revenus (Lot 12): what the pages read. Every read takes the organization. */
 
@@ -62,49 +63,11 @@ export async function pendingSuggestions(organizationId: string, listingId: stri
   }));
 }
 
-export interface ChangeBatch {
-  batchId: string;
-  origin: "ACCEPTED" | "AUTO" | "UNDO";
-  at: Date;
-  actorName: string | null;
-  nights: number;
-  first: string;
-  last: string;
-  /** Some nights of the batch can still be undone (not undone, today or later). */
-  undoable: boolean;
-  undone: boolean;
-  sample: { night: string; liveBeforeCents: number; liveAfterCents: number }[];
-}
+export type { JournalBatch as ChangeBatch } from "./journal";
 
-/** The latest changes of a home's revenue prices, by batch (newest first). */
-export async function changeHistory(organizationId: string, listingId: string, today: string, takeBatches = 15): Promise<ChangeBatch[]> {
-  const rows = await db.revenuePriceChange.findMany({ where: { organizationId, listingId }, orderBy: [{ createdAt: "desc" }, { night: "asc" }], take: 2_000 });
-  const batches = new Map<string, typeof rows>();
-  for (const r of rows) {
-    if (!batches.has(r.batchId)) {
-      if (batches.size >= takeBatches) continue;
-      batches.set(r.batchId, []);
-    }
-    batches.get(r.batchId)!.push(r);
-  }
-  const actorIds = [...new Set(rows.flatMap((r) => (r.actorId ? [r.actorId] : [])))];
-  const users = actorIds.length ? await db.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } }) : [];
-  const name = new Map(users.map((u) => [u.id, u.name]));
-  return [...batches.entries()].map(([batchId, list]) => {
-    const nights = list.map((r) => isoNight(r.night)).sort();
-    return {
-      batchId,
-      origin: list[0].origin,
-      at: list[0].createdAt,
-      actorName: list[0].actorId ? (name.get(list[0].actorId) ?? "—") : null,
-      nights: list.length,
-      first: nights[0],
-      last: nights[nights.length - 1],
-      undoable: list[0].origin !== "UNDO" && list.some((r) => !r.undoneAt && isoNight(r.night) >= today),
-      undone: list.every((r) => r.undoneAt),
-      sample: list.slice(0, 5).map((r) => ({ night: isoNight(r.night), liveBeforeCents: r.liveBeforeCents, liveAfterCents: r.liveAfterCents })),
-    };
-  });
+/** The latest changes of a home's prices (its nights and its base values), by batch (newest first). */
+export async function changeHistory(organizationId: string, listingId: string, today: string, takeBatches = 15) {
+  return journalBatches(organizationId, { listingId }, today, takeBatches);
 }
 
 /**

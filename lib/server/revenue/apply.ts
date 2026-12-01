@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { isoNight } from "@/lib/pricing";
-import { applyDailyCap } from "@/lib/revenue";
+import { applyDailyCap, parseReasons } from "@/lib/revenue";
 import { recordAudit } from "../audit";
 import type { Authorized } from "../authz";
 import { recordNightPriceChanges, type NightPriceChange } from "../channels/price-reminders";
@@ -20,27 +20,41 @@ import { livePrices, planRevenue } from "./plan";
 const asDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const TX = { timeout: 60_000, maxWait: 10_000 };
 
-interface NightWrite {
+export interface NightWrite {
   night: string;
   priceCents: number;
   minNights: number | null;
   suggestionId: string | null;
+  /** Why this night (a suggestion's reasons); the batch's reason otherwise. */
+  reason?: string;
 }
 
+export interface WriteOptions {
+  origin: "ACCEPTED" | "AUTO" | "MANUAL" | "IMPORT";
+  /** The associé, or null (the worker, the external tool). */
+  actorId: string | null;
+  batchId: string;
+  reason?: string;
+  /** The external tool's name (IMPORT), « worker » (AUTO). */
+  source?: string | null;
+}
+
+/** The reasons of a suggestion, as the journal keeps them. */
+export const reasonsText = (reasons: readonly { label: string }[]) => reasons.map((r) => r.label).join(" ; ").slice(0, 1000);
+
 /**
- * Sets the revenue prices of nights of one home: rows, journal (batchId), platform reminders. Returns the number of
- * nights whose live price or minimum stay changed.
+ * Sets the revenue prices of nights of one home: rows, journal (batchId, reason, source), platform reminders. Returns
+ * the number of nights whose live price or minimum stay changed.
  */
-async function writeNights(
+export async function writeNights(
   tx: Prisma.TransactionClient,
   organizationId: string,
   listing: { id: string; title: string; priceCents: number; cleaningFeeCents: number; minNights: number },
   writes: readonly NightWrite[],
-  origin: "ACCEPTED" | "AUTO",
-  actorId: string | null,
-  batchId: string,
+  opts: WriteOptions,
 ): Promise<number> {
   if (!writes.length) return 0;
+  const { origin, actorId, batchId } = opts;
   const nights = writes.map((w) => w.night);
   const [before, rows] = await Promise.all([
     livePrices(tx, organizationId, listing, nights),
@@ -61,6 +75,7 @@ async function writeNights(
     await tx.revenuePriceChange.create({
       data: {
         organizationId,
+        target: "NIGHT",
         listingId: listing.id,
         night: asDate(w.night),
         beforeCents: row?.priceCents ?? null,
@@ -70,6 +85,8 @@ async function writeNights(
         liveBeforeCents: live.cents,
         liveAfterCents: w.priceCents,
         origin,
+        reason: (w.reason ?? opts.reason ?? "").slice(0, 1000),
+        source: opts.source ?? null,
         suggestionId: w.suggestionId,
         batchId,
         actorId,
@@ -82,7 +99,7 @@ async function writeNights(
   return changed;
 }
 
-const listingSelect = { id: true, title: true, priceCents: true, cleaningFeeCents: true, minNights: true } as const;
+export const listingSelect = { id: true, title: true, priceCents: true, cleaningFeeCents: true, minNights: true } as const;
 
 /**
  * Recomputes the suggestions to validate of the managed homes in SUGGEST mode (all of them, or `listingIds`): their
@@ -128,7 +145,7 @@ export async function refreshSuggestionsAs(actor: Authorized, today: string, lis
 async function pendingOf(tx: Prisma.TransactionClient, organizationId: string, ids: readonly string[]) {
   return tx.revenueSuggestion.findMany({
     where: { organizationId, id: { in: [...ids] }, status: "PENDING" },
-    select: { id: true, listingId: true, night: true, suggestedCents: true, suggestedMinNights: true },
+    select: { id: true, listingId: true, night: true, suggestedCents: true, suggestedMinNights: true, reasons: true },
     orderBy: [{ listingId: "asc" }, { night: "asc" }],
   });
 }
@@ -159,10 +176,8 @@ export async function acceptSuggestions(actor: Authorized, ids: readonly string[
         tx,
         organizationId,
         listing,
-        mine.map((s) => ({ night: isoNight(s.night), priceCents: s.suggestedCents, minNights: s.suggestedMinNights, suggestionId: s.id })),
-        "ACCEPTED",
-        actor.user.id,
-        batchId,
+        mine.map((s) => ({ night: isoNight(s.night), priceCents: s.suggestedCents, minNights: s.suggestedMinNights, suggestionId: s.id, reason: reasonsText(parseReasons(s.reasons)) })),
+        { origin: "ACCEPTED", actorId: actor.user.id, batchId },
       );
       await tx.revenueSuggestion.updateMany({
         where: { id: { in: mine.map((s) => s.id) }, status: "PENDING" },
@@ -203,7 +218,7 @@ export async function rejectSuggestions(actor: Authorized, ids: readonly string[
  */
 export async function runAutoPricing(today: string, opts: { organizationId?: string } = {}): Promise<{ homes: number; nights: number; skipped: number }> {
   const auto = await db.revenueListing.findMany({
-    where: { mode: "AUTO", ...(opts.organizationId && { organizationId: opts.organizationId }), listing: { category: "HOME" } },
+    where: { mode: "AUTO", externalPricing: false, ...(opts.organizationId && { organizationId: opts.organizationId }), listing: { category: "HOME" } },
     select: { listingId: true, organizationId: true, lastAutoRunOn: true },
     orderBy: { listingId: "asc" },
   });
@@ -218,7 +233,7 @@ export async function runAutoPricing(today: string, opts: { organizationId?: str
     const done = await db.$transaction(async (tx) => {
       // Claim the day first: a concurrent run of the same home finds it claimed and does nothing.
       const claimed = await tx.revenueListing.updateMany({
-        where: { listingId: a.listingId, organizationId: a.organizationId, mode: "AUTO", OR: [{ lastAutoRunOn: null }, { lastAutoRunOn: { not: asDate(today) } }] },
+        where: { listingId: a.listingId, organizationId: a.organizationId, mode: "AUTO", externalPricing: false, OR: [{ lastAutoRunOn: null }, { lastAutoRunOn: { not: asDate(today) } }] },
         data: { lastAutoRunOn: asDate(today) },
       });
       if (claimed.count === 0) return null;
@@ -252,10 +267,8 @@ export async function runAutoPricing(today: string, opts: { organizationId?: str
         tx,
         a.organizationId,
         listing,
-        effective.map((w) => ({ night: w.night, priceCents: w.applied, minNights: w.suggestedMinNights, suggestionId: idOf.get(w.night) ?? null })),
-        "AUTO",
-        null,
-        batchId,
+        effective.map((w) => ({ night: w.night, priceCents: w.applied, minNights: w.suggestedMinNights, suggestionId: idOf.get(w.night) ?? null, reason: reasonsText(w.reasons) })),
+        { origin: "AUTO", actorId: null, batchId, source: "worker" },
       );
       if (changed) await recordAudit(tx, { organizationId: a.organizationId, actorId: null, action: "revenue.auto_applied", targetType: "listing", targetId: a.listingId, details: { batchId, nights: changed, day: today } });
       return changed;
@@ -269,67 +282,4 @@ export async function runAutoPricing(today: string, opts: { organizationId?: str
   return { homes, nights, skipped };
 }
 
-/**
- * Undoes a batch of changes (an acceptance, one automatic run of a home) of the caller's organization: each night
- * goes back to its revenue price before (or to none). Refused when a night changed again since (undo the later change
- * first). Past nights are left as they are. Journaled (origin UNDO) and reported to the platforms.
- */
-export async function undoBatch(actor: Authorized, batchId: string, today: string): Promise<{ undone: number }> {
-  const organizationId = actor.organizationId;
-  return db.$transaction(async (tx) => {
-    const changes = await tx.revenuePriceChange.findMany({ where: { organizationId, batchId, undoneAt: null, origin: { not: "UNDO" } }, orderBy: [{ listingId: "asc" }, { night: "asc" }] });
-    const open = changes.filter((c) => isoNight(c.night) >= today);
-    if (!open.length) throw new AppError(404, "NOT_FOUND", "Modification introuvable ou déjà annulée.");
-    const undoId = randomUUID();
-    for (const listingId of [...new Set(open.map((c) => c.listingId))]) {
-      const listing = await tx.listing.findFirstOrThrow({ where: { id: listingId, organizationId }, select: listingSelect });
-      const mine = open.filter((c) => c.listingId === listingId);
-      const rows = await tx.revenueNightPrice.findMany({ where: { organizationId, listingId, night: { in: mine.map((c) => c.night) } }, select: { night: true, priceCents: true, minNights: true } });
-      const rowOf = new Map(rows.map((r) => [isoNight(r.night), r]));
-      for (const c of mine) {
-        const row = rowOf.get(isoNight(c.night));
-        if (!row || row.priceCents !== c.afterCents || row.minNights !== c.afterMinNights) {
-          throw new AppError(409, "CHANGED_SINCE", `Le prix de la nuit du ${isoNight(c.night).split("-").reverse().join("/")} a changé depuis : annulez d'abord la modification la plus récente.`);
-        }
-      }
-      const live = await livePrices(tx, organizationId, listing, mine.map((c) => isoNight(c.night)));
-      for (const c of mine) {
-        if (c.beforeCents === null) await tx.revenueNightPrice.delete({ where: { listingId_night: { listingId, night: c.night } } });
-        else await tx.revenueNightPrice.update({ where: { listingId_night: { listingId, night: c.night } }, data: { priceCents: c.beforeCents, minNights: c.beforeMinNights, origin: "ACCEPTED" } });
-      }
-      const after = await livePrices(tx, organizationId, listing, mine.map((c) => isoNight(c.night)));
-      for (const c of mine) {
-        const n = isoNight(c.night);
-        await tx.revenuePriceChange.create({
-          data: {
-            organizationId,
-            listingId,
-            night: c.night,
-            beforeCents: c.afterCents,
-            beforeMinNights: c.afterMinNights,
-            afterCents: c.beforeCents,
-            afterMinNights: c.beforeMinNights,
-            liveBeforeCents: live.get(n)!.cents,
-            liveAfterCents: after.get(n)!.cents,
-            origin: "UNDO",
-            batchId: undoId,
-            actorId: actor.user.id,
-          },
-        });
-      }
-      await tx.revenuePriceChange.updateMany({ where: { id: { in: mine.map((c) => c.id) } }, data: { undoneAt: new Date(), undoneById: actor.user.id } });
-      await recordNightPriceChanges(
-        tx,
-        organizationId,
-        listingId,
-        listing.title,
-        mine.map((c) => {
-          const n = isoNight(c.night);
-          return { night: n, beforeCents: live.get(n)!.cents, beforeMinNights: c.afterMinNights, afterCents: after.get(n)!.cents, afterMinNights: c.beforeMinNights };
-        }),
-      );
-    }
-    await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "revenue.change_undone", targetType: "organization", targetId: organizationId, details: { batchId, undoBatchId: undoId, nights: open.length } });
-    return { undone: open.length };
-  }, TX);
-}
+export { undoBatch } from "./journal";

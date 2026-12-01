@@ -33,6 +33,7 @@ async function Content() {
   const { organizationId, user } = await requireAdminPage("/admin/revenus");
   const locale = user.locale ?? "fr";
   const x = staffMessages(locale).revenue.home;
+  const dy = staffMessages(locale).dynamic;
   const formatMad = (c: number) => staffMad(c, locale);
   const [homes, params] = await Promise.all([revenueHomes(organizationId), revenueParams(organizationId)]);
   const pending = homes.reduce((s, h) => s + h.pending, 0);
@@ -43,6 +44,15 @@ async function Content() {
         <ActionForm action={runAutoNowAction} submit={x.autoNow} variant="outline" className="space-y-2" testId="auto-now" />
         <Link href="/admin/revenus/evenements" className="inline-flex h-9 items-center justify-center rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
           {x.events}
+        </Link>
+        <Link href="/admin/revenus/journal" className="inline-flex h-9 items-center justify-center rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
+          {dy.links.journal}
+        </Link>
+        <Link href="/admin/revenus/marche" className="inline-flex h-9 items-center justify-center rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
+          {dy.links.market}
+        </Link>
+        <Link href="/admin/revenus/outil-externe" className="inline-flex h-9 items-center justify-center rounded-sm border border-ink px-4 font-semibold hover:bg-surface-2">
+          {dy.links.tool}
         </Link>
       </div>
 

@@ -12,6 +12,8 @@ interface BookingRequest {
   children: number;
   infants: number;
   pets: number;
+  /** V2-3: the promo code shown in the breakdown (checked again by the server). */
+  promoCode?: string | null;
 }
 
 /** Sends the request to the site's direct booking (POST /api/bookings), then opens « Mes séjours ». */

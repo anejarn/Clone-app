@@ -105,6 +105,12 @@ async function main() {
     prisma.aiListingDraft.deleteMany(),
     prisma.aiUsage.deleteMany(),
     prisma.aiSettings.deleteMany(),
+    // V2-3 / V2-4: promo codes (their uses first), neighbourhood pages' texts, market observations.
+    prisma.promoRedemption.deleteMany(),
+    prisma.promoCodeListing.deleteMany(),
+    prisma.promoCode.deleteMany(),
+    prisma.neighbourhoodPage.deleteMany(),
+    prisma.marketObservation.deleteMany(),
     // Lot 12 (revenue management).
     prisma.revenuePriceChange.deleteMany(),
     prisma.revenueNightPrice.deleteMany(),
