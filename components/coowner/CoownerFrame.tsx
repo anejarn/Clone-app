@@ -4,7 +4,7 @@ import { LogoMark } from "@/components/layout/Logo";
 import { OwnerSignOut } from "@/components/owner/OwnerSignOut";
 import { COOWNER_LOCALE_INFO, COOWNER_LOCALES, type CoownerLocale, type CoownerMessages } from "@/lib/i18n/coowner";
 
-export type CoownerSection = "dashboard" | "account" | "expenses" | "tickets" | "assemblies" | "security";
+export type CoownerSection = "dashboard" | "account" | "expenses" | "tickets" | "assemblies" | "services" | "security";
 
 /**
  * The copropriétaires' portal frame (V2-5), mobile first like the owner and partner portals: brand row with the
@@ -41,6 +41,7 @@ export function CoownerFrame({
         { key: "expenses", href: `${base}/depenses` },
         { key: "tickets", href: `${base}/tickets` },
         { key: "assemblies", href: `${base}/assemblees` },
+        { key: "services", href: `${base}/services` },
         { key: "security", href: "/copropriete/securite" },
       ]
     : [{ key: "security", href: "/copropriete/securite" }];

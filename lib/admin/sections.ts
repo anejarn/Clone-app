@@ -46,6 +46,7 @@ export type AdminPath =
   | "/admin/finances"
   | "/admin/syndic"
   | "/admin/syndic/tickets"
+  | "/admin/services-residents"
   | "/admin/utilisateurs"
   | "/admin/parametres"
   | "/admin/securite";
@@ -105,6 +106,10 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   // all, an agent those assigned to them.
   { href: "/admin/syndic", label: "Syndic", roles: ["ADMIN"], ready: true, nav: true },
   { href: "/admin/syndic/tickets", label: "Parties communes", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
+  // V2-6, services aux résidents: requests of the copropriétés' residents (maintenance on devis, gas, cleaning, remote
+  // monitoring), devis, scheduling (an agent's task or a partner), payments, the catalogue and its parameters, the
+  // monitoring plans. Associés only (amounts and margins); agents do the jobs from their tasks (Mes tâches).
+  { href: "/admin/services-residents", label: "Services résidents", roles: ["ADMIN"], ready: true, nav: true },
   { href: "/admin/utilisateurs", label: "Utilisateurs", roles: ["ADMIN"], ready: true, nav: true },
   // Organization settings: taxe de séjour rates and exemptions, retention of identity data.
   { href: "/admin/parametres", label: "Paramètres", roles: ["ADMIN"], ready: true, nav: true },
@@ -148,6 +153,9 @@ export const SYNC_PATH: AdminPath = "/admin/synchronisation";
 /** V2-5: the syndic (associés) and the common-area tickets (associés and the agents they are assigned to). */
 export const SYNDIC_PATH: AdminPath = "/admin/syndic";
 export const SYNDIC_TICKETS_PATH: AdminPath = "/admin/syndic/tickets";
+
+/** V2-6: the residents' services (associés). */
+export const RESIDENT_SERVICES_PATH: AdminPath = "/admin/services-residents";
 
 /** Finances (Lot 6): every page, action and export of the section, and a booking's split on its page. */
 export const FINANCES_PATH: AdminPath = "/admin/finances";

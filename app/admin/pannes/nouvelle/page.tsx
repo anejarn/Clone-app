@@ -52,7 +52,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           defaultListingId={bien}
           t={tk.form}
           labels={{ property: tk.property, category: tk.categoryLabel, priority: tk.priorityLabel, categories: tk.category, priorities: tk.priority }}
-          task={task ? { id: task.id, label: `${taskTitleText(task.title, task.type, staffMessages(locale).tasks)} · ${task.listing.title}` } : undefined}
+          task={task ? { id: task.id, label: `${taskTitleText(task.title, task.type, staffMessages(locale).tasks)} · ${task.listing?.title ?? ""}` } : undefined}
         />
       </div>
     </AdminPage>

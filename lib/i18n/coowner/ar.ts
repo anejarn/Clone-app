@@ -1,11 +1,12 @@
 import type { CoownerMessages } from ".";
+import { servicesAr } from "./services/ar";
 
 /** فضاء الملاك المشتركين بالعربية (V2-5): نفس مفاتيح fr.ts. للمراجعة من طرف متحدث بالعربية. */
 export const ar: CoownerMessages = {
   brand: "فضاء المالك المشترك",
   language: "اللغة",
   signOut: "تسجيل الخروج",
-  nav: { label: "فضاء المالك المشترك", dashboard: "لوحة القيادة", account: "حسابي", expenses: "المصاريف", tickets: "البلاغات", assemblies: "الجموع العامة", security: "الأمان" },
+  nav: { label: "فضاء المالك المشترك", dashboard: "لوحة القيادة", account: "حسابي", expenses: "المصاريف", tickets: "البلاغات", assemblies: "الجموع العامة", services: "الخدمات", security: "الأمان" },
   switcher: "تغيير الملكية المشتركة",
   home: {
     title: "ملكياتي المشتركة",
@@ -153,6 +154,7 @@ export const ar: CoownerMessages = {
     noQuorum: "لم يكتمل النصاب",
     tally: "مع: {for} · ضد: {against} · امتناع: {abstain} من الأجزاء (من أصل {total})",
   },
+  services: servicesAr,
   security: {
     title: "أمان الحساب",
     intro: "تحمي المصادقة الثنائية فضاءكم: بالإضافة إلى كلمة المرور، رمز من 6 أرقام من هاتفكم.",

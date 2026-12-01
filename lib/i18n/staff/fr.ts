@@ -1,4 +1,5 @@
 import { syndicFr } from "./syndic/fr";
+import { residentFr } from "./resident/fr";
 /**
  * Back-office texts in French: the reference catalog (lib/i18n/staff/index.ts). ar.ts and en.ts have exactly the same
  * keys. Placeholders in braces are filled by fill() (or plural() for « {n} »).
@@ -10,6 +11,10 @@ export const fr = {
     "Syndic": "Syndic",
     "Copropriété": "Copropriété",
     "Tickets des parties communes": "Tickets des parties communes",
+    "Services aux résidents": "Services aux résidents",
+    "Demande d'un résident": "Demande d'un résident",
+    "Suivis à distance": "Suivis à distance",
+    "Catalogue des services aux résidents": "Catalogue des services aux résidents",
     "Ticket de partie commune": "Ticket de partie commune",
     "Assemblée générale": "Assemblée générale",
     "Appel de charges": "Appel de charges",
@@ -122,6 +127,7 @@ export const fr = {
     "/admin/finances": "Finances",
     "/admin/syndic": "Syndic",
     "/admin/syndic/tickets": "Parties communes",
+    "/admin/services-residents": "Services résidents",
     "/admin/utilisateurs": "Utilisateurs",
     "/admin/parametres": "Paramètres",
     "/admin/securite": "Sécurité du compte",
@@ -156,6 +162,7 @@ export const fr = {
     unassigned: "Non affectée",
     when: "Quand",
     home: "Logement",
+    resident: "Résident (service à domicile)",
     statusLabel: "Statut",
     assignedTo: "Affectée à",
     nobody: "Personne",
@@ -1895,6 +1902,7 @@ export const fr = {
       MONTH_CLOSED: "Clôture du mois",
       MONTH_REOPENED: "Réouverture du mois",
       OWNER_PAYOUT: "Virement au propriétaire",
+      RESIDENT_SERVICE: "Services aux résidents",
     },
     expenseCategory: { REPAIR: "Réparation", PURCHASE: "Achat (équipement)", SUPPLIES: "Consommables", CLEANING: "Ménage / blanchisserie", UTILITIES: "Eau, électricité, internet", OTHER: "Autre" },
     payer: { SIGMA: "Payée par Sigma", OWNER: "Payée par le propriétaire" },
@@ -3738,4 +3746,5 @@ export const fr = {
     },
   },
   syndic: syndicFr,
+  resident: residentFr,
 };

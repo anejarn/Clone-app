@@ -163,7 +163,7 @@ export const LATE_CLEANING_ARRIVAL_DAYS = 30;
  * home (lib/dashboard/alerts.ts). Two queries: the late cleanings (and their count), then the arrivals of their homes.
  */
 export async function lateCleanings(organizationId: string, now = new Date(), take = 10): Promise<{ count: number; items: LateCleaning[] }> {
-  const where = { organizationId, type: "CLEANING" as const, status: { in: ["TODO" as const, "IN_PROGRESS" as const] }, endsAt: { lt: now } };
+  const where = { organizationId, listingId: { not: null }, type: "CLEANING" as const, status: { in: ["TODO" as const, "IN_PROGRESS" as const] }, endsAt: { lt: now } };
   const [count, rows] = await Promise.all([
     db.task.count({ where }),
     db.task.findMany({
@@ -177,11 +177,11 @@ export async function lateCleanings(organizationId: string, now = new Date(), ta
   const today = todayInTimeZone(MARRAKECH_TIMEZONE, now.getTime());
   const earliest = rows.reduce((d, r) => (r.scheduledDate < d ? r.scheduledDate : d), rows[0].scheduledDate);
   const arrivals = await db.booking.findMany({
-    where: { organizationId, listingId: { in: [...new Set(rows.map((r) => r.listingId))] }, status: "CONFIRMED", channelBlock: false, checkIn: { gte: earliest, lte: new Date(today.getTime() + LATE_CLEANING_ARRIVAL_DAYS * DAY) } },
+    where: { organizationId, listingId: { in: [...new Set(rows.map((r) => r.listingId!))] }, status: "CONFIRMED", channelBlock: false, checkIn: { gte: earliest, lte: new Date(today.getTime() + LATE_CLEANING_ARRIVAL_DAYS * DAY) } },
     select: { listingId: true, checkIn: true },
   });
   const next = nextArrivals(
-    rows.map((r) => ({ id: r.id, listingId: r.listingId, scheduledDate: isoDay(r.scheduledDate) })),
+    rows.map((r) => ({ id: r.id, listingId: r.listingId!, scheduledDate: isoDay(r.scheduledDate) })),
     arrivals.map((a) => ({ listingId: a.listingId, checkIn: isoDay(a.checkIn) })),
     isoDay(today),
   );
@@ -189,7 +189,7 @@ export async function lateCleanings(organizationId: string, now = new Date(), ta
     count,
     items: rows.map((r, i) => ({
       id: r.id,
-      listingTitle: r.listing.title,
+      listingTitle: r.listing?.title ?? "",
       scheduledDate: r.scheduledDate,
       endsAt: r.endsAt,
       status: r.status as "TODO" | "IN_PROGRESS",

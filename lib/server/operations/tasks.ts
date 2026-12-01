@@ -6,7 +6,7 @@ import { canSeeAllTasks } from "@/lib/admin/sections";
 import type { ManualTaskInput, TaskTimeInput } from "@/lib/admin/task-form";
 import { todayInTimeZone } from "@/lib/dates";
 import type { Prisma } from "@/lib/generated/prisma/client";
-import type { BookingSource, TaskStatus, TaskType } from "@/lib/generated/prisma/enums";
+import type { BookingSource, ResidentServiceKind, TaskStatus, TaskType } from "@/lib/generated/prisma/enums";
 import { MARRAKECH_TIMEZONE } from "@/lib/neighbourhoods";
 import { blockersMessage, completionBlockers } from "@/lib/operations/checklist";
 import { taskTitleText } from "@/lib/operations/labels";
@@ -17,6 +17,8 @@ import { checklistTemplates, itemsData } from "@/lib/operations/sync";
 import { fileStorage } from "@/lib/storage";
 import { checkPhoto, IMAGE_EXTENSION } from "@/lib/storage/images";
 import { recordAudit } from "../audit";
+import { notifyResidentTaskDone } from "../resident/notify";
+import { residentTaskDone } from "../resident/tasks";
 import type { Authorized } from "../authz";
 import { db } from "../db";
 import { AppError } from "../errors";
@@ -57,6 +59,16 @@ const listSelect = {
   cancelledAt: true,
   assignee: { select: { id: true, name: true } },
   listing: { select: { id: true, title: true, address: true, place: { select: { name: true, timezone: true } } } },
+  // V2-6: a resident's service at their apartment (no listing): the copropriété's address and the lot.
+  residentRequest: {
+    select: {
+      id: true,
+      kind: true,
+      lot: { select: { number: true, floor: true, building: { select: { name: true } } } },
+      copropriete: { select: { name: true, address: true, city: true } },
+      coproOwner: { select: { name: true, phone: true } },
+    },
+  },
   booking: {
     select: {
       source: true,
@@ -83,10 +95,14 @@ export interface TaskView {
   status: TaskStatus;
   /** The typed title, or the type's name. */
   title: string;
-  listingId: string;
+  /** The home; null for a resident's service (V2-6: `resident` instead). */
+  listingId: string | null;
+  /** The home's title, or « Résidence · Lot » for a resident's service. */
   listingTitle: string;
   address: string;
   placeName: string;
+  /** V2-6: the resident's request this task carries out (maintenance, gas, cleaning, monitoring visit). */
+  resident: { requestId: string; kind: ResidentServiceKind; name: string; phone: string | null } | null;
   /** Local day, yyyy-MM-dd. */
   scheduledDate: string;
   startsAt: string;
@@ -122,8 +138,17 @@ export interface TaskView {
   cancelledAt: string | null;
 }
 
+/** Where a task takes place: its home, or (V2-6) the resident's apartment. */
+function placeOf(t: ListRow) {
+  if (t.listing) return { listingId: t.listing.id, listingTitle: t.listing.title, address: t.listing.address, placeName: t.listing.place.name, timezone: t.listing.place.timezone };
+  const r = t.residentRequest!;
+  const lot = [r.lot.building?.name, `Lot ${r.lot.number}`, r.lot.floor != null ? `étage ${r.lot.floor}` : null].filter(Boolean).join(" · ");
+  return { listingId: null, listingTitle: `${r.copropriete.name} · ${lot}`, address: r.copropriete.address, placeName: r.copropriete.city, timezone: MARRAKECH_TIMEZONE };
+}
+
 function toView(t: ListRow): TaskView {
-  const tz = t.listing.place.timezone;
+  const place = placeOf(t);
+  const tz = place.timezone;
   const start = localDayAndMinutes(t.startsAt, tz);
   const end = localDayAndMinutes(t.endsAt, tz);
   return {
@@ -132,10 +157,11 @@ function toView(t: ListRow): TaskView {
     status: t.status,
     // In the member's language (bound by checkAccess; French for the worker and the tests).
     title: taskTitleText(t.title, t.type, staffMessages(requestStaffLocale()).tasks),
-    listingId: t.listing.id,
-    listingTitle: t.listing.title,
-    address: t.listing.address,
-    placeName: t.listing.place.name,
+    listingId: place.listingId,
+    listingTitle: place.listingTitle,
+    address: place.address,
+    placeName: place.placeName,
+    resident: t.residentRequest ? { requestId: t.residentRequest.id, kind: t.residentRequest.kind, name: t.residentRequest.coproOwner.name, phone: t.residentRequest.coproOwner.phone } : null,
     scheduledDate: isoDay(t.scheduledDate),
     startsAt: t.startsAt.toISOString(),
     endsAt: t.endsAt.toISOString(),
@@ -327,7 +353,9 @@ export interface Locked {
   type: TaskType;
   status: TaskStatus;
   assigneeId: string | null;
-  listingId: string;
+  /** Null for a resident's task (V2-6: residentRequestId). */
+  listingId: string | null;
+  residentRequestId: string | null;
   startsAt: Date;
   endsAt: Date;
   timezone: string;
@@ -336,8 +364,8 @@ export interface Locked {
 /** Holds the task's row until the end of the transaction; 404 unless the caller may work on it. */
 export async function lockTask(tx: Prisma.TransactionClient, actor: Authorized, taskId: string): Promise<Locked> {
   const rows = await tx.$queryRaw<Locked[]>`
-    SELECT t."id", t."type", t."status", t."assigneeId", t."listingId", t."startsAt", t."endsAt", p."timezone"
-    FROM "tasks" t JOIN "listings" l ON l."id" = t."listingId" JOIN "places" p ON p."id" = l."placeId"
+    SELECT t."id", t."type", t."status", t."assigneeId", t."listingId", t."residentRequestId", t."startsAt", t."endsAt", COALESCE(p."timezone", ${MARRAKECH_TIMEZONE}) AS "timezone"
+    FROM "tasks" t LEFT JOIN "listings" l ON l."id" = t."listingId" LEFT JOIN "places" p ON p."id" = l."placeId"
     WHERE t."id" = ${taskId} AND t."organizationId" = ${actor.organizationId}
     FOR UPDATE OF t`;
   const t = rows[0];
@@ -478,6 +506,8 @@ export async function reopenTask(actor: Authorized, taskId: string): Promise<voi
   await db.$transaction(async (tx) => {
     const t = await lockTask(tx, actor, taskId);
     requireStatus(t, ["DONE", "CANCELLED"]);
+    // V2-6: a resident's service done is billed and reported; it is not reopened from here.
+    if (t.residentRequestId && t.status === "DONE") throw new AppError(409, "TASK_STATE", "Cette intervention chez un résident est terminée et facturée : elle ne se rouvre pas.");
     await tx.task.update({ where: { id: t.id }, data: { status: "TODO", startedAt: null, completedAt: null, cancelledAt: null } });
     await statusChanged(tx, actor, t, "TODO");
   });
@@ -574,6 +604,8 @@ export async function deleteTaskPhoto(actor: Authorized, taskId: string, photoId
 /** En cours → fait, only with every item ticked and every required photo (422 TASK_INCOMPLETE otherwise). */
 export async function completeTask(actor: Authorized, taskId: string): Promise<void> {
   await db.$transaction(async (tx) => completeLocked(tx, actor, await lockTask(tx, actor, taskId)));
+  // V2-6: the resident is told (and gets the report) once the transaction is committed.
+  await notifyResidentTaskDone(actor.organizationId, taskId);
 }
 
 export async function completeLocked(tx: Prisma.TransactionClient, actor: Authorized, t: Locked, offline = false): Promise<void> {
@@ -587,6 +619,8 @@ export async function completeLocked(tx: Prisma.TransactionClient, actor: Author
   if (blockers.unchecked.length || blockers.missingPhotos.length) throw new AppError(422, "TASK_INCOMPLETE", blockersMessage(blockers));
   await tx.task.update({ where: { id: t.id }, data: { status: "DONE", completedAt: new Date() } });
   await statusChanged(tx, actor, t, "DONE", offline);
+  // V2-6: the task of a resident's service — the request is done with it (journal posting in this transaction).
+  if (t.residentRequestId) await residentTaskDone(tx, actor.organizationId, actor.user.id, t.id, t.residentRequestId);
 }
 
 /** The organization a task photo belongs to (for app/media), or null when the key is no task photo. */

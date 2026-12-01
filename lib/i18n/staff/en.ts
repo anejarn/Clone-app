@@ -1,4 +1,5 @@
 import { syndicEn } from "./syndic/en";
+import { residentEn } from "./resident/en";
 import type { StaffMessages } from ".";
 
 /** Back-office texts in English (same keys as fr.ts). */
@@ -9,6 +10,10 @@ export const en: StaffMessages = {
     "Syndic": "Co-ownership management",
     "Copropriété": "Co-ownership",
     "Tickets des parties communes": "Common-area tickets",
+    "Services aux résidents": "Residents' services",
+    "Demande d'un résident": "Resident's request",
+    "Suivis à distance": "Remote monitoring",
+    "Catalogue des services aux résidents": "Residents' services catalogue",
     "Ticket de partie commune": "Common-area ticket",
     "Assemblée générale": "General meeting",
     "Appel de charges": "Service charge demand",
@@ -121,6 +126,7 @@ export const en: StaffMessages = {
     "/admin/finances": "Finances",
     "/admin/syndic": "Co-ownership management",
     "/admin/syndic/tickets": "Common areas",
+    "/admin/services-residents": "Residents' services",
     "/admin/utilisateurs": "Users",
     "/admin/parametres": "Settings",
     "/admin/securite": "Account security",
@@ -155,6 +161,7 @@ export const en: StaffMessages = {
     unassigned: "Unassigned",
     when: "When",
     home: "Home",
+    resident: "Resident (home service)",
     statusLabel: "Status",
     assignedTo: "Assigned to",
     nobody: "Nobody",
@@ -1900,6 +1907,7 @@ export const en: StaffMessages = {
       MONTH_CLOSED: "Month closing",
       MONTH_REOPENED: "Month reopening",
       OWNER_PAYOUT: "Transfer to the owner",
+      RESIDENT_SERVICE: "Residents' services",
     },
     expenseCategory: { REPAIR: "Repair", PURCHASE: "Purchase (equipment)", SUPPLIES: "Supplies", CLEANING: "Cleaning / laundry", UTILITIES: "Water, electricity, internet", OTHER: "Other" },
     payer: { SIGMA: "Paid by Sigma", OWNER: "Paid by the owner" },
@@ -3743,4 +3751,5 @@ export const en: StaffMessages = {
     },
   },
   syndic: syndicEn,
+  resident: residentEn,
 };

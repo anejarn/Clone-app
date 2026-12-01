@@ -11,6 +11,7 @@ import { errorResponse, handle } from "@/lib/server/http";
 import { runAsSystem } from "@/lib/server/rls";
 import { fileStorage } from "@/lib/storage";
 import { STORAGE_KEY_RE } from "@/lib/storage/types";
+import { residentFileAccess } from "@/lib/server/resident/files";
 
 /**
  * GET /media/<key> → an uploaded file of the local store (lib/storage/local.ts). Only keys recorded on a photo are
@@ -20,7 +21,8 @@ import { STORAGE_KEY_RE } from "@/lib/storage/types";
  * (associés of its organization, the agent who reported it or is assigned to it), a welcome guide's photo (guides/…)
  * only to the associés of its organization, a conciergerie service's photo (services/…) only to the staff of its
  * organization (guests get it through their link: /guide/<token>/services/<id>), an inspection's photo (inspections/…,
- * Lot 11: reference or inspector's) only to the staff of its organization, never cached. Everything else is
+ * Lot 11: reference or inspector's) and a resident's request photo (residents/…, V2-6; the resident and the partner
+ * get theirs through their portals) only to the staff of its organization, never cached. Everything else is
  * 404, so the answer never tells whether a draft, a task or a ticket exists.
  */
 export const GET = handle(async (request: Request, ctx: RouteContext<"/media/[...key]">) => {
@@ -71,6 +73,10 @@ async function mediaAccess(key: string): Promise<MediaAccess | null> {
     // Lot 11: reference photos of the rooms and the inspectors' photos, to the organization's staff.
     const inspection = await inspectionPhotoAccess(key);
     access = inspection && { organizationId: inspection.organizationId, published: false };
+  } else if (key.startsWith("residents/")) {
+    // V2-6: photos of residents' requests (the resident's, the partner's), to the organization's staff.
+    const file = await residentFileAccess(key);
+    access = file && { organizationId: file.organizationId, published: false };
   } else if (key.startsWith("services/")) {
     const service = await servicePhotoAccess(key);
     access = service && { organizationId: service.organizationId, published: false };

@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { coownerMessages, type CoownerMessages } from "@/lib/i18n/coowner";
+import { coownerMessages, fill, type CoownerMessages } from "@/lib/i18n/coowner";
 import type { FormState } from "@/lib/quality/form-state";
 import { requireCoownerAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
@@ -11,6 +11,8 @@ import { coownerLocale } from "@/lib/server/syndic/context";
 import { viewerOf } from "@/lib/server/syndic/coowner";
 import { commentTicketAsCoowner, createTicketAsCoowner, TICKET_AREAS } from "@/lib/server/syndic/tickets";
 import type { CoproTicketArea, CoproVoteChoice } from "@/lib/generated/prisma/enums";
+import { subscribePlan, endPlanAsResident } from "@/lib/server/resident/plans";
+import { acceptQuote, cancelAsResident, createRequestAsResident, declineQuote } from "@/lib/server/resident/requests";
 
 /**
  * The copropriétaires' portal actions (V2-5): report a ticket, comment one, vote. Each checks again that the caller is a
@@ -83,4 +85,122 @@ export async function voteAction(coproprieteId: string, resolutionId: string, lo
   }
   refresh();
   return { message: t.assemblies.voted, saved: (prev.saved ?? 0) + 1 };
+}
+
+// ---------- V2-6: services aux résidents ----------
+
+/** The residents' services errors, in the resident's language (lib/i18n/coowner services.errors). */
+function serviceFailure(e: unknown, t: CoownerMessages, leadHours = 24): FormState {
+  if (!(e instanceof AppError)) throw e;
+  const s = t.services.errors;
+  const map: Record<string, string> = {
+    INVALID_LOT: s.lot,
+    INVALID_OFFER: s.offer,
+    INVALID_DAY: s.day,
+    INVALID_SLOT: s.slot,
+    TOO_SOON: fill(s.lead, { hours: leadHours }),
+    INVALID_QUANTITY: s.quantity,
+    QUOTE_EXPIRED: s.quoteExpired,
+    TOO_LATE: s.cannotCancel,
+    ALREADY_PLAN: s.alreadyPlan,
+    REQUEST_STATE: s.state,
+  };
+  if (map[e.code]) return { error: map[e.code] };
+  if (e.code === "INVALID_FIELD" && /Objet/.test(e.message)) return { error: s.subject };
+  if (e.code === "INVALID_FIELD" && /problème/.test(e.message)) return { error: s.description };
+  return failure(e, t);
+}
+
+export async function requestServiceAction(coproprieteId: string, kind: "MAINTENANCE" | "GAS" | "CLEANING", prev: FormState, form: FormData): Promise<FormState> {
+  const locale = await coownerLocale();
+  const t = coownerMessages(locale);
+  let lead = 24;
+  try {
+    const access = await requireCoownerAction();
+    if (!okId(coproprieteId) || !["MAINTENANCE", "GAS", "CLEANING"].includes(kind)) return { error: t.errors.notFound };
+    const lotId = String(form.get("lotId") ?? "");
+    const offerId = String(form.get("offerId") ?? "");
+    if (!okId(lotId)) return { error: t.services.errors.lot };
+    if (!okId(offerId)) return { error: t.services.errors.offer };
+    const slotRaw = String(form.get("slot") ?? "");
+    const qtyRaw = String(form.get("quantity") ?? "1");
+    lead = Number(form.get("lead") ?? 24) || 24;
+    await createRequestAsResident(
+      access,
+      viewerOf(access),
+      coproprieteId,
+      {
+        kind,
+        lotId,
+        offerId,
+        subject: String(form.get("subject") ?? ""),
+        description: String(form.get("description") ?? ""),
+        quantity: /^\d{1,2}$/.test(qtyRaw) ? Number(qtyRaw) : NaN,
+        day: String(form.get("day") ?? ""),
+        slot: /^\d$/.test(slotRaw) ? Number(slotRaw) : NaN,
+      },
+      kind === "MAINTENANCE" ? await photos(form) : [],
+      locale,
+    );
+  } catch (e) {
+    return serviceFailure(e, t, lead);
+  }
+  refresh();
+  return { message: kind === "MAINTENANCE" ? t.services.maintenance.created : kind === "GAS" ? t.services.gas.created : t.services.cleaning.created, saved: (prev.saved ?? 0) + 1 };
+}
+
+export async function answerQuoteAction(coproprieteId: string, requestId: string, quoteId: string, accept: boolean, prev: FormState): Promise<FormState> {
+  const t = coownerMessages(await coownerLocale());
+  try {
+    const access = await requireCoownerAction();
+    if (!okId(coproprieteId) || !okId(requestId) || !okId(quoteId)) return { error: t.errors.notFound };
+    await (accept ? acceptQuote : declineQuote)(access, viewerOf(access), coproprieteId, requestId, quoteId);
+  } catch (e) {
+    return serviceFailure(e, t);
+  }
+  refresh();
+  return { message: accept ? t.services.detail.accepted : t.services.detail.declined, saved: (prev.saved ?? 0) + 1 };
+}
+
+export async function cancelServiceAction(coproprieteId: string, requestId: string, prev: FormState): Promise<FormState> {
+  const t = coownerMessages(await coownerLocale());
+  try {
+    const access = await requireCoownerAction();
+    if (!okId(coproprieteId) || !okId(requestId)) return { error: t.errors.notFound };
+    await cancelAsResident(access, viewerOf(access), coproprieteId, requestId);
+  } catch (e) {
+    return serviceFailure(e, t);
+  }
+  refresh();
+  return { message: t.services.detail.cancelled, saved: (prev.saved ?? 0) + 1 };
+}
+
+export async function subscribePlanAction(coproprieteId: string, prev: FormState, form: FormData): Promise<FormState> {
+  const t = coownerMessages(await coownerLocale());
+  try {
+    const access = await requireCoownerAction();
+    const lotId = String(form.get("lotId") ?? "");
+    const offerId = String(form.get("offerId") ?? "");
+    if (!okId(coproprieteId)) return { error: t.errors.notFound };
+    if (!okId(lotId)) return { error: t.services.errors.lot };
+    if (!okId(offerId)) return { error: t.services.errors.offer };
+    await subscribePlan(access, viewerOf(access), coproprieteId, { lotId, offerId, notes: String(form.get("notes") ?? "") });
+  } catch (e) {
+    return serviceFailure(e, t);
+  }
+  refresh();
+  return { message: t.services.monitoring.subscribed, saved: (prev.saved ?? 0) + 1 };
+}
+
+export async function endPlanAction(coproprieteId: string, planId: string, prev: FormState): Promise<FormState> {
+  const t = coownerMessages(await coownerLocale());
+  try {
+    const access = await requireCoownerAction();
+    if (!okId(coproprieteId) || !okId(planId)) return { error: t.errors.notFound };
+    await endPlanAsResident(access, viewerOf(access), coproprieteId, planId);
+  } catch (e) {
+    return serviceFailure(e, t);
+  }
+  refresh();
+  return { message: t.services.monitoring.ended, saved: (prev.saved ?? 0) + 1 };
 }

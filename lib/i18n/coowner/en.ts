@@ -1,11 +1,12 @@
 import type { CoownerMessages } from ".";
+import { servicesEn } from "./services/en";
 
 /** Co-owners' portal texts in English (V2-5): same keys as fr.ts. */
 export const en: CoownerMessages = {
   brand: "Co-owner space",
   language: "Language",
   signOut: "Sign out",
-  nav: { label: "Co-owner space", dashboard: "Dashboard", account: "My account", expenses: "Expenses", tickets: "Tickets", assemblies: "Meetings", security: "Security" },
+  nav: { label: "Co-owner space", dashboard: "Dashboard", account: "My account", expenses: "Expenses", tickets: "Tickets", assemblies: "Meetings", services: "Services", security: "Security" },
   switcher: "Switch building",
   home: {
     title: "My buildings",
@@ -153,6 +154,7 @@ export const en: CoownerMessages = {
     noQuorum: "Quorum not reached",
     tally: "For: {for} · against: {against} · abstain: {abstain} shares (out of {total})",
   },
+  services: servicesEn,
   security: {
     title: "Account security",
     intro: "Two-factor authentication protects your space: besides your password, a 6-digit code from your phone.",

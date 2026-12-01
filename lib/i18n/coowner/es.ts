@@ -1,11 +1,12 @@
 import type { CoownerMessages } from ".";
+import { servicesEs } from "./services/es";
 
 /** Portal de copropietarios en español (V2-5): mismas claves que fr.ts. */
 export const es: CoownerMessages = {
   brand: "Espacio de copropietario",
   language: "Idioma",
   signOut: "Cerrar sesión",
-  nav: { label: "Espacio de copropietario", dashboard: "Panel", account: "Mi cuenta", expenses: "Gastos", tickets: "Incidencias", assemblies: "Juntas", security: "Seguridad" },
+  nav: { label: "Espacio de copropietario", dashboard: "Panel", account: "Mi cuenta", expenses: "Gastos", tickets: "Incidencias", assemblies: "Juntas", services: "Servicios", security: "Seguridad" },
   switcher: "Cambiar de comunidad",
   home: {
     title: "Mis comunidades",
@@ -153,6 +154,7 @@ export const es: CoownerMessages = {
     noQuorum: "Quórum no alcanzado",
     tally: "A favor: {for} · en contra: {against} · abstención: {abstain} milésimas (de {total})",
   },
+  services: servicesEs,
   security: {
     title: "Seguridad de la cuenta",
     intro: "La autenticación en dos pasos protege su espacio: además de la contraseña, un código de 6 cifras de su teléfono.",

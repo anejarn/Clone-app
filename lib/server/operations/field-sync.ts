@@ -5,6 +5,7 @@ import { fileStorage } from "@/lib/storage";
 import type { Authorized } from "../authz";
 import { db } from "../db";
 import { AppError } from "../errors";
+import { notifyResidentTaskDone } from "../resident/notify";
 import { completeLocked, insertTaskPhotoLocked, lockTask, setFieldNotesLocked, setItemCheckedLocked, startLocked, storeTaskPhotoFile, type Locked } from "./tasks";
 
 /**
@@ -109,6 +110,8 @@ export async function applyFieldOp(actor: Authorized, op: FieldOp, photo?: Uint8
           return completeLocked(tx, actor, t, true);
       }
     });
+    // V2-6: a resident's task finished offline: the resident is told once it is committed.
+    if (op.kind === "complete") await notifyResidentTaskDone(actor.organizationId, op.taskId);
     return { opId: op.opId, outcome: "APPLIED", replayed: false };
   } catch (e) {
     if (key) await fileStorage().delete(key).catch(() => {});

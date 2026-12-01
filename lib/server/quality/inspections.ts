@@ -208,7 +208,7 @@ export async function drawSpotCheck(actor: Authorized, random: number = Math.ran
   if (!isAdmin(actor)) throw new AppError(403, "FORBIDDEN", "Accès refusé.");
   const { organizationId } = actor;
   const since = new Date(now.getTime() - SPOT_CHECK_DAYS * 86_400_000);
-  const cleaned = await db.task.findMany({ where: { organizationId, type: "CLEANING", status: "DONE", completedAt: { gte: since }, listing: { inspectionRooms: { some: {} } } }, select: { listingId: true }, distinct: ["listingId"] });
+  const cleaned = (await db.task.findMany({ where: { organizationId, type: "CLEANING", status: "DONE", completedAt: { gte: since }, listing: { inspectionRooms: { some: {} } } }, select: { listingId: true }, distinct: ["listingId"] })).flatMap((c) => (c.listingId ? [{ listingId: c.listingId }] : []));
   if (!cleaned.length) throw new AppError(409, "NOTHING_TO_DRAW", `Aucun bien avec des pièces décrites n'a été nettoyé ces ${SPOT_CHECK_DAYS} derniers jours.`);
   const last = await db.inspection.groupBy({ by: ["listingId"], where: { organizationId, listingId: { in: cleaned.map((c) => c.listingId) } }, _max: { startedAt: true } });
   const at = new Map(last.map((l) => [l.listingId, l._max.startedAt?.toISOString() ?? null]));

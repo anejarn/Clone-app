@@ -28,7 +28,9 @@ pointe vers un lot, un copropriétaire, une clé ou une résolution d'une autre 
 | `copro_assemblies`, `copro_resolutions`, `copro_votes` | assemblées, résolutions (clé, majorité, seuils), votes **immuables** (déclencheur `copro_votes_immutable`) |
 
 **Comptabilité séparée** : aucune de ces tables n'est lue par les finances de l'organisation (journal
-`financial_entries`, relevés propriétaires, tableau de bord). Les montants sont des centimes de dirham entiers.
+`financial_entries`, relevés propriétaires, tableau de bord). Les montants sont des centimes de dirham entiers. Inversement, les **services aux résidents** (V2-6 : maintenance privative, gaz, ménage, suivi à distance) sont facturés
+par l'organisation au résident et comptabilisés dans son journal (`RESIDENT_SERVICE`) : ils n'écrivent jamais dans ces
+tables (`docs/architecture.md`, V2-6).
 
 **Rôle `COOWNER`** : un compte copropriétaire appartient à une organisation et peut être lié à plusieurs copropriétaires
 (un par copropriété). Il est créé par une invitation depuis la copropriété (Syndic → Copropriétaires → « Donner accès »),
