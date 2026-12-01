@@ -722,7 +722,7 @@ describe("the members list is paginated", () => {
     expect(p2.rows).toHaveLength(5);
     const all = [...p1.rows, ...p2.rows];
     expect(new Set(all.map((u) => u.id)).size).toBe(55);
-    const rank = { ADMIN: 0, AGENT: 1, OWNER: 2, GUEST: 3, PARTNER: 4 } as const;
+    const rank = { ADMIN: 0, AGENT: 1, OWNER: 2, GUEST: 3, PARTNER: 4, COOWNER: 5 } as const;
     for (let i = 1; i < all.length; i++) {
       const a = all[i - 1];
       const b = all[i];

@@ -197,11 +197,15 @@ export async function changeUserRole(actor: Authorized, userId: string, role: Ro
   const { organizationId } = actor;
   // V2-2: a partner's account is made by an invitation from the partner's page (it names the partner), never here.
   if (role === "PARTNER") throw new AppError(422, "PARTNER_ROLE", "Un accès partenaire s'ouvre par une invitation depuis la fiche du partenaire (Conciergerie → Partenaires).");
+  // V2-5: a copropriétaire's account likewise, from the copropriété's page (it names the copropriétaire).
+  if (role === "COOWNER") throw new AppError(422, "COOWNER_ROLE", "Un accès copropriétaire s'ouvre par une invitation depuis la copropriété (Syndic → Copropriétaires).");
   return db.$transaction(async (tx) => {
     await lockMembers(tx, organizationId);
     const target = await findTarget(tx, organizationId, userId);
     if (target.role === role) return { changed: false, self: target.id === actor.user.id };
     await assertRoleChangeAllowed(tx, target, role);
+    // A copropriétaire's account given another role leaves its copropriétés (copro_owners_user_check).
+    if (target.role === "COOWNER") await tx.coproOwner.updateMany({ where: { userId: target.id, organizationId }, data: { userId: null } });
     // A partner's account given another role leaves its partner (users_partner_check).
     await tx.user.update({ where: { id: target.id }, data: { role, ...(target.role === "PARTNER" && { partnerId: null }) } });
     // Field tasks are for ADMIN and AGENT only (tasks_assignee_check): an owner or guest gives theirs back.
@@ -344,6 +348,14 @@ export interface PartnerInviteInput {
   partnerId: string;
 }
 
+/** V2-5: an invitation to the copropriétaires' portal, made from a copropriété's page for one of its copropriétaires. */
+export interface CoownerInviteInput {
+  email: string;
+  phone: string | null;
+  role: "COOWNER";
+  coproOwnerId: string;
+}
+
 export interface IssuedInvitation {
   id: string;
   email: string;
@@ -359,14 +371,16 @@ export interface IssuedInvitation {
  * or has an invitation still pending (resend or revoke it). An expired open invitation for the same address is
  * renewed. Accounts outside the organization are not revealed: the check happens at acceptance.
  */
-export async function createInvitation(actor: Authorized, input: InviteInput | PartnerInviteInput, now = new Date()): Promise<IssuedInvitation> {
+export async function createInvitation(actor: Authorized, input: InviteInput | PartnerInviteInput | CoownerInviteInput, now = new Date()): Promise<IssuedInvitation> {
   const { organizationId } = actor;
   const token = generateInvitationToken();
   const partnerId = input.role === "PARTNER" ? input.partnerId : null;
+  const coproOwnerId = input.role === "COOWNER" ? input.coproOwnerId : null;
   const data = {
     role: input.role,
     phone: input.phone,
     partnerId,
+    coproOwnerId,
     tokenHash: hashInvitationToken(token),
     expiresAt: invitationExpiry(now),
     invitedById: actor.user.id,
@@ -378,6 +392,12 @@ export async function createInvitation(actor: Authorized, input: InviteInput | P
       const partner = await tx.partner.findFirst({ where: { id: partnerId, organizationId }, select: { active: true } });
       if (!partner) throw new AppError(404, "NOT_FOUND", "Partenaire introuvable.");
       if (!partner.active) throw new AppError(409, "PARTNER_INACTIVE", "Ce partenaire est désactivé : réactivez-le avant de l'inviter.");
+    }
+    if (coproOwnerId) {
+      // V2-5: a copropriétaire of the organization not linked to an account yet.
+      const owner = await tx.coproOwner.findFirst({ where: { id: coproOwnerId, organizationId }, select: { userId: true } });
+      if (!owner) throw new AppError(404, "NOT_FOUND", "Copropriétaire introuvable.");
+      if (owner.userId) throw new AppError(409, "COOWNER_LINKED", "Ce copropriétaire a déjà un accès à son espace.");
     }
     const member = await tx.user.findFirst({
       where: { email: input.email, organizationId },
@@ -413,7 +433,7 @@ export async function createInvitation(actor: Authorized, input: InviteInput | P
       action: "invitation.created",
       targetType: "invitation",
       targetId: row.id,
-      details: { email: row.email, role: row.role, ...(partnerId && { partnerId }) },
+      details: { email: row.email, role: row.role, ...(partnerId && { partnerId }), ...(coproOwnerId && { coproOwnerId }) },
     });
     return row;
   });

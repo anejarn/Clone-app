@@ -1,3 +1,4 @@
+import { syndicEn } from "./syndic/en";
 import type { StaffMessages } from ".";
 
 /** Back-office texts in English (same keys as fr.ts). */
@@ -5,6 +6,13 @@ export const en: StaffMessages = {
   meta: { title: "Team space", titleTemplate: "%s · Sigma team space" },
   /** Browser-tab titles, keyed by the French title (lib/server/staff-metadata.ts). */
   titles: {
+    "Syndic": "Co-ownership management",
+    "Copropriété": "Co-ownership",
+    "Tickets des parties communes": "Common-area tickets",
+    "Ticket de partie commune": "Common-area ticket",
+    "Assemblée générale": "General meeting",
+    "Appel de charges": "Service charge demand",
+    "Compte copropriétaire": "Co-owner account",
     "Avis": "Reviews",
     "Biens": "Properties",
     "Calendrier des prix": "Price calendar",
@@ -111,6 +119,8 @@ export const en: StaffMessages = {
     "/admin/avis": "Reviews",
     "/admin/voyageurs-signales": "Flagged guests",
     "/admin/finances": "Finances",
+    "/admin/syndic": "Co-ownership management",
+    "/admin/syndic/tickets": "Common areas",
     "/admin/utilisateurs": "Users",
     "/admin/parametres": "Settings",
     "/admin/securite": "Account security",
@@ -2542,7 +2552,7 @@ export const en: StaffMessages = {
     system: "System",
     anAccount: "an account",
     stay: "{from} to {to}",
-    roles: { ADMIN: "Partner (admin)", AGENT: "Field agent", OWNER: "Owner", GUEST: "Guest", PARTNER: "Service partner" },
+    roles: { ADMIN: "Partner (admin)", AGENT: "Field agent", OWNER: "Owner", GUEST: "Guest", PARTNER: "Service partner", COOWNER: "Co-owner" },
     direct: "direct",
     shortStay: " (stay shorter than the minimum, accepted)",
     offline: " (change made offline)",
@@ -3732,4 +3742,5 @@ export const en: StaffMessages = {
       summaryWritten: "Today's summary written.",
     },
   },
+  syndic: syndicEn,
 };

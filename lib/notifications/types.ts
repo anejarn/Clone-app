@@ -10,6 +10,8 @@ export interface Notification {
   text: string;
   /** Preferred channels, in order; a notifier uses the first it supports and has an address for. */
   channels?: readonly Channel[];
+  /** Files sent with an e-mail (V2-5: the convocation PDF of an assemblée générale). Ignored by other channels. */
+  attachments?: readonly { name: string; contentType: string; bytes: Uint8Array }[];
 }
 
 export interface DeliveryResult {

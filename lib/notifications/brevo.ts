@@ -34,6 +34,7 @@ export class BrevoNotifier implements Notifier {
       subject: n.subject,
       textContent: n.text,
       tags: [n.kind.slice(0, 50)],
+      ...(n.attachments?.length && { attachment: n.attachments.map((a) => ({ name: a.name, content: Buffer.from(a.bytes).toString("base64") })) }),
     };
     const f = this.config.fetch ?? (fetch as unknown as FetchLike);
     try {

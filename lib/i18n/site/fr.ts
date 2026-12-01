@@ -152,6 +152,7 @@ export const fr = {
       homeTeam: "Espace équipe",
       homeOwner: "Mon espace propriétaire",
       homePartner: "Mon espace partenaire",
+      homeCoowner: "Mon espace copropriétaire",
       homeTrips: "Mes séjours",
       signOut: "Déconnexion",
       twoFactorTitle: "Double authentification",

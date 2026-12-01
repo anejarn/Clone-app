@@ -11,6 +11,7 @@ const ROLE_TONE: Record<Role, string> = {
   OWNER: "border border-line bg-white text-ink",
   GUEST: "bg-surface-3 text-ink-muted",
   PARTNER: "border border-brand bg-white text-brand-strong",
+  COOWNER: "border border-ink-faint bg-white text-ink",
 };
 
 /** The role (French unless the page passes the member's `label`). */

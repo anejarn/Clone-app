@@ -27,7 +27,7 @@ export const metadata: Metadata = {
  */
 const LOCALES = GUEST_LOCALES.join("|");
 const RTL = GUEST_LOCALES.filter((l) => RTL_LANGUAGES.has(l)).join("|");
-const DOCUMENT_LANG_SCRIPT = `(function(){try{var p=location.pathname,m=p.match(/^\\/(${LOCALES})(\\/|$)/),l=m?m[1]:null;if(!l&&!/^\\/(admin|proprietaire|partenaire|guide|invitation|etat)(\\/|$)/.test(p)){var c=document.cookie.match(/(?:^|; )${GUEST_LOCALE_COOKIE}=(${LOCALES})(?:;|$)/);l=c?c[1]:null}if(l){var d=document.documentElement;d.lang=l;d.dir=/^(${RTL})$/.test(l)?"rtl":"ltr"}}catch(e){}})();`;
+const DOCUMENT_LANG_SCRIPT = `(function(){try{var p=location.pathname,m=p.match(/^\\/(${LOCALES})(\\/|$)/),l=m?m[1]:null;if(!l&&!/^\\/(admin|proprietaire|partenaire|copropriete|guide|invitation|etat)(\\/|$)/.test(p)){var c=document.cookie.match(/(?:^|; )${GUEST_LOCALE_COOKIE}=(${LOCALES})(?:;|$)/);l=c?c[1]:null}if(l){var d=document.documentElement;d.lang=l;d.dir=/^(${RTL})$/.test(l)?"rtl":"ltr"}}catch(e){}})();`;
 
 /** The cookie notice in every guest language: it is rendered by this static layout, which doesn't know the page's. */
 const COOKIE_NOTICES = Object.fromEntries(GUEST_LOCALES.map((l) => [l, siteMessages(l).ui.cookies])) as Record<GuestLocale, ReturnType<typeof siteMessages>["ui"]["cookies"]>;

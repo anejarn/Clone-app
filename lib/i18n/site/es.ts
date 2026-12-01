@@ -145,6 +145,7 @@ export const es: SiteMessages = {
       homeTeam: "Espacio del equipo",
       homeOwner: "Mi espacio de propietario",
       homePartner: "Mi espacio de socio",
+      homeCoowner: "Mi espacio de copropietario",
       homeTrips: "Mis estancias",
       signOut: "Cerrar sesión",
       twoFactorTitle: "Autenticación en dos pasos",

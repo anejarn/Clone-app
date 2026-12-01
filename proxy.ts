@@ -18,7 +18,7 @@ import { clientKey } from "@/lib/server/rate-limit";
  *   (cookie, set only by the language selector), else Accept-Language, else French. The private guest pages
  *   (account, favourites, booking request, sign-in) answer with or without a prefix and are never indexed.
  *   /{locale}/<anything else> is a 404. No cookie is ever set here.
- * - /admin, /proprietaire (owner portal, Lot 6b) and /partenaire (partner portal, V2-2): first, optimistic gate: a request without a session cookie is sent to the login page
+ * - /admin, /proprietaire (owner portal, Lot 6b), /partenaire (partner portal, V2-2) and /copropriete (copropriétaires, V2-5): first, optimistic gate: a request without a session cookie is sent to the login page
  *   (HTTP 307). It only looks at the cookie's presence; the real checks (valid session, role, organization, double
  *   authentification) run in every page, action and API handler (lib/server/authz.ts), so a forged or stale cookie
  *   gets no further than here.
@@ -94,9 +94,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL(NOT_FOUND, request.url));
   }
   // Private guest pages: nothing to check here.
-  if (!path.startsWith("/admin") && !path.startsWith("/proprietaire") && !path.startsWith("/partenaire")) return next();
+  if (!path.startsWith("/admin") && !path.startsWith("/proprietaire") && !path.startsWith("/partenaire") && !path.startsWith("/copropriete")) return next();
   // The language switch of the owner and partner portals only sets a cookie: open to all, like the login page.
-  if (path === "/proprietaire/langue" || path === "/partenaire/langue") return next();
+  if (path === "/proprietaire/langue" || path === "/partenaire/langue" || path === "/copropriete/langue") return next();
   if (getSessionCookie(request)) return next();
   const login = new URL("/login", request.url);
   login.searchParams.set("next", request.nextUrl.pathname);
@@ -127,6 +127,8 @@ export const config = {
     "/proprietaire/:path*",
     "/partenaire",
     "/partenaire/:path*",
+    "/copropriete",
+    "/copropriete/:path*",
     "/guide/:token",
     "/guide/:token/enregistrement",
   ],
