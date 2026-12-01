@@ -137,13 +137,14 @@ const bookingSelect = {
   externalRef: true,
   totalCents: true,
   cleaningFeeCents: true,
+  discountCents: true,
   platformAmountCents: true,
   platformCurrency: true,
   platformAmountKind: true,
   touristTax: { select: { totalCents: true, lines: true } },
   finance: true,
   listing: { select: { ownerId: true, managementType: true, commissionBps: true, cleaningFeeBeneficiary: true, mandates: { where: { status: { not: "TERMINATED" } }, select: { introCommissionBps: true, introEndsOn: true }, take: 1 } } },
-  organization: { select: { financeCleaningBeneficiary: true, financeCommissionBase: true, financeAllocation: true, platformFeeBps: true } },
+  organization: { select: { financeCleaningBeneficiary: true, financeCommissionBase: true, financePromoBase: true, financeAllocation: true, platformFeeBps: true } },
 } satisfies Prisma.BookingSelect;
 
 type BookingRow = Prisma.BookingGetPayload<{ select: typeof bookingSelect }>;
@@ -164,6 +165,7 @@ export function currentTerms(b: Pick<BookingRow, "source" | "listing" | "organiz
     commissionBps: sublease ? 0 : b.listing.commissionBps,
     cleaningBeneficiary: sublease ? "SIGMA" : (b.listing.cleaningFeeBeneficiary ?? b.organization.financeCleaningBeneficiary),
     commissionBase: b.organization.financeCommissionBase,
+    promoBase: b.organization.financePromoBase,
     allocation: b.organization.financeAllocation,
     platformFeeBps: platformFeeBpsFor(b.source, b.organization.platformFeeBps),
     intro: introOf(b.listing.mandates[0], b.listing.managementType),
@@ -204,7 +206,7 @@ export async function syncBookingFinance(client: Client, bookingId: string, opts
     const existing = b.finance;
     const keep = existing && !opts.reapplyTerms;
     const terms: SplitTerms = keep
-      ? { managementType: existing.managementType, commissionBps: existing.commissionBps, cleaningBeneficiary: existing.cleaningBeneficiary, commissionBase: existing.commissionBase, allocation: existing.allocation, platformFeeBps: existing.platformFeeBps, intro: introOf(existing, existing.managementType) }
+      ? { managementType: existing.managementType, commissionBps: existing.commissionBps, cleaningBeneficiary: existing.cleaningBeneficiary, commissionBase: existing.commissionBase, promoBase: existing.promoBase, allocation: existing.allocation, platformFeeBps: existing.platformFeeBps, intro: introOf(existing, existing.managementType) }
       : currentTerms(b);
     const ownerId = keep ? existing.ownerId : b.listing.ownerId;
     const overrides = { grossCents: existing?.grossOverrideCents ?? null, platformFeeCents: existing?.platformFeeOverrideCents ?? null, fxRateMicros: existing?.fxRateMicros ?? null };
@@ -217,6 +219,7 @@ export async function syncBookingFinance(client: Client, bookingId: string, opts
         checkOut: isoDay(b.checkOut),
         totalCents: b.totalCents,
         cleaningFeeCents: b.cleaningFeeCents,
+        discountCents: b.discountCents,
         platformAmount: b.platformAmountCents !== null && b.platformCurrency && b.platformAmountKind ? { cents: b.platformAmountCents, currency: b.platformCurrency, kind: b.platformAmountKind } : null,
       },
       terms,
@@ -258,6 +261,7 @@ export async function syncBookingFinance(client: Client, bookingId: string, opts
           commissionBps: existing.commissionBps,
           cleaningBeneficiary: existing.cleaningBeneficiary,
           commissionBase: existing.commissionBase,
+          promoBase: existing.promoBase,
           allocation: existing.allocation,
           platformFeeBps: existing.platformFeeBps,
           introCommissionBps: existing.introCommissionBps,
@@ -332,7 +336,7 @@ export async function syncResidentFinance(tx: Tx, requestId: string, actorId: st
   await lockForPosting(tx, head.organizationId, `resident:${requestId}`);
   const r = await tx.residentRequest.findUniqueOrThrow({
     where: { id: requestId },
-    select: { id: true, organizationId: true, status: true, serviceDate: true, doneAt: true, marginCents: true, costTotalCents: true, title: true, lot: { select: { number: true } }, copropriete: { select: { name: true } } },
+    select: { id: true, organizationId: true, status: true, serviceDate: true, doneAt: true, marginCents: true, costTotalCents: true, title: true, lot: { select: { number: true } }, copropriete: { select: { name: true } }, listing: { select: { title: true } } },
   });
   const desired = new Map<PostingKey, number>();
   if (r.status === "DONE" && r.marginCents !== null && r.costTotalCents !== null) {
@@ -349,7 +353,8 @@ export async function syncResidentFinance(tx: Tx, requestId: string, actorId: st
     desired,
     party: { listingId: null, ownerId: null },
     refs: { residentRequestId: r.id },
-    describe: () => `Service résident : ${r.title}${day} · ${r.copropriete.name}, lot ${r.lot.number}`.slice(0, 500),
+    // A lot of a copropriété, or (V2 completion) a home managed for its owner.
+    describe: () => `Service résident : ${r.title}${day} · ${r.copropriete && r.lot ? `${r.copropriete.name}, lot ${r.lot.number}` : (r.listing?.title ?? "")}`.slice(0, 500),
   });
 }
 

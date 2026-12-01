@@ -9,6 +9,7 @@ import { requireAdminPage } from "@/lib/server/authz";
 import { staffCopro } from "@/lib/server/syndic/staff-context";
 import { staffTitle } from "@/lib/server/staff-metadata";
 import { bpsText } from "@/lib/syndic/votes";
+import { DOC_LOCALES } from "@/lib/i18n/documents";
 import { giveAccessAction, saveOwnerAction, setCouncilAction } from "../../actions";
 
 export const generateMetadata = staffTitle("Copropriété");
@@ -25,7 +26,7 @@ export default function Page(props: PageProps<"/admin/syndic/[id]/coproprietaire
   );
 }
 
-function OwnerFields({ o, l, prefix }: { o: { name: string; email: string | null; phone: string | null } | null; l: Awaited<ReturnType<typeof staffCopro>>["t"]["owners"]; prefix: string }) {
+function OwnerFields({ o, l, prefix }: { o: { name: string; email: string | null; phone: string | null; locale: string } | null; l: Awaited<ReturnType<typeof staffCopro>>["t"]["owners"]; prefix: string }) {
   return (
     <>
       <div>
@@ -46,6 +47,19 @@ function OwnerFields({ o, l, prefix }: { o: { name: string; email: string | null
         </label>
         <input id={`${prefix}-phone`} name="phone" maxLength={30} defaultValue={o?.phone ?? ""} className={fieldClass} />
       </div>
+      <div>
+        <label htmlFor={`${prefix}-locale`} className={labelClass}>
+          {l.locale}
+        </label>
+        <select id={`${prefix}-locale`} name="locale" defaultValue={o?.locale ?? "fr"} className={fieldClass}>
+          {DOC_LOCALES.map((x) => (
+            <option key={x} value={x}>
+              {l.localeName[x]}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-micro text-ink-muted">{l.localeHelp}</p>
+      </div>
     </>
   );
 }
@@ -58,6 +72,9 @@ async function Content({ params }: PageProps<"/admin/syndic/[id]/coproprietaires
   return (
     <AdminPage title={copro.name} locale={locale}>
       <SyndicTabs coproId={id} active="owners" t={t} />
+      <p className="mb-4 rounded-sm border border-line bg-surface-2 p-3 text-caption text-ink-muted" data-testid="syndic-one-role">
+        {l.oneRole}
+      </p>
       {s.owners.length === 0 ? (
         <p className={`${box} mb-4`}>{l.none}</p>
       ) : (

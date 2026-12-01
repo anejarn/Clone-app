@@ -98,6 +98,8 @@ async function main() {
     prisma.payment.deleteMany(),
     prisma.bookingPaymentPlan.deleteMany(),
     prisma.paymentSettings.deleteMany(),
+    // V2-6 (owners): the services asked by owners of managed homes name a home and an owner, not a copropriété.
+    prisma.residentRequest.deleteMany({ where: { listingId: { not: null } } }),
     // V2-5: the copropriétés (votes are immutable too: same setting); everything under them goes with them.
     prisma.copropriete.deleteMany(),
     // V2-6: residents' requests, plans, devis and photos went with their copropriété; the catalogue goes now.
@@ -334,7 +336,8 @@ async function main() {
  * (two COOWNER accounts, the first on the conseil syndical), this year's budget voted and its first provisional call
  * issued on the first day of the year (due 30 days later) — computed with lib/syndic/allocation.ts like the app —, payments (full, partial,
  * none: one copropriétaire overdue, with a first reminder), supplier invoices, a common-area ticket in progress and an
- * assemblée générale convened in three weeks, vote open, three resolutions (quorum 10 %: a demo value).
+ * assemblée générale convened in three weeks, vote open, three resolutions (quorum 10 %: a demo value), and an
+ * extraordinary one a week later (one resolution) to try the proxies.
  */
 async function seedSyndic(organizationId: string, today: Date): Promise<{ lots: number }> {
   const c = DEMO_COPRO;
@@ -441,6 +444,15 @@ async function seedSyndic(organizationId: string, today: Date): Promise<{ lots: 
       { organizationId, assemblyId: ag.id, position: 2, title: "Remplacement de l'éclairage du parking par des LED", description: "Devis joint au dossier : 18 000 MAD, appel exceptionnel selon les charges générales.", keyId: general, majority: "ABSOLUTE", thresholdBps: 5000 },
       { organizationId, assemblyId: ag.id, position: 3, title: "Rénovation de la cabine de l'ascenseur du bâtiment A", description: "Travaux répartis selon la clé « Ascenseur bâtiment A ».", keyId: lift, majority: "DOUBLE", thresholdBps: 6667, headcountBps: 5000 },
     ],
+  });
+  // V2 completion: a second assembly, convened too (vote open), to try the proxies (pouvoirs): one resolution, in four
+  // weeks — the ordinary one stays the next assembly.
+  const extraAt = localInstant(day(28), 18 * 60 + 30, "Africa/Casablanca");
+  const extra = await prisma.coproAssembly.create({
+    data: { organizationId, coproprieteId: c.id, kind: "EXTRAORDINARY", title: `Assemblée générale extraordinaire ${year} (pouvoirs)`, scheduledAt: extraAt, place: "Salle commune du bâtiment A", status: "CONVENED", quorumBps: 1000, convenedAt: new Date(Date.now() - DAY), convenedById: "staff_amine", voteOpensAt: new Date(Date.now() - DAY), voteClosesAt: extraAt },
+  });
+  await prisma.coproResolution.create({
+    data: { organizationId, assemblyId: extra.id, position: 1, title: "Installation de bornes de recharge au parking", description: "Devis à l'étude ; chaque copropriétaire peut voter lui-même ou donner pouvoir à un autre copropriétaire.", keyId: general, majority: "SIMPLE" },
   });
   return { lots: c.lots.length };
 }

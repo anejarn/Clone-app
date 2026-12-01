@@ -6,6 +6,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ServiceCategory, ServicePricingModel, ServiceRequestStatus } from "@/lib/generated/prisma/enums";
 import { pickLocalized } from "@/lib/i18n/localized";
 import type { GuestLocale } from "@/lib/i18n/locales";
+import { residentReference } from "@/lib/resident/status";
 import { buildPartnerStatement, summarizeByMonth, totalDue, type PartnerMonthSummary, type PartnerStatement, type PartnerStatementRow } from "@/lib/partner/statement";
 import type { PartnerViewer } from "../authz";
 import { db } from "../db";
@@ -204,7 +205,11 @@ export async function completeRequest(v: PartnerViewer, id: string): Promise<voi
 
 // ---------- Statements ----------
 
-/** The partner's services carried out (DONE, with their price), for the statements; `month` narrows to one month. */
+/**
+ * The partner's services carried out (DONE, with their price), for the statements; `month` narrows to one month. The
+ * conciergerie's requests and the jobs done at residents' (V2-6: resident_requests of the partner, DONE — the partner's
+ * price is the job's cost; never the sale price or the margin).
+ */
 export async function statementRows(v: Pick<PartnerViewer, "organizationId" | "partnerId">, month?: string): Promise<PartnerStatementRow[]> {
   const window = month ? monthWindow(month) : null;
   const rows = await db.serviceRequest.findMany({
@@ -219,17 +224,44 @@ export async function statementRows(v: Pick<PartnerViewer, "organizationId" | "p
     orderBy: [{ serviceDate: "asc" }, { startMinutes: "asc" }, { id: "asc" }],
     take: 5000,
   });
-  return rows.map((r) => ({
-    id: r.id,
-    reference: requestReference(r.id),
-    serviceDate: iso(r.serviceDate),
-    startMinutes: r.startMinutes,
-    title: r.titleSnapshot,
-    persons: r.persons,
-    quantity: r.quantity,
-    partnerTotalCents: r.partnerTotalCents!,
-    partnerPaidAt: r.partnerPaidAt?.toISOString() ?? null,
-  }));
+  const jobs = await db.residentRequest.findMany({
+    where: {
+      organizationId: v.organizationId,
+      partnerId: v.partnerId,
+      status: "DONE",
+      costTotalCents: { not: null },
+      serviceDate: window ? { gte: new Date(`${window.from}T00:00:00Z`), lt: new Date(`${window.to}T00:00:00Z`) } : { not: null },
+    },
+    select: { id: true, serviceDate: true, startMinutes: true, title: true, quantity: true, costTotalCents: true, partnerPaidAt: true },
+    orderBy: [{ serviceDate: "asc" }, { startMinutes: "asc" }, { id: "asc" }],
+    take: 5000,
+  });
+  return [
+    ...rows.map((r) => ({
+      id: r.id,
+      reference: requestReference(r.id),
+      serviceDate: iso(r.serviceDate),
+      startMinutes: r.startMinutes,
+      title: r.titleSnapshot,
+      persons: r.persons,
+      quantity: r.quantity,
+      partnerTotalCents: r.partnerTotalCents!,
+      partnerPaidAt: r.partnerPaidAt?.toISOString() ?? null,
+      source: "CONCIERGE" as const,
+    })),
+    ...jobs.map((r) => ({
+      id: r.id,
+      reference: residentReference(r.id),
+      serviceDate: iso(r.serviceDate!),
+      startMinutes: r.startMinutes ?? 0,
+      title: r.title,
+      persons: 0,
+      quantity: r.quantity,
+      partnerTotalCents: r.costTotalCents!,
+      partnerPaidAt: r.partnerPaidAt?.toISOString() ?? null,
+      source: "RESIDENT" as const,
+    })),
+  ].sort((a, b) => a.serviceDate.localeCompare(b.serviceDate) || a.startMinutes - b.startMinutes || a.id.localeCompare(b.id));
 }
 
 /** Every month with services carried out (latest first), and the current month even when empty. */

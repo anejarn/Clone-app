@@ -3,6 +3,7 @@ import { invitationStatus, type InvitationStatus } from "@/lib/admin/users";
 import { canSeePartnerPrices, requestReference } from "@/lib/concierge/catalog";
 import { isMonth, monthWindow } from "@/lib/finance/months";
 import type { PartnerMonthSummary } from "@/lib/partner/statement";
+import { residentReference } from "@/lib/resident/status";
 import { recordAudit } from "../audit";
 import type { Authorized } from "../authz";
 import { db } from "../db";
@@ -91,7 +92,7 @@ export async function revokePartnerAccount(actor: Authorized, partnerId: string,
 
 /**
  * Marks paid every service of `month` the partner carried out and that is not paid yet (one audit entry each, with the
- * amount). Returns how many and the total. Nothing is posted to the journal (the partner's cost already is).
+ * amount) — the conciergerie's requests and the jobs done at residents' (V2-6). Returns how many and the total. Nothing is posted to the journal (the partner's cost already is).
  */
 export async function markPartnerMonthPaid(actor: Authorized, partnerId: string, month: string): Promise<{ count: number; totalCents: number }> {
   requireManager(actor);
@@ -119,6 +120,17 @@ export async function markPartnerMonthPaid(actor: Authorized, partnerId: string,
       });
       totalCents += r.partnerTotalCents;
     }
-    return { count: rows.length, totalCents };
+    const jobs = await tx.$queryRaw<{ id: string; costTotalCents: number }[]>`
+      SELECT "id", "costTotalCents" FROM "resident_requests"
+      WHERE "organizationId" = ${actor.organizationId} AND "partnerId" = ${partnerId} AND "status" = 'DONE'
+        AND "costTotalCents" IS NOT NULL AND "partnerPaidAt" IS NULL
+        AND "serviceDate" >= ${new Date(`${from}T00:00:00Z`)}::date AND "serviceDate" < ${new Date(`${to}T00:00:00Z`)}::date
+      ORDER BY "id" FOR UPDATE`;
+    for (const r of jobs) {
+      await tx.residentRequest.update({ where: { id: r.id }, data: { partnerPaidAt: now, partnerPaidById: actor.user.id } });
+      await recordAudit(tx, { organizationId: actor.organizationId, actorId: actor.user.id, action: "resident.partner_paid", targetType: "resident_request", targetId: r.id, details: { amountCents: r.costTotalCents, partnerId, month, reference: residentReference(r.id) } });
+      totalCents += r.costTotalCents;
+    }
+    return { count: rows.length + jobs.length, totalCents };
   });
 }

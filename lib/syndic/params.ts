@@ -26,10 +26,11 @@ export const SYNDIC_DEFAULTS = {
   doubleHeadcountBps: 5000,
   debtorNamesToCouncil: true,
   debtorNamesToAll: false,
+  maxProxiesPerHolder: 3,
 } as const;
 
 /** The parameters that stand for a legal rule (shown with LEGAL_NOTICE). */
-export const LEGAL_PARAMETERS = ["worksFundBps", "reminderDelaysDays", "quorumBps", "noticeDays", "absoluteThresholdBps", "qualifiedThresholdBps", "doubleThresholdBps", "doubleHeadcountBps", "paymentDueDays"] as const;
+export const LEGAL_PARAMETERS = ["worksFundBps", "reminderDelaysDays", "quorumBps", "noticeDays", "absoluteThresholdBps", "qualifiedThresholdBps", "doubleThresholdBps", "doubleHeadcountBps", "paymentDueDays", "maxProxiesPerHolder"] as const;
 
 /** "5" or "5,5" (percent) → basis points; null when invalid or outside [min, max] %. */
 export function percentToBps(v: unknown, min = 0, max = 100): number | null {
@@ -78,6 +79,7 @@ export const settingsSchema = z.object({
   doubleHeadcountBps: bpsField,
   debtorNamesToCouncil: z.boolean(),
   debtorNamesToAll: z.boolean(),
+  maxProxiesPerHolder: z.number().int().min(1).max(1000),
 });
 export type SyndicSettings = z.infer<typeof settingsSchema>;
 

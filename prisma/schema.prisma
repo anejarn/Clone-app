@@ -53,6 +53,10 @@ model Organization {
   financeCleaningBeneficiary  FeeBeneficiary    @default(SIGMA)
   financeCommissionBase       CommissionBase    @default(NET_EXCL_CLEANING)
   financeAllocation           RevenueAllocation @default(NIGHTS)
+  /// V2 (codes promo): whether the owner commission base of a direct booking made with a promo code is taken after the
+  /// discount (default: the rent actually received) or before it (the discount is then borne by the organization's
+  /// commission as little as possible). A question for the accountant (docs/architecture.md).
+  financePromoBase            PromoCommissionBase @default(AFTER_DISCOUNT)
   platformFeeBps              Json              @default("{}")
   /// Owner statements (relevé mensuel PDF, Lot 6b): the header printed on every statement. Empty = left out of the
   /// PDF (the associés fill them in Finances → Paramètres; nothing is invented). legalName: e.g. « Sigma SARL »
@@ -238,6 +242,9 @@ model User {
   /// for one partner, and leaves by deactivation.
   partnerId        String?
   partner          Partner?      @relation("PartnerUsers", fields: [partnerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  /// V2: the language this account last chose in its portal (owner, partner, copropriétaire: fr, ar, en or es —
+  /// users_portal_locale_check); the e-mails and PDFs sent to it are written in it. Null: French.
+  portalLocale     String?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -272,6 +279,8 @@ model User {
   /// V2-5, syndic: the copropriétaires this COOWNER account is (one per copropriété), the common-area tickets reported
   /// or assigned (assignee: ADMIN or AGENT, copro_tickets_assignee_check).
   coproOwners           CoproOwner[]
+  /// V2-6: the private services this OWNER asked for a home the organization manages for them.
+  residentRequests      ResidentRequest[]   @relation("OwnerResidentRequests")
   coproTicketsReported  CoproTicket[]       @relation("CoproTicketReporter")
   coproTicketsAssigned  CoproTicket[]       @relation("CoproTicketAssignee")
 
@@ -588,6 +597,8 @@ model Listing {
   revenuePriceChanges  RevenuePriceChange[]
   aiListingDrafts      AiListingDraft[]
   promoCodes           PromoCodeListing[]
+  /// V2-6: services asked by the home's owner (ResidentRequest.listingId).
+  residentRequests     ResidentRequest[]
 
   /// Target of bookings' (listingId, organizationId) foreign key: a booking is always in its listing's organization.
   @@unique([id, organizationId])
@@ -2203,6 +2214,13 @@ enum CommissionBase {
   GROSS_EXCL_CLEANING
 }
 
+/// V2: the commission base of a booking with a promo code (lib/finance/split.ts): AFTER_DISCOUNT = on what the guest
+/// paid (default, the behaviour before this parameter); BEFORE_DISCOUNT = as if the discount had not been granted.
+enum PromoCommissionBase {
+  AFTER_DISCOUNT
+  BEFORE_DISCOUNT
+}
+
 /// How a stay across two months is shared between them: NIGHTS = in proportion to its nights in each month (default);
 /// CHECKOUT = entirely in the month of the departure date.
 enum RevenueAllocation {
@@ -2260,6 +2278,8 @@ model BookingFinance {
   commissionBps            Int
   cleaningBeneficiary      FeeBeneficiary
   commissionBase           CommissionBase
+  /// V2: kept with the other terms (Organization.financePromoBase when the split took them).
+  promoBase                PromoCommissionBase @default(AFTER_DISCOUNT)
   allocation               RevenueAllocation
   platformFeeBps           Int
   /// The mandate's introductory commission when the split took its terms (both null = none): the rate of the nights
@@ -3555,6 +3575,9 @@ model Copropriete {
   /// Transparency: whether the conseil syndical, or every copropriétaire, sees the names behind the impayés.
   debtorNamesToCouncil  Boolean      @default(true)
   debtorNamesToAll      Boolean      @default(false)
+  /// How many copropriétaires may give their proxy (pouvoir) to the same holder for one assembly. À faire valider par
+  /// un juriste (no legal value is encoded: docs/SYNDIC.md).
+  maxProxiesPerHolder   Int          @default(3)
   createdAt             DateTime     @default(now())
   updatedAt             DateTime     @updatedAt
 
@@ -3570,6 +3593,7 @@ model Copropriete {
   tickets          CoproTicket[]
   assemblies       CoproAssembly[]
   files            CoproFile[]
+  proxies          CoproProxy[]
   /// V2-6: the residents' private services (billed by the organization to the resident: never in these accounts).
   residentRequests ResidentRequest[]
   residentPlans    ResidentPlan[]
@@ -3615,6 +3639,8 @@ model CoproLot {
   tantiemes        CoproTantieme[]
   callItems        CoproCallItem[]
   votes            CoproVote[]
+  ownershipPeriods CoproOwnershipPeriod[]
+  proxies          CoproProxy[]
   residentRequests ResidentRequest[]
   residentPlans    ResidentPlan[]
 
@@ -3637,10 +3663,16 @@ model CoproOwner {
   userId         String?
   user           User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
   council        Boolean     @default(false)
+  /// The language of the documents sent to this copropriétaire (convocation, appels, relances: fr, ar, en, es —
+  /// copro_owners_locale_check), typed by the team; the account's own portal language wins when it has one.
+  locale         String      @default("fr")
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
   ownerships       CoproOwnership[]
+  ownershipPeriods CoproOwnershipPeriod[]
+  proxiesGiven     CoproProxy[]     @relation("CoproProxyGiver")
+  proxiesHeld      CoproProxy[]     @relation("CoproProxyHolder")
   callItems        CoproCallItem[]
   payments         CoproPayment[]
   reminders        CoproReminder[]
@@ -3657,8 +3689,10 @@ model CoproOwner {
 }
 
 /// Who owns a lot, with their share (basis points; a lot's shares add up to 10 000, checked by the application before
-/// any call). Current state only: a change of owner applies to the calls issued afterwards (no pro rata within a period:
-/// docs/SYNDIC.md).
+/// any call). The current state; `since` is the day these owners acquired the lot (null: since the origin). A sale
+/// (lib/server/syndic/setup.ts recordSale) moves the previous owners to copro_ownership_periods with their dates: the
+/// calls issued from that day go to the new owners and the year-end regularisation is split pro rata temporis
+/// (lib/syndic/allocation.ts; rule « à faire valider », docs/SYNDIC.md).
 model CoproOwnership {
   id             String     @id @default(cuid())
   organizationId String
@@ -3667,10 +3701,31 @@ model CoproOwnership {
   ownerId        String
   owner          CoproOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   shareBps       Int        @default(10000)
+  since          DateTime?  @db.Date
 
   @@unique([lotId, ownerId])
   @@index([ownerId])
   @@map("copro_ownerships")
+}
+
+/// A past ownership of a lot: who owned it (share in basis points) from startDate (null: since the origin) to endDate,
+/// both included. Written when a sale is recorded; never changed afterwards (the history of the year-end pro rata).
+model CoproOwnershipPeriod {
+  id             String     @id @default(cuid())
+  organizationId String
+  lotId          String
+  lot            CoproLot   @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  ownerId        String
+  owner          CoproOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  shareBps       Int
+  startDate      DateTime?  @db.Date
+  endDate        DateTime   @db.Date
+  createdAt      DateTime   @default(now())
+  createdById    String?
+
+  @@index([lotId, endDate])
+  @@index([ownerId])
+  @@map("copro_ownership_periods")
 }
 
 /// A key of tantièmes (« clé de répartition »): the lots' tantièmes must add up to totalTantiemes (e.g. 1000, 10000)
@@ -3941,6 +3996,7 @@ model CoproAssembly {
 
   resolutions CoproResolution[]
   files       CoproFile[]
+  proxies     CoproProxy[]
 
   @@index([coproprieteId, scheduledAt])
   @@map("copro_assemblies")
@@ -3984,6 +4040,8 @@ model CoproVote {
   ownerId        String
   owner          CoproOwner      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   voterId        String
+  /// The proxy (pouvoir) this vote was cast under, if any (plain id; ownerId is then the copropriétaire who gave it).
+  proxyId        String?
   choice         CoproVoteChoice
   weight         Int
   castAt         DateTime        @default(now())
@@ -3991,6 +4049,36 @@ model CoproVote {
   @@unique([resolutionId, lotId])
   @@index([ownerId])
   @@map("copro_votes")
+}
+
+/// A proxy (pouvoir) for one assembly: the copropriétaire giverId lets the holder vote for the lot — another
+/// copropriétaire of the same copropriété (holderId, who votes from their portal) or a named person typed by the team
+/// (holderName, whose votes the team records). One active proxy per lot and assembly (copro_proxies_active_key);
+/// revoked (never deleted) until the lot has voted. The number of givers per holder is bounded by the copropriété's
+/// maxProxiesPerHolder (« à faire valider par un juriste »). Journaled.
+model CoproProxy {
+  id             String        @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete   @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  assemblyId     String
+  assembly       CoproAssembly @relation(fields: [assemblyId], references: [id], onDelete: Cascade)
+  lotId          String
+  lot            CoproLot      @relation(fields: [lotId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  giverId        String
+  giver          CoproOwner    @relation("CoproProxyGiver", fields: [giverId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  holderId       String?
+  holder         CoproOwner?   @relation("CoproProxyHolder", fields: [holderId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  holderName     String?
+  createdById    String?
+  createdAt      DateTime      @default(now())
+  revokedAt      DateTime?
+  revokedById    String?
+
+  @@index([assemblyId])
+  @@index([holderId])
+  @@index([giverId])
+  @@map("copro_proxies")
 }
 
 /// A file of a copropriété (supplier invoice, ticket photo, AG document), stored by lib/storage under
@@ -4041,6 +4129,12 @@ enum ResidentRequestStatus {
   DONE
   DECLINED
   CANCELLED
+}
+
+/// How a request of a managed home's owner is settled (ResidentRequest.billing).
+enum ResidentBilling {
+  DIRECT
+  OWNER_STATEMENT
 }
 
 /// A devis: SENT to the resident, then ACCEPTED or DECLINED by them, or SUPERSEDED by a newer devis of the request.
@@ -4135,12 +4229,27 @@ model ResidentRequest {
   id             String                @id @default(cuid())
   organizationId String
   organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  coproprieteId  String
-  copropriete    Copropriete           @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
-  lotId          String
-  lot            CoproLot              @relation(fields: [lotId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
-  coproOwnerId   String
-  coproOwner     CoproOwner            @relation(fields: [coproOwnerId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  coproprieteId  String?
+  copropriete    Copropriete?          @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  lotId          String?
+  lot            CoproLot?             @relation(fields: [lotId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  coproOwnerId   String?
+  coproOwner     CoproOwner?           @relation(fields: [coproOwnerId, coproprieteId], references: [id, coproprieteId], onDelete: Cascade, onUpdate: NoAction)
+  /// V2-6 (owners): instead of a lot, a home the organization manages (listingId) and its owner (ownerUserId, the OWNER
+  /// account) — exactly one of the two places (resident_requests_place_check).
+  listingId      String?
+  listing        Listing?              @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  ownerUserId    String?
+  ownerUser      User?                 @relation("OwnerResidentRequests", fields: [ownerUserId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  /// How an owner's request is settled, chosen by an associé per request: DIRECT (paid like a resident's: on the spot,
+  /// transfer, online) or OWNER_STATEMENT (deducted from the owner's next statement: a rebilled expense, expenseId,
+  /// created when the job is done — with the owner's approval above their threshold). Always DIRECT for a lot.
+  billing        ResidentBilling       @default(DIRECT)
+  /// The rebilled expense of an OWNER_STATEMENT request (plain id, expenses.id).
+  expenseId      String?               @unique
+  /// When the organization recorded its payment to the partner who did the job (partner statements), and who.
+  partnerPaidAt  DateTime?
+  partnerPaidById String?
   /// Plain id of who asked (the COOWNER account, or an associé typing it for the resident).
   requesterId    String?
   kind           ResidentServiceKind
@@ -4193,6 +4302,8 @@ model ResidentRequest {
   @@unique([id, organizationId])
   @@index([organizationId, status, createdAt])
   @@index([coproOwnerId, createdAt])
+  @@index([ownerUserId, createdAt])
+  @@index([listingId])
   @@index([partnerId])
   @@index([planId])
   @@map("resident_requests")

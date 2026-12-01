@@ -13,6 +13,13 @@ import { allocate, applyBps } from "../finance/rounding";
  * 4. the fonds de travaux: rate × the annual budget (rounded to the centime, halves away from zero), shared over the
  *    periods like a budget line, then by the general key.
  *
+ * 5. sale of a lot during the year (« mutation »): the lot's ownership periods have dates (the day of the sale is the
+ *    buyer's first day). A call goes to the owners at its issue date (ownersAt). At the year-end regularisation the
+ *    lot's actual share of each key is split between its successive owners pro rata temporis — by the days each period
+ *    covers in the calendar year (366 in a leap year), largest remainder, the earliest period first on ties — then
+ *    between the owners of each period by share; every owner is given back the provisions they were called. This rule
+ *    is NOT a verified legal rule: « à faire valider par un juriste » (docs/SYNDIC.md § 2 and § 6).
+ *
  * A call item (one lot, one owner) carries its amount per key (detail): budgetCents is their sum, worksFundCents the
  * owner's part of the fonds de travaux, amountCents both. Pure functions, no I/O.
  */
@@ -225,16 +232,110 @@ export interface RegularisationItem {
   amountCents: number;
 }
 
+// ---------- Ownership periods (sale of a lot during the year) ----------
+
+/** Who owned a lot from `start` to `end`, both included (yyyy-MM-dd); null start: since the origin; null end: still. */
+export interface OwnershipPeriod {
+  start: string | null;
+  end: string | null;
+  owners: readonly OwnerShare[];
+}
+
+/** A period's part of a year: its owners and the number of days they bear. */
+export interface OwnershipSegment {
+  owners: readonly OwnerShare[];
+  days: number;
+}
+
+const DAY_MS = 86_400_000;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function dayNumber(iso: string): number {
+  if (!ISO_DAY.test(iso)) throw new RangeError(`not a yyyy-MM-dd day: ${iso}`);
+  const t = Date.parse(`${iso}T00:00:00Z`);
+  if (Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== iso) throw new RangeError(`not a calendar day: ${iso}`);
+  return Math.round(t / DAY_MS);
+}
+
+/** 365, or 366 in a leap year. */
+export function daysInYear(year: number): number {
+  if (!Number.isSafeInteger(year) || year < 1900 || year > 2200) throw new RangeError(`invalid year: ${year}`);
+  return dayNumber(`${year}-12-31`) - dayNumber(`${year}-01-01`) + 1;
+}
+
+/** Periods sorted by start (null first), checked: each start ≤ end, none overlaps the next. */
+function sortedPeriods(periods: readonly OwnershipPeriod[]): { from: number; to: number; owners: readonly OwnerShare[] }[] {
+  const list = periods.map((p) => ({ from: p.start === null ? -Infinity : dayNumber(p.start), to: p.end === null ? Infinity : dayNumber(p.end), owners: p.owners })).sort((a, b) => a.from - b.from);
+  list.forEach((p, i) => {
+    if (p.from > p.to) throw new RangeError("an ownership period ends before it starts");
+    if (i > 0 && p.from <= list[i - 1].to) throw new RangeError("ownership periods overlap");
+  });
+  return list;
+}
+
+/** The owners of a lot on `date`: those of the period that covers it, else null (the caller falls back to the current owners). */
+export function ownersAt(periods: readonly OwnershipPeriod[], date: string): readonly OwnerShare[] | null {
+  const d = dayNumber(date);
+  return sortedPeriods(periods).find((p) => p.from <= d && d <= p.to)?.owners ?? null;
+}
+
+/**
+ * The periods of a lot cut to the calendar year `year`: one segment per period that has days in the year, in order,
+ * with its number of days; the segments' days add up to the days of the year. Days no period covers (a lot without a
+ * recorded owner for a while) go to the next period — to the previous one after the last. No period in the year: [].
+ */
+export function ownershipSegments(year: number, periods: readonly OwnershipPeriod[]): OwnershipSegment[] {
+  const total = daysInYear(year);
+  const first = dayNumber(`${year}-01-01`);
+  const last = first + total - 1;
+  const out: OwnershipSegment[] = [];
+  let cursor = first;
+  for (const p of sortedPeriods(periods)) {
+    if (p.to < first || p.from > last) continue;
+    const to = Math.min(p.to, last);
+    // From the cursor: the days before this period that nobody covers are borne by it.
+    out.push({ owners: p.owners, days: to - cursor + 1 });
+    cursor = to + 1;
+  }
+  if (out.length && cursor <= last) out[out.length - 1] = { owners: out[out.length - 1].owners, days: out[out.length - 1].days + (last - cursor + 1) };
+  return out;
+}
+
+/**
+ * A lot's amount for one key over a year, between its successive owners: by the days of each segment (largest
+ * remainder, the earliest segment first on ties), then inside a segment by the owners' shares (which must add up to
+ * 10 000). An owner present in several segments gets the sum. The parts add up exactly to the amount.
+ */
+export function allocateByOwnershipDays(amountCents: number, segments: readonly OwnershipSegment[]): Map<string, number> {
+  if (segments.length === 0) throw new RangeError("no ownership period to share the amount between");
+  for (const s of segments) if (!Number.isSafeInteger(s.days) || s.days < 0) throw new RangeError(`invalid number of days: ${s.days}`);
+  const perSegment = allocate(amountCents, segments.map((s) => s.days));
+  const out = new Map<string, number>();
+  segments.forEach((s, i) => {
+    if (perSegment[i] === 0 && s.days === 0) return;
+    for (const [ownerId, part] of allocateByOwners(perSegment[i], s.owners)) out.set(ownerId, (out.get(ownerId) ?? 0) + part);
+  });
+  return out;
+}
+
 /**
  * Year-end regularisation: for each key, the actual expenses of the year are shared between the lots by tantièmes,
- * then between the lot's current owners by share; from each (lot, owner, key) the provisions called are taken off.
- * Positive: the owner owes more; negative: a credit. The items add up exactly to (actual − provisions called). The
- * fonds de travaux is not regularised (it is a fund, not a provision for expenses). Owners who no longer own the lot
- * get back their provisions (negative item) while the current owners bear the actual share: documented in
- * docs/SYNDIC.md (no pro rata within the year).
+ * then between the lot's owners; from each (lot, owner, key) the provisions called are taken off. Positive: the owner
+ * owes more; negative: a credit. The items add up exactly to (actual − provisions called). The fonds de travaux is not
+ * regularised (it is a fund, not a provision for expenses).
+ *
+ * A lot's owners: with `segments` for the lot (its ownership periods cut to the year: ownershipSegments), the lot's
+ * actual share is split pro rata temporis between its successive owners (allocateByOwnershipDays) — each one bears the
+ * days they owned the lot and gets back the provisions they were called (« à faire valider », docs/SYNDIC.md). Without
+ * segments (no dated change recorded), the lot's current owners bear the whole year, as before.
  */
-export function computeRegularisation(input: { actualByKey: ReadonlyMap<string, number>; keys: ReadonlyMap<string, readonly LotTantiemes[]>; owners: ReadonlyMap<string, readonly OwnerShare[]>; called: readonly ProvisionCalled[] }): { items: RegularisationItem[]; totalCents: number; actualCents: number; calledCents: number } {
-  const actual = computeCall({ byKey: input.actualByKey, keys: input.keys, owners: input.owners });
+export function computeRegularisation(input: { actualByKey: ReadonlyMap<string, number>; keys: ReadonlyMap<string, readonly LotTantiemes[]>; owners: ReadonlyMap<string, readonly OwnerShare[]>; called: readonly ProvisionCalled[]; segments?: ReadonlyMap<string, readonly OwnershipSegment[]> }): { items: RegularisationItem[]; totalCents: number; actualCents: number; calledCents: number } {
+  // A lot with dated periods is first given whole to a stand-in owner, then split by days.
+  const STAND_IN = "\u0001period";
+  const dated = new Map([...(input.segments ?? [])].filter(([, s]) => s.length > 0));
+  const owners = new Map(input.owners);
+  for (const lotId of dated.keys()) owners.set(lotId, [{ ownerId: STAND_IN, shareBps: FULL_SHARE_BPS }]);
+  const actual = computeCall({ byKey: input.actualByKey, keys: input.keys, owners });
   const map = new Map<string, RegularisationItem>();
   const order: string[] = [];
   const get = (lotId: string, ownerId: string) => {
@@ -248,8 +349,17 @@ export function computeRegularisation(input: { actualByKey: ReadonlyMap<string, 
     return it;
   };
   for (const a of actual.items) {
-    const it = get(a.lotId, a.ownerId);
-    for (const [keyId, c] of Object.entries(a.detail)) it.detail[keyId] = (it.detail[keyId] ?? 0) + c;
+    if (a.ownerId !== STAND_IN) {
+      const it = get(a.lotId, a.ownerId);
+      for (const [keyId, c] of Object.entries(a.detail)) it.detail[keyId] = (it.detail[keyId] ?? 0) + c;
+      continue;
+    }
+    for (const [keyId, c] of Object.entries(a.detail)) {
+      for (const [ownerId, part] of allocateByOwnershipDays(c, dated.get(a.lotId)!)) {
+        const it = get(a.lotId, ownerId);
+        if (part !== 0) it.detail[keyId] = (it.detail[keyId] ?? 0) + part;
+      }
+    }
   }
   let calledCents = 0;
   for (const c of input.called) {

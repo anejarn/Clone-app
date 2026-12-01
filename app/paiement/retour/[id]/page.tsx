@@ -76,7 +76,7 @@ export default async function Page({ params, searchParams }: PageProps<"/paiemen
                 </Link>
               )}
               {p.purpose === "RESIDENT" && p.residentRequest && (
-                <Link href={`/copropriete/${p.residentRequest.coproprieteId}/services/${p.residentRequestId}`} className="inline-flex h-11 items-center rounded-sm bg-brand px-5 font-semibold text-white">
+                <Link href={p.residentRequest.coproprieteId ? `/copropriete/${p.residentRequest.coproprieteId}/services/${p.residentRequestId}` : `/proprietaire/services/${p.residentRequestId}`} className="inline-flex h-11 items-center rounded-sm bg-brand px-5 font-semibold text-white">
                   {t.toServices}
                 </Link>
               )}

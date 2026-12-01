@@ -11,7 +11,7 @@ import { residentSettings, todayIso } from "@/lib/server/resident/common";
 import { taskAssignees } from "@/lib/server/operations/tasks";
 import { staffRequest } from "@/lib/server/resident/views";
 import { staffTitle } from "@/lib/server/staff-metadata";
-import { cancelAction, completeAction, notesAction, paymentAction, scheduleAction, sendQuoteAction } from "../actions";
+import { billingAction, cancelAction, completeAction, notesAction, paymentAction, scheduleAction, sendQuoteAction } from "../actions";
 
 export const generateMetadata = staffTitle("Demande d'un résident");
 
@@ -54,7 +54,7 @@ async function Content({ params }: PageProps<"/admin/services-residents/[id]">) 
   const slot = settings.slots[0];
   const rows = Array.from({ length: QUOTE_ROWS }, (_, i) => last?.lines[i] ?? null);
   return (
-    <AdminPage title={`${r.reference} · ${r.title}`} intro={`${t.kind[r.kind]} · ${r.copropriete} · ${r.lot}`} locale={locale}>
+    <AdminPage title={`${r.reference} · ${r.title}`} intro={r.ownerRequest ? `${t.kind[r.kind]} · ${r.copropriete} · ${t.billing.ownerTag}` : `${t.kind[r.kind]} · ${r.copropriete} · ${r.lot}`} locale={locale}>
       <Link href="/admin/services-residents" className="mb-4 inline-block underline">
         {t.detail.back}
       </Link>
@@ -72,7 +72,7 @@ async function Content({ params }: PageProps<"/admin/services-residents/[id]">) 
             </dd>
             <dt className="text-ink-muted">{t.detail.address}</dt>
             <dd>
-              {r.copropriete}, {r.address} · {r.lot}
+              {r.ownerRequest ? `${r.copropriete}, ${r.address}` : `${r.copropriete}, ${r.address} · ${r.lot}`}
             </dd>
             {r.serviceDate && (
               <>
@@ -301,7 +301,43 @@ async function Content({ params }: PageProps<"/admin/services-residents/[id]">) 
         </section>
       )}
 
-      {r.status === "DONE" && (
+      {r.ownerRequest && (
+        <section className={`${residentCard} mt-4`} aria-labelledby="billing" data-testid="resident-billing">
+          <h2 id="billing" className="text-title-s font-semibold">
+            {t.billing.title}
+          </h2>
+          <p className="mt-1 text-caption text-ink-muted">{t.billing.help}</p>
+          {r.statement && (
+            <p className="mt-2 font-medium" data-testid="resident-statement-state" data-state={r.statement}>
+              {t.billing.state[r.statement]}
+              {r.expenseId && r.statement !== "TO_COME" && (
+                <>
+                  {" "}
+                  <Link href="/admin/finances/depenses" className="underline">
+                    {t.billing.expense}
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
+          {r.canChangeBilling && (
+            <ActionForm action={billingAction.bind(null, r.id)} submit={t.billing.submit} className="mt-3 flex flex-wrap items-end gap-3" testId="resident-billing-form">
+              <label>
+                <span className={labelClass}>{t.billing.choice}</span>
+                <select name="billing" defaultValue={r.billing} className={fieldClass}>
+                  {(["DIRECT", "OWNER_STATEMENT"] as const).map((b) => (
+                    <option key={b} value={b}>
+                      {t.billing.mode[b]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </ActionForm>
+          )}
+        </section>
+      )}
+
+      {r.status === "DONE" && r.billing === "DIRECT" && (
         <section className={`${residentCard} mt-4`} aria-labelledby="payment">
           <h2 id="payment" className="text-title-s font-semibold">
             {t.payment.title}

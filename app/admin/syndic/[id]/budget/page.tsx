@@ -50,6 +50,9 @@ async function Content({ params, searchParams }: PageProps<"/admin/syndic/[id]/b
             {y}
           </Link>
         ))}
+        <a href={`/admin/syndic/${id}/export?annee=${year}`} className="ms-auto font-semibold underline" data-testid="syndic-export" title={b.exportHelp}>
+          {fill(b.export, { year })}
+        </a>
       </div>
       {!budget ? (
         <section className={`${box} mb-6`}>

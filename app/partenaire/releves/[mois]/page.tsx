@@ -82,7 +82,14 @@ async function Content({ params }: { params: Promise<{ mois: string }> }) {
                 <tr key={l.id} className="border-b border-line-soft last:border-0">
                   <td className="whitespace-nowrap p-3">{ownerDate(l.serviceDate, locale)}</td>
                   <td className="p-3">
-                    {l.title} <span className="text-caption text-ink-muted">· {fill(t.requests.ref, { ref: ltr(l.reference, locale) })}</span>
+                    {l.source === "RESIDENT" ? (
+                      <Link href={`/partenaire/interventions/${l.id}`} className="underline underline-offset-2" data-testid="partner-statement-job">
+                        {l.title}
+                      </Link>
+                    ) : (
+                      l.title
+                    )}{" "}
+                    <span className="text-caption text-ink-muted">· {fill(t.requests.ref, { ref: ltr(l.reference, locale) })}</span>
                   </td>
                   <td className="whitespace-nowrap p-3 text-end font-semibold">{ownerAmount(l.partnerTotalCents, locale)}</td>
                   <td className="p-3">{l.paid ? x.paidYes : x.paidNo}</td>

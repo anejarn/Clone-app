@@ -283,36 +283,58 @@ export async function attachReceipt(actor: Authorized, id: string, bytes: Uint8A
  */
 export async function validateExpense(actor: Authorized, id: string): Promise<{ period: string; pendingApproval?: false } | { period: null; pendingApproval: true }> {
   const { organizationId } = actor;
-  const r = await db.$transaction(async (tx) => {
-    const e = await lockExpense(tx, organizationId, id);
-    if (e.status !== "DRAFT") throw new AppError(409, "EXPENSE_VALIDATED", "Cette dépense est déjà validée.");
-    const settings = await tx.ownerSettings.findFirst({ where: { organizationId, ownerId: e.listing.ownerId }, select: { expenseApprovalThresholdCents: true } });
-    const org = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { expenseApprovalDefaultCents: true } });
-    // The owner's own threshold, else the organization's default (lib/quality/approval.ts).
-    const thresholdCents = approvalThreshold(settings?.expenseApprovalThresholdCents, org.expenseApprovalDefaultCents);
-    const gate = validationGate(e, thresholdCents);
-    if (!gate.ok && !gate.ask) throw new AppError(409, gate.code, gate.message);
-    if (!gate.ok) {
-      await tx.expense.update({ where: { id }, data: { approvalStatus: "PENDING", approvalRequestedAt: new Date() } });
-      await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "expense.approval_requested", targetType: "expense", targetId: id, details: { amountCents: e.amountCents, thresholdCents, thresholdFrom: settings?.expenseApprovalThresholdCents != null ? "owner" : "organization" } });
-      return { period: null, pendingApproval: true as const, ownerId: e.listing.ownerId, description: e.description, amountCents: e.amountCents };
-    }
-    return validateLockedExpense(tx, actor, id);
-  });
+  const r = await db.$transaction((tx) => validateExpenseTx(tx, actor, id));
   if (!r.pendingApproval) return { period: r.period };
-  const owner = await db.user.findFirst({ where: { id: r.ownerId, organizationId }, select: { name: true, email: true, phone: true } });
-  if (owner) {
-    try {
-      await notifier().send({ kind: "expense_approval", to: owner, subject: "Sigma : une dépense attend votre accord", text: `Une dépense de ${formatMad(r.amountCents)} (« ${r.description} ») dépasse le seuil de validation de vos dépenses. Validez-la ou refusez-la depuis votre espace propriétaire (Mandat).`, channels: ["email", "whatsapp"] });
-    } catch (err) {
-      console.error(`approval notification failed: ${(err as Error).message}`);
-    }
-  }
+  await notifyExpenseApproval(organizationId, r);
   return { period: null, pendingApproval: true };
 }
 
+/** Who validates an expense: an associé, or the member whose action finished the job a rebilled service comes from. */
+export type ExpenseActor = Pick<Authorized, "organizationId"> & { user: Pick<Authorized["user"], "id"> };
+
+export interface ExpenseApprovalPending {
+  period: null;
+  pendingApproval: true;
+  ownerId: string;
+  description: string;
+  amountCents: number;
+}
+
+/**
+ * « Valider » inside the caller's transaction: validated (posted, frozen) or, above the owner's approval threshold,
+ * put « en attente du propriétaire » — the caller then tells the owner after its commit (notifyExpenseApproval).
+ */
+export async function validateExpenseTx(tx: Prisma.TransactionClient, actor: ExpenseActor, id: string): Promise<{ period: string; pendingApproval?: false } | ExpenseApprovalPending> {
+  const { organizationId } = actor;
+  const e = await lockExpense(tx, organizationId, id);
+  if (e.status !== "DRAFT") throw new AppError(409, "EXPENSE_VALIDATED", "Cette dépense est déjà validée.");
+  const settings = await tx.ownerSettings.findFirst({ where: { organizationId, ownerId: e.listing.ownerId }, select: { expenseApprovalThresholdCents: true } });
+  const org = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { expenseApprovalDefaultCents: true } });
+  // The owner's own threshold, else the organization's default (lib/quality/approval.ts).
+  const thresholdCents = approvalThreshold(settings?.expenseApprovalThresholdCents, org.expenseApprovalDefaultCents);
+  const gate = validationGate(e, thresholdCents);
+  if (!gate.ok && !gate.ask) throw new AppError(409, gate.code, gate.message);
+  if (!gate.ok) {
+    await tx.expense.update({ where: { id }, data: { approvalStatus: "PENDING", approvalRequestedAt: new Date() } });
+    await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "expense.approval_requested", targetType: "expense", targetId: id, details: { amountCents: e.amountCents, thresholdCents, thresholdFrom: settings?.expenseApprovalThresholdCents != null ? "owner" : "organization" } });
+    return { period: null, pendingApproval: true as const, ownerId: e.listing.ownerId, description: e.description, amountCents: e.amountCents };
+  }
+  return validateLockedExpense(tx, actor, id);
+}
+
+/** Tells the owner that an expense waits for their approval (after the commit; a failure to send changes nothing). */
+export async function notifyExpenseApproval(organizationId: string, r: Pick<ExpenseApprovalPending, "ownerId" | "description" | "amountCents">): Promise<void> {
+  const owner = await db.user.findFirst({ where: { id: r.ownerId, organizationId }, select: { name: true, email: true, phone: true } });
+  if (!owner) return;
+  try {
+    await notifier().send({ kind: "expense_approval", to: owner, subject: "Sigma : une dépense attend votre accord", text: `Une dépense de ${formatMad(r.amountCents)} (« ${r.description} ») dépasse le seuil de validation de vos dépenses. Validez-la ou refusez-la depuis votre espace propriétaire (Mandat).`, channels: ["email", "whatsapp"] });
+  } catch (err) {
+    console.error(`approval notification failed: ${(err as Error).message}`);
+  }
+}
+
 /** The validation itself, on an expense already locked in `tx` (an associé's « Valider », or the owner's approval). */
-export async function validateLockedExpense(tx: Prisma.TransactionClient, actor: Authorized, id: string): Promise<{ period: string; pendingApproval?: false }> {
+export async function validateLockedExpense(tx: Prisma.TransactionClient, actor: ExpenseActor, id: string): Promise<{ period: string; pendingApproval?: false }> {
   const { organizationId } = actor;
   {
     const e = await lockExpense(tx, organizationId, id);

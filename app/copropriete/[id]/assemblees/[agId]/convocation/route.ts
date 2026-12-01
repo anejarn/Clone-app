@@ -4,6 +4,7 @@ import { errorResponse, handle } from "@/lib/server/http";
 import { convocationPdf } from "@/lib/server/syndic/assemblies";
 import { lotCollator } from "@/lib/server/syndic/common";
 import { db } from "@/lib/server/db";
+import { coownerLocale } from "@/lib/server/syndic/context";
 
 /**
  * GET /copropriete/<id>/assemblees/<agId>/convocation → the convocation PDF addressed to the copropriétaire (V2-5),
@@ -16,7 +17,7 @@ export const GET = handle(async (request: Request, ctx: RouteContext<"/coproprie
   if (!access.ok) return missing();
   const owner = await db.coproOwner.findFirst({ where: { userId: access.user.id, organizationId: access.organizationId, coproprieteId: id }, select: { name: true, ownerships: { select: { lot: { select: { number: true } } } } } });
   if (!owner) return missing();
-  const pdf = await convocationPdf(access.organizationId, id, agId, { name: owner.name, lots: owner.ownerships.map((o) => o.lot.number).sort(lotCollator.compare) }).catch(() => null);
+  const pdf = await convocationPdf(access.organizationId, id, agId, { name: owner.name, lots: owner.ownerships.map((o) => o.lot.number).sort(lotCollator.compare) }, await coownerLocale()).catch(() => null);
   if (!pdf) return missing();
   return privateFileResponse(pdf, "application/pdf", "convocation.pdf", true);
 });

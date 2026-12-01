@@ -6,19 +6,20 @@ import { box, SyndicTabs } from "@/components/admin/syndic/SyndicTabs";
 import { ActionForm, fieldClass, labelClass } from "@/components/quality/ActionForm";
 import { fill, staffDateTime, staffNumber, type StaffLocale, type StaffMessages } from "@/lib/i18n/staff";
 import type { CoproMajority } from "@/lib/generated/prisma/enums";
-import { MAJORITIES, staffAssembly } from "@/lib/server/syndic/assemblies";
+import { MAJORITIES, staffAssembly, VOTE_CHOICES } from "@/lib/server/syndic/assemblies";
 import { coproStructure } from "@/lib/server/syndic/setup";
 import { requireAdminPage } from "@/lib/server/authz";
 import { staffCopro } from "@/lib/server/syndic/staff-context";
 import { staffTitle } from "@/lib/server/staff-metadata";
 import { bpsText, type TallyResult } from "@/lib/syndic/votes";
-import { addDocumentAction, addResolutionAction, cancelAssemblyAction, closeAssemblyAction, conveneAction, deleteResolutionAction, setQuorumAction } from "../../../actions";
+import { addDocumentAction, addProxyAction, addResolutionAction, cancelAssemblyAction, closeAssemblyAction, conveneAction, deleteResolutionAction, proxyVoteAction, revokeProxyAction, setQuorumAction } from "../../../actions";
 
 export const generateMetadata = staffTitle("Assemblée générale");
 
 /**
  * An assemblée générale (V2-5): agenda (resolutions with key and majority), documents, quorum; convening (vote window,
- * convocations by e-mail with the PDF); participation while open; closing (results computed and frozen) and the PV.
+ * convocations by e-mail with the PDF); proxies (pouvoirs: recorded, revoked, a named holder's votes typed here);
+ * participation while open; closing (results computed and frozen) and the PV.
  */
 export default function Page(props: PageProps<"/admin/syndic/[id]/assemblees/[agId]">) {
   return (
@@ -50,6 +51,7 @@ async function Content({ params }: PageProps<"/admin/syndic/[id]/assemblees/[agI
   if (!a) notFound();
   const g = t.ag;
   const draft = a.status === "DRAFT";
+  const open = a.status === "DRAFT" || a.status === "CONVENED";
   const base = `/admin/syndic/${id}/assemblees/${agId}`;
   return (
     <AdminPage title={a.title} intro={`${t.assemblyKind[a.kind]} · ${staffDateTime(a.scheduledAt, locale)} · ${t.assemblyStatus[a.status]}`} locale={locale}>
@@ -64,7 +66,6 @@ async function Content({ params }: PageProps<"/admin/syndic/[id]/assemblees/[agI
           {g.quorum} : <strong>{staffNumber(bpsText(a.quorumBps), locale)}</strong>
         </p>
         {a.voteOpensAt && a.voteClosesAt && <p>{fill(g.window, { from: staffDateTime(a.voteOpensAt, locale), to: staffDateTime(a.voteClosesAt, locale) })}</p>}
-        <p className="text-micro text-ink-muted">{g.proxies}</p>
         <p className="flex flex-wrap gap-4 pt-2">
           <a href={`${base}/convocation`} className="font-semibold underline" target="_blank" rel="noopener">
             {g.convocationPdf}
@@ -105,6 +106,7 @@ async function Content({ params }: PageProps<"/admin/syndic/[id]/assemblees/[agI
               {r.live && (
                 <p className="mt-1 text-caption" data-testid="syndic-live">
                   {g.participation} : {fill(g.live, { lots: r.live.lotsVoted, for: r.live.forWeight, against: r.live.againstWeight, abstain: r.live.abstainWeight, total: r.live.totalWeight })}
+                  {r.live.proxyLots > 0 && fill(g.liveProxies, { lots: r.live.proxyLots })}
                 </p>
               )}
               {r.result && (
@@ -205,6 +207,97 @@ async function Content({ params }: PageProps<"/admin/syndic/[id]/assemblees/[agI
                 {g.docFile}
               </label>
               <input id="doc-file" name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" required className="block text-caption" />
+            </div>
+          </ActionForm>
+        )}
+      </section>
+
+      <section className={`${box} mb-6`} aria-labelledby="proxies" data-testid="syndic-proxies">
+        <h2 id="proxies" className="mb-1 font-semibold">
+          {g.proxiesTitle}
+        </h2>
+        <p className="mb-2 text-micro text-ink-muted">
+          {fill(g.proxies, { max: a.maxProxiesPerHolder })} {t.legal}
+        </p>
+        {a.proxies.length === 0 ? (
+          <p className="mb-2 text-ink-muted">{g.noProxies}</p>
+        ) : (
+          <ul className="mb-3 space-y-3">
+            {a.proxies.map((p) => (
+              <li key={p.id} data-testid="syndic-proxy">
+                <p>
+                  {fill(g.proxyRow, { lot: p.lotNumber, giver: p.giverName, holder: p.holderName })}
+                  {p.external && ` (${g.proxyExternal})`} · {fill(g.proxyVotes, { n: p.votes })}
+                </p>
+                {open && p.votes === 0 && <ActionForm action={revokeProxyAction.bind(null, id, agId, p.id)} submit={g.revokeProxy} confirmText={g.confirmRevokeProxy} variant="link" testId="syndic-revoke-proxy" />}
+                {a.status === "CONVENED" && p.external && a.resolutions.some((r) => !p.votedResolutionIds.includes(r.id)) && (
+                  <ActionForm action={proxyVoteAction.bind(null, id, agId, p.id)} submit={g.recordProxyVote} variant="outline" className="mt-1 flex flex-wrap items-end gap-2" testId="syndic-proxy-vote">
+                    <div>
+                      <label htmlFor={`pv-res-${p.id}`} className={labelClass}>
+                        {g.proxyVoteFor}
+                      </label>
+                      <select id={`pv-res-${p.id}`} name="resolutionId" className={fieldClass}>
+                        {a.resolutions
+                          .filter((r) => !p.votedResolutionIds.includes(r.id))
+                          .map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.position}. {r.title}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor={`pv-choice-${p.id}`} className={labelClass}>
+                        {g.proxyChoice}
+                      </label>
+                      <select id={`pv-choice-${p.id}`} name="choice" className={fieldClass}>
+                        {VOTE_CHOICES.map((ch) => (
+                          <option key={ch} value={ch}>
+                            {t.choice[ch]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </ActionForm>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {open && (
+          <ActionForm action={addProxyAction.bind(null, id, agId)} submit={g.addProxy} variant="outline" className="grid gap-2 sm:grid-cols-3" testId="syndic-add-proxy">
+            <div>
+              <label htmlFor="px-giver" className={labelClass}>
+                {g.proxyGiver}
+              </label>
+              <select id="px-giver" name="giver" required className={fieldClass}>
+                {a.lots.flatMap((l) =>
+                  l.owners.map((o) => (
+                    <option key={`${l.id}:${o.id}`} value={`${l.id}:${o.id}`}>
+                      {fill(g.proxyLotOwner, { lot: l.number, owner: o.name })}
+                    </option>
+                  )),
+                )}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="px-holder" className={labelClass}>
+                {g.proxyHolder}
+              </label>
+              <select id="px-holder" name="holderId" className={fieldClass}>
+                <option value="">{g.proxyHolderNone}</option>
+                {a.owners.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="px-name" className={labelClass}>
+                {g.proxyHolderName}
+              </label>
+              <input id="px-name" name="holderName" maxLength={120} className={fieldClass} />
             </div>
           </ActionForm>
         )}

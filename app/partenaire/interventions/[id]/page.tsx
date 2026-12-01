@@ -58,7 +58,8 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           <dd>{j.serviceDate ? `${ownerDate(j.serviceDate, locale)} · ${ltr(j.window ?? "", locale)}` : "—"}</dd>
           <dt className="text-ink-muted">{k.where}</dt>
           <dd>
-            {j.address.residence}, {j.address.street} {j.address.city} · {j.address.lot}
+            {j.address.residence}, {j.address.street} {j.address.city}
+            {j.address.lot && ` · ${j.address.lot}`}
           </dd>
           <dt className="text-ink-muted">{k.resident}</dt>
           <dd>{j.residentFirstName ?? "—"}</dd>

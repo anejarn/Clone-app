@@ -1,17 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
   allocateByOwners,
+  allocateByOwnershipDays,
   allocateByTantiemes,
   annualWorksFund,
   checkKey,
   checkOwnerShares,
   computeCall,
   computeRegularisation,
+  daysInYear,
+  ownersAt,
+  ownershipSegments,
   periodShare,
   provisionalAmounts,
   splitOverPeriods,
   type LotTantiemes,
   type OwnerShare,
+  type OwnershipPeriod,
+  type ProvisionCalled,
 } from "@/lib/syndic/allocation";
 
 /** V2-5: sharing a copropriété's charges, exact to the centime at every level (lib/syndic/allocation.ts). */
@@ -335,5 +341,222 @@ describe("year-end regularisation", () => {
     expect(r.items.find((i) => i.ownerId === "a")).toMatchObject({ amountCents: -300_000 });
     expect(r.items.find((i) => i.ownerId === "a2")).toMatchObject({ amountCents: 300_000 });
     expect(r.totalCents).toBe(0);
+  });
+});
+
+describe("sale of a lot during the year: ownership periods and pro rata temporis (rule « à faire valider »)", () => {
+  const GENERAL = "gen";
+  const period = (start: string | null, end: string | null, owners: OwnerShare[]): OwnershipPeriod => ({ start, end, owners });
+  const days = (year: number, periods: OwnershipPeriod[]) => ownershipSegments(year, periods).map((s) => [s.owners.map((o) => o.ownerId).join("+"), s.days]);
+
+  it("days of a year: 365, 366 in a leap year (2028, 2000), not 2100", () => {
+    expect(daysInYear(2027)).toBe(365);
+    expect(daysInYear(2028)).toBe(366);
+    expect(daysInYear(2000)).toBe(366);
+    expect(daysInYear(2100)).toBe(365);
+    expect(() => daysInYear(1.5)).toThrow(RangeError);
+  });
+
+  it("no change: the owner since the origin bears the whole year", () => {
+    expect(days(2027, [period(null, null, sole("a"))])).toEqual([["a", 365]]);
+    expect(days(2028, [period(null, null, sole("a"))])).toEqual([["a", 366]]);
+  });
+
+  it("one sale: the day of the sale is the buyer's first day; the days add up to the year", () => {
+    // Sold on 01/07/2027: seller 01/01 → 30/06 (181 days), buyer 01/07 → 31/12 (184 days).
+    expect(days(2027, [period(null, "2027-06-30", sole("a")), period("2027-07-01", null, sole("b"))])).toEqual([["a", 181], ["b", 184]]);
+    // Leap year: February has 29 days, the seller has one more day.
+    expect(days(2028, [period(null, "2028-06-30", sole("a")), period("2028-07-01", null, sole("b"))])).toEqual([["a", 182], ["b", 184]]);
+    // Sold on 29/02/2028: the seller has January and 28 days of February.
+    expect(days(2028, [period(null, "2028-02-28", sole("a")), period("2028-02-29", null, sole("b"))])).toEqual([["a", 59], ["b", 307]]);
+  });
+
+  it("a sale on the first day of the year: the seller has no day of it; on the last day: the buyer has one", () => {
+    expect(days(2027, [period(null, "2026-12-31", sole("a")), period("2027-01-01", null, sole("b"))])).toEqual([["b", 365]]);
+    expect(days(2027, [period(null, "2027-12-30", sole("a")), period("2027-12-31", null, sole("b"))])).toEqual([["a", 364], ["b", 1]]);
+    expect(days(2027, [period(null, "2027-01-01", sole("a")), period("2027-01-02", null, sole("b"))])).toEqual([["a", 1], ["b", 364]]);
+  });
+
+  it("several sales in the year, and sales of other years ignored", () => {
+    const p = [period(null, "2026-03-31", sole("z")), period("2026-04-01", "2027-03-31", sole("a")), period("2027-04-01", "2027-09-30", sole("b")), period("2027-10-01", null, sole("c"))];
+    expect(days(2027, p)).toEqual([["a", 90], ["b", 183], ["c", 92]]);
+    expect(days(2026, p)).toEqual([["z", 90], ["a", 275]]);
+    expect(days(2025, p)).toEqual([["z", 365]]);
+    expect(days(2028, p)).toEqual([["c", 366]]);
+    for (const y of [2025, 2026, 2027, 2028]) expect(sum(ownershipSegments(y, p).map((s) => s.days))).toBe(daysInYear(y));
+  });
+
+  it("joint owners in a period (indivision) are kept together; periods may be given in any order", () => {
+    const joint: OwnerShare[] = [{ ownerId: "b1", shareBps: 6000 }, { ownerId: "b2", shareBps: 4000 }];
+    expect(days(2027, [period("2027-07-01", null, joint), period(null, "2027-06-30", sole("a"))])).toEqual([["a", 181], ["b1+b2", 184]]);
+  });
+
+  it("days nobody covers go to the next owners (to the previous ones at the end of the year); no period in the year: none", () => {
+    expect(days(2027, [period("2027-03-01", null, sole("b"))])).toEqual([["b", 365]]);
+    expect(days(2027, [period(null, "2027-01-31", sole("a")), period("2027-03-01", null, sole("b"))])).toEqual([["a", 31], ["b", 334]]);
+    expect(days(2027, [period("2027-02-01", "2027-06-30", sole("a"))])).toEqual([["a", 365]]);
+    expect(days(2027, [period("2028-01-01", null, sole("b"))])).toEqual([]);
+    expect(days(2027, [])).toEqual([]);
+  });
+
+  it("refuses overlapping periods, a period ending before it starts, a malformed day", () => {
+    expect(() => ownershipSegments(2027, [period(null, "2027-06-30", sole("a")), period("2027-06-30", null, sole("b"))])).toThrow(/overlap/);
+    expect(() => ownershipSegments(2027, [period(null, null, sole("a")), period("2027-06-30", null, sole("b"))])).toThrow(/overlap/);
+    expect(() => ownershipSegments(2027, [period("2027-07-01", "2027-06-30", sole("a"))])).toThrow(RangeError);
+    expect(() => ownershipSegments(2027, [period("2027-02-30", null, sole("a"))])).toThrow(RangeError);
+    expect(() => ownershipSegments(2027, [period("01/07/2027", null, sole("a"))])).toThrow(RangeError);
+  });
+
+  it("the owners on a given day (a call's issue date): the seller the day before the sale, the buyer on the day", () => {
+    const p = [period(null, "2027-06-30", sole("a")), period("2027-07-01", null, sole("b"))];
+    expect(ownersAt(p, "2027-06-30")).toEqual(sole("a"));
+    expect(ownersAt(p, "2027-07-01")).toEqual(sole("b"));
+    expect(ownersAt(p, "2019-01-01")).toEqual(sole("a"));
+    expect(ownersAt(p, "2030-12-31")).toEqual(sole("b"));
+    expect(ownersAt([period("2027-07-01", null, sole("b"))], "2027-06-30")).toBeNull();
+  });
+
+  it("an amount by days: largest remainder, exact to the centime, the earliest period first on ties", () => {
+    const segs = ownershipSegments(2027, [period(null, "2027-06-30", sole("a")), period("2027-07-01", null, sole("b"))]);
+    // 100 000 × 181 / 365 = 49 589,04… ; × 184 / 365 = 50 410,95… → the centime left goes to the buyer.
+    expect([...allocateByOwnershipDays(100_000, segs)]).toEqual([["a", 49_589], ["b", 50_411]]);
+    expect([...allocateByOwnershipDays(365, segs)]).toEqual([["a", 181], ["b", 184]]);
+    // Two equal halves of a leap year: the extra centime to the first period.
+    const halves = ownershipSegments(2028, [period(null, "2028-07-01", sole("a")), period("2028-07-02", null, sole("b"))]);
+    expect(halves.map((s) => s.days)).toEqual([183, 183]);
+    expect([...allocateByOwnershipDays(101, halves)]).toEqual([["a", 51], ["b", 50]]);
+    expect([...allocateByOwnershipDays(0, segs)]).toEqual([["a", 0], ["b", 0]]);
+    expect(() => allocateByOwnershipDays(100, [])).toThrow(RangeError);
+  });
+
+  it("a credit (negative amount) is shared the same way; an owner of two periods gets the sum", () => {
+    const segs = ownershipSegments(2027, [period(null, "2027-03-31", sole("a")), period("2027-04-01", "2027-09-30", sole("b")), period("2027-10-01", null, sole("a"))]);
+    const parts = allocateByOwnershipDays(-36_500, segs);
+    expect([...parts]).toEqual([["a", -18_200], ["b", -18_300]]);
+    expect(sum(parts.values())).toBe(-36_500);
+  });
+
+  it("joint buyers share their period by their quotes-parts, after the split by days", () => {
+    const joint: OwnerShare[] = [{ ownerId: "b1", shareBps: 6667 }, { ownerId: "b2", shareBps: 3333 }];
+    const segs = ownershipSegments(2027, [period(null, "2027-06-30", sole("a")), period("2027-07-01", null, joint)]);
+    const parts = allocateByOwnershipDays(100_000, segs);
+    expect(parts.get("a")).toBe(49_589);
+    expect(parts.get("b1")! + parts.get("b2")!).toBe(50_411);
+    expect(parts.get("b1")).toBe(33_609);
+    expect(parts.get("b2")).toBe(16_802);
+    // Bad shares in a period that bears days are refused.
+    expect(() => allocateByOwnershipDays(100, [{ owners: [{ ownerId: "x", shareBps: 9000 }], days: 10 }])).toThrow(RangeError);
+  });
+
+  const keys = new Map([[GENERAL, lots([["A", 600], ["B", 400]])]]);
+
+  it("regularisation: the lot's actual share is split by days, each owner gets back the provisions they were called", () => {
+    // Year 2027, lot A sold on 01/07: actual 1 000 000 → lot A 600 000 → seller 181/365, buyer 184/365.
+    const segments = new Map([["A", ownershipSegments(2027, [period(null, "2027-06-30", sole("a")), period("2027-07-01", null, sole("a2"))])]]);
+    const r = computeRegularisation({
+      actualByKey: new Map([[GENERAL, 1_000_000]]),
+      keys,
+      owners: new Map([["A", sole("a2")], ["B", sole("b")]]),
+      called: [
+        { lotId: "A", ownerId: "a", detail: { [GENERAL]: 300_000 } },
+        { lotId: "A", ownerId: "a2", detail: { [GENERAL]: 300_000 } },
+        { lotId: "B", ownerId: "b", detail: { [GENERAL]: 400_000 } },
+      ],
+      segments,
+    });
+    // 600 000 × 181 / 365 = 297 534,2… → 297 534 ; buyer 302 466.
+    expect(r.items).toEqual([
+      { lotId: "A", ownerId: "a", detail: { [GENERAL]: -2_466 }, amountCents: -2_466 },
+      { lotId: "A", ownerId: "a2", detail: { [GENERAL]: 2_466 }, amountCents: 2_466 },
+    ]);
+    expect(r).toMatchObject({ totalCents: 0, actualCents: 1_000_000, calledCents: 1_000_000 });
+  });
+
+  it("regularisation: without dated periods the behaviour is the previous one (current owners bear the year)", () => {
+    const input = { actualByKey: new Map([[GENERAL, 1_100_000]]), keys, owners: new Map([["A", sole("a")], ["B", sole("b")]]), called: [{ lotId: "A", ownerId: "a", detail: { [GENERAL]: 600_000 } }, { lotId: "B", ownerId: "b", detail: { [GENERAL]: 400_000 } }] };
+    const before = computeRegularisation(input);
+    expect(computeRegularisation({ ...input, segments: new Map() })).toEqual(before);
+    expect(computeRegularisation({ ...input, segments: new Map([["A", []]]) })).toEqual(before);
+    // One period for the whole year: the same amounts.
+    expect(computeRegularisation({ ...input, segments: new Map([["A", ownershipSegments(2027, [period(null, null, sole("a"))])]]) })).toEqual(before);
+  });
+
+  it("regularisation: a seller who left before the year bears nothing of it; the current owners are not used for a dated lot", () => {
+    // Year 2026 closed in 2027 after lot A was sold on 15/01/2027: the whole of 2026 is the seller's.
+    const p = [period(null, "2027-01-14", sole("a")), period("2027-01-15", null, sole("a2"))];
+    const r = computeRegularisation({
+      actualByKey: new Map([[GENERAL, 1_100_000]]),
+      keys,
+      owners: new Map([["A", sole("a2")], ["B", sole("b")]]),
+      called: [{ lotId: "A", ownerId: "a", detail: { [GENERAL]: 600_000 } }, { lotId: "B", ownerId: "b", detail: { [GENERAL]: 400_000 } }],
+      segments: new Map([["A", ownershipSegments(2026, p)]]),
+    });
+    expect(r.items).toEqual([
+      { lotId: "A", ownerId: "a", detail: { [GENERAL]: 60_000 }, amountCents: 60_000 },
+      { lotId: "B", ownerId: "b", detail: { [GENERAL]: 40_000 }, amountCents: 40_000 },
+    ]);
+  });
+
+  it("regularisation: several keys, several sales, joint owners — every key and the total add up exactly", () => {
+    const k = new Map([[GENERAL, lots([["A", 333], ["B", 333], ["C", 334]])], ["lift", lots([["A", 1], ["B", 2]])]]);
+    const joint: OwnerShare[] = [{ ownerId: "j1", shareBps: 5000 }, { ownerId: "j2", shareBps: 5000 }];
+    const segments = new Map([
+      ["A", ownershipSegments(2028, [period(null, "2028-02-28", sole("a")), period("2028-02-29", "2028-10-31", joint), period("2028-11-01", null, sole("a3"))])],
+      ["B", ownershipSegments(2028, [period(null, "2028-12-30", sole("b")), period("2028-12-31", null, sole("b2"))])],
+    ]);
+    const called: ProvisionCalled[] = [
+      { lotId: "A", ownerId: "a", detail: { [GENERAL]: 83_250, lift: 10_000 } },
+      { lotId: "A", ownerId: "j1", detail: { [GENERAL]: 83_250, lift: 10_000 } },
+      { lotId: "A", ownerId: "j2", detail: { [GENERAL]: 83_250, lift: 10_000 } },
+      { lotId: "B", ownerId: "b", detail: { [GENERAL]: 333_000, lift: 80_000 } },
+      { lotId: "C", ownerId: "c", detail: { [GENERAL]: 334_000 } },
+    ];
+    const r = computeRegularisation({ actualByKey: new Map([[GENERAL, 1_234_567], ["lift", 100_001]]), keys: k, owners: new Map([["A", sole("a3")], ["B", sole("b2")], ["C", sole("c")]]), called, segments });
+    const calledTotal = sum(called.flatMap((c) => Object.values(c.detail)));
+    expect(r).toMatchObject({ actualCents: 1_334_568, calledCents: calledTotal, totalCents: 1_334_568 - calledTotal });
+    expect(sum(r.items.map((i) => i.amountCents))).toBe(r.totalCents);
+    for (const key of [GENERAL, "lift"]) {
+      const actual = key === GENERAL ? 1_234_567 : 100_001;
+      const calledKey = sum(called.map((c) => c.detail[key] ?? 0));
+      expect(sum(r.items.map((i) => i.detail[key] ?? 0)), key).toBe(actual - calledKey);
+    }
+    // The buyer of lot B on 31/12 bears one day of 366 of the lot's share, and was called nothing.
+    const b2 = r.items.find((i) => i.ownerId === "b2")!;
+    expect(b2.detail[GENERAL]).toBeGreaterThan(0);
+    expect(b2.detail[GENERAL]).toBeLessThan(2_000);
+    // Lot C has no dated period: its current owner bears its whole share.
+    expect(r.items.find((i) => i.ownerId === "c")!.detail[GENERAL]).toBe(r.items.filter((i) => i.lotId === "C").reduce((t, i) => t + (i.detail[GENERAL] ?? 0), 0));
+  });
+
+  it("random years, sales and amounts: the items always add up to actual − called, per key", () => {
+    const next = rng(20270701);
+    for (let n = 0; n < 200; n++) {
+      const year = 2024 + Math.floor(next() * 6);
+      const total = daysInYear(year);
+      const first = Date.parse(`${year}-01-01T00:00:00Z`);
+      const cuts = [...new Set(Array.from({ length: Math.floor(next() * 4) }, () => 1 + Math.floor(next() * (total - 1))))].sort((a, b) => a - b);
+      const iso = (offset: number) => new Date(first + offset * 86_400_000).toISOString().slice(0, 10);
+      const periods: OwnershipPeriod[] = [];
+      let start: string | null = null;
+      cuts.forEach((c, i) => {
+        periods.push(period(start, iso(c - 1), sole(`o${i}`)));
+        start = iso(c);
+      });
+      periods.push(period(start, null, next() < 0.5 ? sole("last") : [{ ownerId: "l1", shareBps: 2500 }, { ownerId: "l2", shareBps: 7500 }]));
+      const segs = ownershipSegments(year, periods);
+      expect(sum(segs.map((s) => s.days))).toBe(total);
+      const actual = Math.floor(next() * 5_000_000);
+      const calledA = Math.floor(next() * 3_000_000);
+      const r = computeRegularisation({
+        actualByKey: new Map([[GENERAL, actual]]),
+        keys,
+        owners: new Map([["A", sole("last")], ["B", sole("b")]]),
+        called: [{ lotId: "A", ownerId: "o0", detail: { [GENERAL]: calledA } }, { lotId: "B", ownerId: "b", detail: { [GENERAL]: 1_000 } }],
+        segments: new Map([["A", segs]]),
+      });
+      expect(r.totalCents).toBe(actual - calledA - 1_000);
+      expect(sum(r.items.map((i) => i.amountCents))).toBe(r.totalCents);
+      expect(r.items.every((i) => Number.isSafeInteger(i.amountCents))).toBe(true);
+    }
   });
 });

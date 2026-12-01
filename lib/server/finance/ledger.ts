@@ -241,22 +241,24 @@ export async function addManualAdjustment(actor: Authorized, input: { listingId:
 export interface FinanceSettings {
   cleaningBeneficiary: FeeBeneficiary;
   commissionBase: CommissionBase;
+  /** V2: the commission base of a booking with a promo code (before or after the discount). */
+  promoBase: "AFTER_DISCOUNT" | "BEFORE_DISCOUNT";
   allocation: RevenueAllocation;
   platformFeeBps: Record<PlatformSource, number>;
   defaultCommissionBps: number;
 }
 
 export async function getFinanceSettings(organizationId: string): Promise<FinanceSettings> {
-  const o = await db.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { financeCleaningBeneficiary: true, financeCommissionBase: true, financeAllocation: true, platformFeeBps: true, defaultCommissionBps: true } });
-  return { cleaningBeneficiary: o.financeCleaningBeneficiary, commissionBase: o.financeCommissionBase, allocation: o.financeAllocation, platformFeeBps: platformFeeRates(o.platformFeeBps), defaultCommissionBps: o.defaultCommissionBps };
+  const o = await db.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { financeCleaningBeneficiary: true, financeCommissionBase: true, financePromoBase: true, financeAllocation: true, platformFeeBps: true, defaultCommissionBps: true } });
+  return { cleaningBeneficiary: o.financeCleaningBeneficiary, commissionBase: o.financeCommissionBase, promoBase: o.financePromoBase, allocation: o.financeAllocation, platformFeeBps: platformFeeRates(o.platformFeeBps), defaultCommissionBps: o.defaultCommissionBps };
 }
 
 /** New splits take these; existing splits keep their terms until « Réappliquer les conditions du bien ». */
 export async function saveFinanceSettings(actor: Authorized, s: Omit<FinanceSettings, "defaultCommissionBps">): Promise<void> {
   for (const p of PLATFORM_SOURCES) if (!Number.isSafeInteger(s.platformFeeBps[p]) || s.platformFeeBps[p] < 0 || s.platformFeeBps[p] > MAX_PLATFORM_FEE_BPS) throw new AppError(422, "INVALID_RATE", "Taux de frais de plateforme entre 0 et 50 %.");
   await db.$transaction(async (tx) => {
-    const before = await tx.organization.findUniqueOrThrow({ where: { id: actor.organizationId }, select: { financeCleaningBeneficiary: true, financeCommissionBase: true, financeAllocation: true, platformFeeBps: true } });
-    await tx.organization.update({ where: { id: actor.organizationId }, data: { financeCleaningBeneficiary: s.cleaningBeneficiary, financeCommissionBase: s.commissionBase, financeAllocation: s.allocation, platformFeeBps: s.platformFeeBps } });
+    const before = await tx.organization.findUniqueOrThrow({ where: { id: actor.organizationId }, select: { financeCleaningBeneficiary: true, financeCommissionBase: true, financePromoBase: true, financeAllocation: true, platformFeeBps: true } });
+    await tx.organization.update({ where: { id: actor.organizationId }, data: { financeCleaningBeneficiary: s.cleaningBeneficiary, financeCommissionBase: s.commissionBase, financePromoBase: s.promoBase, financeAllocation: s.allocation, platformFeeBps: s.platformFeeBps } });
     await recordAudit(tx, {
       organizationId: actor.organizationId,
       actorId: actor.user.id,

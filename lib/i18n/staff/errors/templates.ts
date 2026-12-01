@@ -82,6 +82,31 @@ export const STAFF_ERROR_TEMPLATES: readonly Record<StaffLocale, string>[] = [
   { fr: "{n} codes au maximum par bien.", en: "{n} codes at most per property.", ar: "{n} رمز على الأكثر لكل عقار." },
   { fr: "{n} photos d'accès au maximum.", en: "{n} access photos at most.", ar: "{n} صورة دخول على الأكثر." },
   { fr: "{n} recommandations au maximum.", en: "{n} recommendations at most.", ar: "{n} توصية على الأكثر." },
+  // Syndic (V2-5) and residents' services (V2-6).
+  {
+    fr: "Les tantièmes de la clé « {name} » ne font pas {total} : corrigez-les avant de continuer.",
+    en: "The shares (tantièmes) of the key « {name} » do not add up to {total}: correct them before going on.",
+    ar: "حصص المفتاح « {name} » لا تساوي {total}: صحّحها قبل المتابعة.",
+  },
+  {
+    fr: "Le lot {number} n'a pas de propriétaire, ou leurs quotes-parts ne font pas 100 % : corrigez-le avant d'émettre un appel.",
+    en: "Lot {number} has no owner, or their shares do not add up to 100%: correct it before issuing a call.",
+    ar: "القسمة {number} ليس لها مالك، أو أنصبة ملاكها لا تساوي 100 %: صحّحها قبل إصدار طلب أداء.",
+  },
+  { fr: "Fichier trop lourd : {n} Mo au maximum.", en: "File too large: {n} MB at most.", ar: "الملف ثقيل جدًا: {n} ميغابايت على الأكثر." },
+  { fr: "{n} photos au maximum par ticket.", en: "{n} photos at most per ticket.", ar: "{n} صورة على الأكثر لكل تذكرة." },
+  {
+    fr: "Délai de convocation trop court : l'assemblée doit avoir lieu au moins {days} jours après l'envoi (paramètre de la copropriété).",
+    en: "Notice period too short: the meeting must take place at least {days} days after the notice is sent (a parameter of the co-ownership).",
+    ar: "أجل الاستدعاء قصير جدًا: يجب أن ينعقد الجمع بعد {days} يومًا على الأقل من الإرسال (إعداد خاص بالملكية المشتركة).",
+  },
+  {
+    fr: "Ce mandataire détient déjà le nombre maximal de pouvoirs ({max}, paramètre de la copropriété).",
+    en: "This holder already has the maximum number of proxies ({max}, a parameter of the co-ownership).",
+    ar: "هذا الوكيل لديه بالفعل العدد الأقصى من التوكيلات ({max}، إعداد خاص بالملكية المشتركة).",
+  },
+  { fr: "{n} photos au maximum.", en: "{n} photos at most.", ar: "{n} صورة على الأكثر." },
+  { fr: "Réservez au moins {hours} h à l'avance.", en: "Book at least {hours} h ahead.", ar: "احجز قبل {hours} ساعة على الأقل." },
 ];
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

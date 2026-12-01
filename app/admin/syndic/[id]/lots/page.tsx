@@ -2,13 +2,14 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { box, SyndicTabs, tableClass, td, th } from "@/components/admin/syndic/SyndicTabs";
 import { ActionForm, fieldClass, labelClass } from "@/components/quality/ActionForm";
-import { fill, staffNumber } from "@/lib/i18n/staff";
+import { fill, staffDate, staffNumber } from "@/lib/i18n/staff";
 import { coproStructure, LOT_TYPES } from "@/lib/server/syndic/setup";
 import { requireAdminPage } from "@/lib/server/authz";
 import { staffCopro } from "@/lib/server/syndic/staff-context";
 import { staffTitle } from "@/lib/server/staff-metadata";
 import { bpsText } from "@/lib/syndic/votes";
-import { addBuildingAction, deleteLotAction, saveKeyAction, saveLotAction, setOwnershipAction, setTantiemesAction } from "../../actions";
+import { todayIso } from "@/lib/server/syndic/common";
+import { addBuildingAction, deleteLotAction, recordSaleAction, saveKeyAction, saveLotAction, setOwnershipAction, setTantiemesAction } from "../../actions";
 
 export const generateMetadata = staffTitle("Copropriété");
 
@@ -30,6 +31,8 @@ async function Content({ params }: PageProps<"/admin/syndic/[id]/lots">) {
   const { access, locale, t, copro } = await staffCopro(await requireAdminPage("/admin/syndic"), id);
   const s = await coproStructure(access.organizationId, id);
   const l = t.lots;
+  const today = todayIso();
+  const day = (iso: string) => staffDate(new Date(`${iso}T00:00:00Z`), locale);
   return (
     <AdminPage title={copro.name} locale={locale}>
       <SyndicTabs coproId={id} active="lots" t={t} />
@@ -177,7 +180,18 @@ async function Content({ params }: PageProps<"/admin/syndic/[id]/lots">) {
                           </span>
                         ))
                       )}
+                      {lot.since && <span className="block text-micro text-ink-muted">{fill(l.since, { date: day(lot.since) })}</span>}
                       {!lot.sharesOk && lot.owners.length > 0 && <span className="block text-error">{l.sharesBad}</span>}
+                      {lot.history.length > 0 && (
+                        <details className="mt-1" data-testid="syndic-lot-history">
+                          <summary className="cursor-pointer underline">{l.history}</summary>
+                          <ul className="text-micro text-ink-muted">
+                            {lot.history.map((h, i) => (
+                              <li key={i}>{fill(l.historyRow, { name: h.name, share: staffNumber(bpsText(h.shareBps), locale), from: h.start ? day(h.start) : l.origin, to: day(h.end) })}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
                       <details className="mt-1">
                         <summary className="cursor-pointer underline">{l.edit}</summary>
                         <ActionForm action={setOwnershipAction.bind(null, id, lot.id)} submit={l.saveOwners} variant="outline" className="mt-2 space-y-2" label={fill(l.ownersOf, { number: lot.number })}>
@@ -193,6 +207,31 @@ async function Content({ params }: PageProps<"/admin/syndic/[id]/lots">) {
                                 ))}
                               </select>
                               <input name={`share_${i}`} aria-label={`${l.share} ${i + 1}`} defaultValue={lot.owners[i] ? String(lot.owners[i].shareBps / 100).replace(".", ",") : ""} className={`${fieldClass} w-24`} />
+                            </div>
+                          ))}
+                        </ActionForm>
+                        <ActionForm action={recordSaleAction.bind(null, id, lot.id)} submit={l.recordSale} variant="outline" className="mt-3 space-y-2 rounded-sm border border-line p-2" label={fill(l.saleOf, { number: lot.number })} testId="syndic-sale">
+                          <p className="font-medium">{l.sale}</p>
+                          <p className="text-micro text-ink-muted">
+                            {l.saleHelp} {t.legal}
+                          </p>
+                          <div>
+                            <label htmlFor={`sale-date-${lot.id}`} className={labelClass}>
+                              {l.saleDate}
+                            </label>
+                            <input id={`sale-date-${lot.id}`} name="date" type="date" required max={today} defaultValue={today} className={`${fieldClass} w-44`} />
+                          </div>
+                          {[0, 1, 2].map((i) => (
+                            <div key={i} className="flex gap-2">
+                              <select name={`owner_${i}`} aria-label={`${l.buyer} ${i + 1}`} defaultValue="" className={`${fieldClass} min-w-40`}>
+                                <option value="">{l.nobody}</option>
+                                {s.owners.map((o) => (
+                                  <option key={o.id} value={o.id}>
+                                    {o.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <input name={`share_${i}`} aria-label={`${l.share} ${i + 1}`} defaultValue="" className={`${fieldClass} w-24`} />
                             </div>
                           ))}
                         </ActionForm>

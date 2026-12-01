@@ -9,7 +9,7 @@ import type { FormState } from "@/lib/quality/form-state";
 import { requireCoownerAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
-import { castVote } from "@/lib/server/syndic/assemblies";
+import { castVote, giveProxy, revokeProxy } from "@/lib/server/syndic/assemblies";
 import { coownerLocale } from "@/lib/server/syndic/context";
 import { viewerOf } from "@/lib/server/syndic/coowner";
 import { commentTicketAsCoowner, createTicketAsCoowner, TICKET_AREAS } from "@/lib/server/syndic/tickets";
@@ -30,6 +30,9 @@ function failure(e: unknown, t: CoownerMessages): FormState {
   if (e.code === "INVALID_FILE" || e.code === "TOO_MANY_PHOTOS") return { error: t.errors.photo };
   if (e.code === "VOTE_CLOSED") return { error: t.errors.voteClosed };
   if (e.code === "ALREADY_VOTED") return { error: t.errors.alreadyVoted };
+  if (e.code === "PROXY_LIMIT") return { error: t.errors.proxyLimit };
+  if (e.code === "PROXY_EXISTS") return { error: t.errors.proxyExists };
+  if (e.code === "PROXY_GIVEN") return { error: t.errors.proxyGiven };
   if (e.code === "NO_TANTIEMES") return { error: t.errors.noWeight };
   if (e.code === "INVALID_FIELD") return { error: t.errors.generic };
   return { error: t.errors.generic };
@@ -88,6 +91,34 @@ export async function voteAction(coproprieteId: string, resolutionId: string, lo
   }
   refresh();
   return { message: t.assemblies.voted, saved: (prev.saved ?? 0) + 1 };
+}
+
+/** Gives the proxy (pouvoir) of one of the copropriétaire's lots to another copropriétaire, for one assembly. */
+export async function giveProxyAction(coproprieteId: string, assemblyId: string, lotId: string, prev: FormState, form: FormData): Promise<FormState> {
+  const t = coownerMessages(await coownerLocale());
+  try {
+    const access = await requireCoownerAction();
+    const holderId = String(form.get("holderId") ?? "");
+    if (!okId(coproprieteId) || !okId(assemblyId) || !okId(lotId) || !okId(holderId)) return { error: t.errors.notFound };
+    await giveProxy(access, viewerOf(access), coproprieteId, assemblyId, { lotId, holderId });
+  } catch (e) {
+    return failure(e, t);
+  }
+  refresh();
+  return { message: t.assemblies.proxyGiven, saved: (prev.saved ?? 0) + 1 };
+}
+
+export async function revokeProxyAction(coproprieteId: string, assemblyId: string, proxyId: string, prev: FormState): Promise<FormState> {
+  const t = coownerMessages(await coownerLocale());
+  try {
+    const access = await requireCoownerAction();
+    if (!okId(coproprieteId) || !okId(assemblyId) || !okId(proxyId)) return { error: t.errors.notFound };
+    await revokeProxy(access, viewerOf(access), coproprieteId, proxyId);
+  } catch (e) {
+    return failure(e, t);
+  }
+  refresh();
+  return { message: t.assemblies.proxyRevoked, saved: (prev.saved ?? 0) + 1 };
 }
 
 // ---------- V2-6: services aux résidents ----------

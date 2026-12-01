@@ -1894,6 +1894,7 @@ export const en: StaffMessages = {
       NET_EXCL_CLEANING: "Revenue net of platform fees, excluding cleaning and tourist tax",
       GROSS_EXCL_CLEANING: "Gross revenue (before platform fees), excluding cleaning and tourist tax",
     },
+    promoBase: { AFTER_DISCOUNT: "After the discount (on what the guest paid)", BEFORE_DISCOUNT: "Before the discount (as if the code had not been used)" },
     allocation: { NIGHTS: "Pro rata of the nights in each month", CHECKOUT: "Entirely in the month of departure" },
     management: { MANAGED: "Management mandate", SUBLEASE: "Sublease" },
     account: {
@@ -2159,6 +2160,8 @@ export const en: StaffMessages = {
       cleaningBy: "Cleaning fees kept by (default)",
       cleaningHint: "A property can have its own rule (e.g. remote management).",
       base: "Commission base",
+      promoBase: "Commission of a stay with a promo code",
+      promoBaseHint: "A question for the accountant: by default, the commission is computed after the discount.",
       straddle: "Stay spanning two months",
       fees: "Default platform fees (%)",
       feesHelp: "Used only when the actual fees are not known (estimate shown as such). Provisional starting values, to be replaced with those of Sigma's contracts.",
@@ -3588,6 +3591,7 @@ export const en: StaffMessages = {
       intro: " · A personal link, valid {days} days and only once, lets the person create their access with this role.",
     },
     forms: {
+      oneRole: "One account = one role, for one e-mail address: a person with two roles (for example owner of a managed home and co-owner, or partner in the firm and owner) uses a different e-mail address for each. An address that is already a member keeps its role: change it in the list of users.",
       invitedBy: " · invited by {name}",
       expiredSince: " · expired since {date}",
       expires: " · expires on {date}",

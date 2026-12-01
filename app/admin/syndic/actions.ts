@@ -3,7 +3,8 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { SYNDIC_PATH, SYNDIC_TICKETS_PATH } from "@/lib/admin/sections";
-import type { CoproAssemblyKind, CoproExpenseCategory, CoproLotType, CoproMajority, CoproPaymentMethod, CoproTicketArea, CoproTicketStatus } from "@/lib/generated/prisma/enums";
+import type { CoproAssemblyKind, CoproExpenseCategory, CoproLotType, CoproMajority, CoproPaymentMethod, CoproTicketArea, CoproTicketStatus, CoproVoteChoice } from "@/lib/generated/prisma/enums";
+import { isDocLocale } from "@/lib/i18n/documents";
 import { fill, staffMad, staffMessages, type StaffMessages } from "@/lib/i18n/staff";
 import { intField, str, type FormState } from "@/lib/quality/form-state";
 import { CALLS_PER_YEAR, madToCents, parseDelays, percentToBps } from "@/lib/syndic/params";
@@ -11,8 +12,8 @@ import { requireAdminAction, type Authorized } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
 import { addBudgetLine, addInvoice, adoptBudget, cancelPayment, closeYear, createBudget, deleteBudgetLine, deleteInvoice, issueExceptionalCall, issueProvisionalCall, markInvoicePaid, recordPayment, sendDueReminders, setBudgetWorksFund } from "@/lib/server/syndic/accounts";
-import { addAssemblyDocument, addResolution, cancelAssembly, closeAssembly, conveneAssembly, createAssembly, deleteResolution, setAssemblyQuorum } from "@/lib/server/syndic/assemblies";
-import { addBuilding, createCopropriete, deleteLot, giveCoownerAccess, saveKey, saveLot, saveOwner, setCouncil, setOwnership, setTantiemes, updateCoproInfo, updateSettings } from "@/lib/server/syndic/setup";
+import { addAssemblyDocument, addResolution, cancelAssembly, castProxyVoteAsStaff, closeAssembly, conveneAssembly, createAssembly, deleteResolution, giveProxyAsStaff, revokeProxyAsStaff, setAssemblyQuorum } from "@/lib/server/syndic/assemblies";
+import { addBuilding, createCopropriete, deleteLot, giveCoownerAccess, recordSale, saveKey, saveLot, saveOwner, setCouncil, setOwnership, setTantiemes, updateCoproInfo, updateSettings } from "@/lib/server/syndic/setup";
 import { createTicketAsStaff, updateTicket } from "@/lib/server/syndic/tickets";
 
 /**
@@ -105,9 +106,11 @@ export async function updateSettingsAction(coproId: string, prev: FormState, for
     if (!delays) return { error: t.act.delays };
     const paymentDueDays = intField(form.get("dueDays"), 0, 365);
     const noticeDays = intField(form.get("notice"), 0, 365);
-    if (callsPerYear === null || !(CALLS_PER_YEAR as readonly number[]).includes(callsPerYear) || paymentDueDays === null || noticeDays === null) return { error: t.act.invalid };
+    const maxProxiesPerHolder = intField(form.get("maxProxies"), 1, 1000);
+    if (callsPerYear === null || !(CALLS_PER_YEAR as readonly number[]).includes(callsPerYear) || paymentDueDays === null || noticeDays === null || maxProxiesPerHolder === null) return { error: t.act.invalid };
     await updateSettings(access, coproId, {
       callsPerYear,
+      maxProxiesPerHolder,
       paymentDueDays,
       noticeDays,
       reminderDelaysDays: delays,
@@ -190,7 +193,8 @@ export async function saveOwnerAction(coproId: string, ownerId: string | null, p
   const guard = await requireAdminAction(SYNDIC_PATH).catch(denied);
   if ("error" in guard) return guard;
   return run(guard, prev, async (access, t) => {
-    await saveOwner(access, coproId, { id: ownerId, name: str(form.get("name")), email: str(form.get("email")), phone: str(form.get("phone")) });
+    const locale = str(form.get("locale"));
+    await saveOwner(access, coproId, { id: ownerId, name: str(form.get("name")), email: str(form.get("email")), phone: str(form.get("phone")), locale: isDocLocale(locale) ? locale : null });
     return t.act.saved;
   });
 }
@@ -204,21 +208,41 @@ export async function setCouncilAction(coproId: string, ownerId: string, council
   });
 }
 
+/** Up to three owners and their shares (« 100 » when left empty) from an ownership form, or null when invalid. */
+function ownersOf(form: FormData): { ownerId: string; shareBps: number }[] | null {
+  const owners: { ownerId: string; shareBps: number }[] = [];
+  for (const i of [0, 1, 2]) {
+    const ownerId = str(form.get(`owner_${i}`));
+    if (!ownerId) continue;
+    const share = percentToBps(str(form.get(`share_${i}`)) || "100", 0.01);
+    if (!okId(ownerId) || share === null) return null;
+    owners.push({ ownerId, shareBps: share });
+  }
+  return owners.length ? owners : null;
+}
+
 export async function setOwnershipAction(coproId: string, lotId: string, prev: FormState, form: FormData): Promise<FormState> {
   const guard = await requireAdminAction(SYNDIC_PATH).catch(denied);
   if ("error" in guard) return guard;
   return run(guard, prev, async (access, t) => {
-    const owners: { ownerId: string; shareBps: number }[] = [];
-    for (const i of [0, 1, 2]) {
-      const ownerId = str(form.get(`owner_${i}`));
-      if (!ownerId) continue;
-      const share = percentToBps(str(form.get(`share_${i}`)) || "100", 0.01);
-      if (!okId(ownerId) || share === null) return { error: t.act.shares };
-      owners.push({ ownerId, shareBps: share });
-    }
-    if (owners.length === 0) return { error: t.act.shares };
+    const owners = ownersOf(form);
+    if (!owners) return { error: t.act.shares };
     await setOwnership(access, coproId, lotId, owners);
     return t.act.saved;
+  });
+}
+
+/** A sale of the lot on a date: the previous owners go to the history, the buyers own it from that day. */
+export async function recordSaleAction(coproId: string, lotId: string, prev: FormState, form: FormData): Promise<FormState> {
+  const guard = await requireAdminAction(SYNDIC_PATH).catch(denied);
+  if ("error" in guard) return guard;
+  return run(guard, prev, async (access, t) => {
+    const owners = ownersOf(form);
+    if (!owners) return { error: t.act.shares };
+    const date = str(form.get("date"));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: t.act.date };
+    await recordSale(access, coproId, lotId, { date, owners });
+    return t.lots.sold;
   });
 }
 
@@ -511,5 +535,44 @@ export async function cancelAssemblyAction(coproId: string, assemblyId: string, 
   return run(guard, prev, async (access, t) => {
     await cancelAssembly(access, coproId, assemblyId);
     return t.ag.cancelled;
+  });
+}
+
+// ---------- Proxies (pouvoirs) ----------
+
+export async function addProxyAction(coproId: string, assemblyId: string, prev: FormState, form: FormData): Promise<FormState> {
+  const guard = await requireAdminAction(SYNDIC_PATH).catch(denied);
+  if ("error" in guard) return guard;
+  return run(guard, prev, async (access, t) => {
+    const [lotId, giverId] = str(form.get("giver")).split(":");
+    const holderId = str(form.get("holderId"));
+    const holderName = str(form.get("holderName"));
+    if (!okId(lotId) || !okId(giverId) || (holderId && !okId(holderId))) return { error: t.act.invalid };
+    if (!holderId && !holderName) return { error: t.ag.proxyHolderMissing };
+    await giveProxyAsStaff(access, coproId, assemblyId, { lotId, giverId, holderId: holderId || null, holderName: holderId ? null : holderName });
+    return t.ag.proxyAdded;
+  });
+}
+
+export async function revokeProxyAction(coproId: string, assemblyId: string, proxyId: string, prev: FormState): Promise<FormState> {
+  const guard = await requireAdminAction(SYNDIC_PATH).catch(denied);
+  if ("error" in guard) return guard;
+  return run(guard, prev, async (access, t) => {
+    if (!okId(assemblyId) || !okId(proxyId)) return { error: t.act.invalid };
+    await revokeProxyAsStaff(access, coproId, proxyId);
+    return t.ag.proxyRevoked;
+  });
+}
+
+/** The vote of a named person holding a proxy (not a copropriétaire), typed by an associé. */
+export async function proxyVoteAction(coproId: string, assemblyId: string, proxyId: string, prev: FormState, form: FormData): Promise<FormState> {
+  const guard = await requireAdminAction(SYNDIC_PATH).catch(denied);
+  if ("error" in guard) return guard;
+  return run(guard, prev, async (access, t) => {
+    const resolutionId = str(form.get("resolutionId"));
+    const choice = str(form.get("choice")) as CoproVoteChoice;
+    if (!okId(assemblyId) || !okId(proxyId) || !okId(resolutionId) || !["FOR", "AGAINST", "ABSTAIN"].includes(choice)) return { error: t.act.invalid };
+    await castProxyVoteAsStaff(access, coproId, { proxyId, resolutionId, choice });
+    return t.ag.proxyVoteRecorded;
   });
 }

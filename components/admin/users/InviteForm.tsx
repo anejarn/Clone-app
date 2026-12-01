@@ -80,6 +80,9 @@ export function InviteForm({ t, roles }: { t: StaffMessages["users"]["forms"]; r
             </label>
           ))}
         </div>
+        <p className="mt-2 rounded-sm border border-line bg-surface-2 p-3 text-caption text-ink-muted" data-testid="invite-one-role">
+          {t.oneRole}
+        </p>
       </fieldset>
       <div>
         <label className="block">

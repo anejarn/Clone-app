@@ -4,7 +4,7 @@ import { LogoMark } from "@/components/layout/Logo";
 import { OWNER_LOCALES, OWNER_LOCALE_INFO, type OwnerLocale, type OwnerMessages } from "@/lib/i18n/owner";
 import { OwnerSignOut } from "./OwnerSignOut";
 
-export type OwnerSection = "dashboard" | "listings" | "revenue" | "statements" | "documents" | "mandate" | "security";
+export type OwnerSection = "dashboard" | "listings" | "revenue" | "statements" | "documents" | "mandate" | "services" | "security";
 
 const NAV: { key: OwnerSection; href: string }[] = [
   { key: "dashboard", href: "/proprietaire" },
@@ -13,6 +13,8 @@ const NAV: { key: OwnerSection; href: string }[] = [
   { key: "statements", href: "/proprietaire/releves" },
   { key: "documents", href: "/proprietaire/documents" },
   { key: "mandate", href: "/proprietaire/mandat" },
+  // V2 completion: the residents' services (maintenance, gas, cleaning) for the owner's homes.
+  { key: "services", href: "/proprietaire/services" },
   { key: "security", href: "/proprietaire/securite" },
 ];
 

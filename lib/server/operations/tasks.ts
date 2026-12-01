@@ -67,6 +67,9 @@ const listSelect = {
       lot: { select: { number: true, floor: true, building: { select: { name: true } } } },
       copropriete: { select: { name: true, address: true, city: true } },
       coproOwner: { select: { name: true, phone: true } },
+      // V2 completion: a service asked by the owner of a managed home (no lot).
+      listing: { select: { id: true, title: true, address: true, city: true, place: { select: { name: true, timezone: true } } } },
+      ownerUser: { select: { name: true, phone: true } },
     },
   },
   booking: {
@@ -142,6 +145,8 @@ export interface TaskView {
 function placeOf(t: ListRow) {
   if (t.listing) return { listingId: t.listing.id, listingTitle: t.listing.title, address: t.listing.address, placeName: t.listing.place.name, timezone: t.listing.place.timezone };
   const r = t.residentRequest!;
+  if (r.listing) return { listingId: null, listingTitle: r.listing.title, address: r.listing.address, placeName: r.listing.place.name, timezone: r.listing.place.timezone };
+  if (!r.lot || !r.copropriete) return { listingId: null, listingTitle: "", address: "", placeName: "", timezone: MARRAKECH_TIMEZONE };
   const lot = [r.lot.building?.name, `Lot ${r.lot.number}`, r.lot.floor != null ? `étage ${r.lot.floor}` : null].filter(Boolean).join(" · ");
   return { listingId: null, listingTitle: `${r.copropriete.name} · ${lot}`, address: r.copropriete.address, placeName: r.copropriete.city, timezone: MARRAKECH_TIMEZONE };
 }
@@ -161,7 +166,7 @@ function toView(t: ListRow): TaskView {
     listingTitle: place.listingTitle,
     address: place.address,
     placeName: place.placeName,
-    resident: t.residentRequest ? { requestId: t.residentRequest.id, kind: t.residentRequest.kind, name: t.residentRequest.coproOwner.name, phone: t.residentRequest.coproOwner.phone } : null,
+    resident: t.residentRequest ? { requestId: t.residentRequest.id, kind: t.residentRequest.kind, name: (t.residentRequest.coproOwner ?? t.residentRequest.ownerUser)?.name ?? "", phone: (t.residentRequest.coproOwner ?? t.residentRequest.ownerUser)?.phone ?? null } : null,
     scheduledDate: isoDay(t.scheduledDate),
     startsAt: t.startsAt.toISOString(),
     endsAt: t.endsAt.toISOString(),

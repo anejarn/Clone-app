@@ -7,6 +7,7 @@ import { itemsData } from "@/lib/operations/sync";
 import { DEFAULT_RESIDENT_CHECKLISTS, readChecklist } from "@/lib/resident/offers";
 import type { ResidentServiceKind } from "@/lib/generated/prisma/enums";
 import { AppError } from "../errors";
+import { settleOnStatement } from "./billing";
 import { dayOf, RESIDENT_TZ, residentAudit } from "./common";
 
 /**
@@ -79,5 +80,8 @@ export async function residentTaskDone(tx: Prisma.TransactionClient, organizatio
   const task = await tx.task.findUniqueOrThrow({ where: { id: taskId }, select: { fieldNotes: true } });
   await tx.residentRequest.update({ where: { id: r.id }, data: { status: "DONE", doneAt: new Date(), ...(task.fieldNotes && { workNote: task.fieldNotes.slice(0, 4000) }) } });
   await syncResidentFinance(tx, r.id, actorId);
+  // An owner's request deducted from the statement: its rebilled expense (the owner is told after the commit, with the
+  // « done » e-mail: notify.ts notifyResidentTaskDone).
+  await settleOnStatement(tx, organizationId, actorId, r.id);
   await residentAudit(tx, organizationId, actorId, "resident.done", "resident_request", r.id, { via: "task", taskId });
 }

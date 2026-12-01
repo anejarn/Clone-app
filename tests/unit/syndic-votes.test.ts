@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bpsText, tally, type TallyInput, type VoteInput } from "@/lib/syndic/votes";
+import { bpsText, proxiesHeld, proxyHolderKey, proxyLimitReached, tally, type ProxyHolding, type TallyInput, type VoteInput } from "@/lib/syndic/votes";
 
 /** V2-5: tallies of an assemblée générale's resolutions, weighted by tantièmes (lib/syndic/votes.ts). */
 
@@ -93,5 +93,75 @@ describe("majorities", () => {
     expect(bpsText(5000)).toBe("50 %");
     expect(bpsText(10_000)).toBe("100 %");
     expect(bpsText(1050)).toBe("10,5 %");
+  });
+});
+
+describe("proxies (pouvoirs)", () => {
+  const px = (lotId: string, choice: VoteInput["choice"], weight: number, giverId: string): VoteInput => ({ lotId, ownerId: giverId, choice, weight, byProxy: true });
+
+  it("a vote under a proxy weighs the lot's tantièmes like any vote, and is counted apart for the PV", () => {
+    const r = tally(base([v("A", "FOR", 300), px("B", "FOR", 200, "b"), px("C", "AGAINST", 100, "c")]));
+    expect(r).toMatchObject({ forWeight: 500, againstWeight: 100, votedWeight: 600, lotsVoted: 3, proxyLots: 2, proxyWeight: 300, adopted: true });
+    expect(tally(base([v("A", "FOR", 300)]))).toMatchObject({ proxyLots: 0, proxyWeight: 0 });
+  });
+
+  it("proxies count in the quorum: reached thanks to the lots represented, not reached without them", () => {
+    const withProxies = tally(base([v("A", "FOR", 300), px("B", "ABSTAIN", 200, "b")], { quorumBps: 5000 }));
+    expect(withProxies).toMatchObject({ votedWeight: 500, quorumReached: true, adopted: true, proxyWeight: 200 });
+    expect(tally(base([v("A", "FOR", 300)], { quorumBps: 5000 }))).toMatchObject({ quorumReached: false, reason: "NO_QUORUM" });
+  });
+
+  it("the same votes give the same result whether cast by the owner or by a proxy holder", () => {
+    const direct = tally(base([v("A", "FOR", 400, "a"), v("B", "AGAINST", 350, "b"), v("C", "FOR", 250, "c")], { majority: "QUALIFIED", thresholdBps: 6500, quorumBps: 5000 }));
+    const proxied = tally(base([v("A", "FOR", 400, "a"), px("B", "AGAINST", 350, "b"), px("C", "FOR", 250, "c")], { majority: "QUALIFIED", thresholdBps: 6500, quorumBps: 5000 }));
+    expect({ ...proxied, proxyLots: 0, proxyWeight: 0 }).toEqual(direct);
+    expect(proxied).toMatchObject({ adopted: true, proxyLots: 2, proxyWeight: 600 });
+  });
+
+  it("DOUBLE majority: a proxy vote counts for the copropriétaire who gave it, never for the holder", () => {
+    // Holder h votes against for their own lot and for (by proxy) for the lots of b and c.
+    const votes = [v("H", "AGAINST", 100, "h"), px("B", "FOR", 400, "b"), px("C", "FOR", 300, "c")];
+    const r = tally(base(votes, { majority: "DOUBLE", thresholdBps: 6667, headcountBps: 5000, totalOwners: 4 }));
+    expect(r).toMatchObject({ forWeight: 700, forOwners: 2, adopted: true });
+    // Had the proxies counted for the holder, a single copropriétaire would be « for »: headcount not reached.
+    const wrong = tally(base([v("H", "AGAINST", 100, "h"), v("B", "FOR", 400, "h"), v("C", "FOR", 300, "h")], { majority: "DOUBLE", thresholdBps: 6667, headcountBps: 5000, totalOwners: 4 }));
+    expect(wrong).toMatchObject({ forOwners: 1, adopted: false, reason: "HEADCOUNT_NOT_REACHED" });
+  });
+
+  it("a lot votes once, by its owner or by its proxy holder, never both", () => {
+    expect(() => tally(base([v("A", "FOR", 300), px("A", "AGAINST", 300, "A")]))).toThrow(/once/);
+  });
+
+  it("UNANIMITY and ABSOLUTE with every lot represented by proxy", () => {
+    const all = [px("A", "FOR", 500, "a"), px("B", "FOR", 500, "b")];
+    expect(tally(base(all, { majority: "UNANIMITY", quorumBps: 10_000 }))).toMatchObject({ adopted: true, proxyLots: 2, proxyWeight: 1000 });
+    expect(tally(base([px("A", "FOR", 500, "a"), px("B", "AGAINST", 500, "b")], { majority: "ABSOLUTE", thresholdBps: 5000 }))).toMatchObject({ adopted: false, reason: "MAJORITY_NOT_REACHED" });
+  });
+
+  const held = (pairs: [string, string][]): ProxyHolding[] => pairs.map(([giverId, holderKey]) => ({ giverId, holderKey }));
+
+  it("holders: a copropriétaire by id, a named person by name (case and spaces ignored)", () => {
+    expect(proxyHolderKey({ holderId: "o1", holderName: null })).toBe("o:o1");
+    expect(proxyHolderKey({ holderId: null, holderName: "  Maître  Karim BENNANI " })).toBe(proxyHolderKey({ holderName: "maître karim bennani" }));
+    expect(proxyHolderKey({ holderName: "Karim" })).not.toBe(proxyHolderKey({ holderId: "Karim" }));
+  });
+
+  it("the limit per holder counts the copropriétaires who gave a proxy (several lots of one giver count once)", () => {
+    const active = held([["a", "o:h"], ["a", "o:h"], ["b", "o:h"], ["c", "o:x"]]);
+    expect(proxiesHeld(active, "o:h")).toBe(2);
+    expect(proxiesHeld(active, "o:x")).toBe(1);
+    expect(proxiesHeld(active, "o:nobody")).toBe(0);
+    // Limit 2: a third giver is refused, another lot of a giver already counted is accepted.
+    expect(proxyLimitReached(active, "o:h", "c", 2)).toBe(true);
+    expect(proxyLimitReached(active, "o:h", "a", 2)).toBe(false);
+    expect(proxyLimitReached(active, "o:h", "c", 3)).toBe(false);
+    expect(proxyLimitReached([], "o:h", "a", 1)).toBe(false);
+    expect(proxyLimitReached(held([["a", "o:h"]]), "o:h", "b", 1)).toBe(true);
+    expect(proxyLimitReached(held([["a", "o:h"]]), "o:other", "b", 1)).toBe(false);
+  });
+
+  it("an invalid limit is refused (the parameter is at least 1)", () => {
+    expect(() => proxyLimitReached([], "o:h", "a", 0)).toThrow(RangeError);
+    expect(() => proxyLimitReached([], "o:h", "a", 1.5)).toThrow(RangeError);
   });
 });

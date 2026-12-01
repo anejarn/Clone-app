@@ -4,7 +4,8 @@ import { slotText } from "@/lib/resident/slots";
 import { residentReference } from "@/lib/resident/status";
 import { fileStorage } from "@/lib/storage";
 import { db } from "../db";
-import { isoOf, lotText } from "./common";
+import { docLocale, pdfMessages, type DocLocale } from "@/lib/i18n/documents";
+import { isoOf, placeOf, placeSelect } from "./common";
 
 /**
  * The report of a resident's service done (V2-6): the visit report of a remote-monitoring visit, the intervention
@@ -12,10 +13,10 @@ import { isoOf, lotText } from "./common";
  * partner's note and photos. Built on request (never stored), for the resident's portal, the staff, and the e-mail.
  */
 
-const KIND_LABEL = { MAINTENANCE: "Rapport d'intervention", GAS: "Bon de livraison", CLEANING: "Rapport de ménage", MONITORING: "Rapport de visite" } as const;
 const MAX_PDF_PHOTOS = 12;
 
-export async function reportInput(organizationId: string, requestId: string): Promise<ResidentReportInput | null> {
+/** `locale`: the language of the report (default: the request's — the resident's portal language when they asked). */
+export async function reportInput(organizationId: string, requestId: string, locale?: DocLocale): Promise<(ResidentReportInput & { locale: DocLocale }) | null> {
   const r = await db.residentRequest.findFirst({
     where: { id: requestId, organizationId, status: "DONE" },
     select: {
@@ -28,9 +29,8 @@ export async function reportInput(organizationId: string, requestId: string): Pr
       doneAt: true,
       workNote: true,
       saleTotalCents: true,
-      copropriete: { select: { name: true, address: true, city: true } },
-      lot: { select: { number: true, floor: true, building: { select: { name: true } } } },
-      coproOwner: { select: { name: true } },
+      locale: true,
+      ...placeSelect,
       partner: { select: { name: true } },
       organization: { select: { name: true, legalName: true, legalAddress: true, ice: true } },
       files: { where: { kind: "WORK_PHOTO" }, select: { fileKey: true, contentType: true }, orderBy: { createdAt: "asc" } },
@@ -50,14 +50,20 @@ export async function reportInput(organizationId: string, requestId: string): Pr
     const f = await fileStorage().get(k.key).catch(() => null);
     if (f) photos.push({ bytes: f.bytes, contentType: k.type || f.contentType });
   }
+  const place = placeOf(r);
+  const lang = locale ?? docLocale(r.locale);
+  const p = pdfMessages(lang);
   return {
+    locale: lang,
     organization: { name: r.organization.name, legalName: r.organization.legalName, legalAddress: r.organization.legalAddress, ice: r.organization.ice },
     reference: residentReference(r.id),
-    kindLabel: KIND_LABEL[r.kind],
+    kindLabel: p.report.kind[r.kind],
     title: r.title,
-    copropriete: r.copropriete,
-    lot: lotText(r.lot),
-    residentName: r.coproOwner.name,
+    copropriete: { name: place.residence, address: place.street, city: place.city },
+    // The lot in the report's language; a managed home is named by its title (already the residence line).
+    lot: place.kind === "LOT" && r.lot ? [p.lot.replace("{number}", r.lot.number), r.lot.building?.name, r.lot.floor != null ? p.floor.replace("{floor}", String(r.lot.floor)) : null].filter(Boolean).join(" · ") : "",
+    residentName: place.personName,
+    owner: place.kind === "HOME",
     serviceDate: r.serviceDate ? isoOf(r.serviceDate) : null,
     window: r.startMinutes !== null && r.endMinutes !== null ? slotText({ start: r.startMinutes, end: r.endMinutes }) : null,
     doneAt: r.doneAt,
@@ -69,9 +75,9 @@ export async function reportInput(organizationId: string, requestId: string): Pr
   };
 }
 
-export async function reportPdf(organizationId: string, requestId: string, at = new Date()): Promise<Uint8Array | null> {
-  const input = await reportInput(organizationId, requestId);
-  return input && renderResidentReportPdf(input, at);
+export async function reportPdf(organizationId: string, requestId: string, at = new Date(), locale?: DocLocale): Promise<Uint8Array | null> {
+  const input = await reportInput(organizationId, requestId, locale);
+  return input && renderResidentReportPdf(input, at, input.locale);
 }
 
-export const reportFileName = (requestId: string, kind: keyof typeof KIND_LABEL) => `${kind === "MONITORING" ? "rapport-de-visite" : "rapport"}-${residentReference(requestId)}.pdf`;
+export const reportFileName = (requestId: string, kind: "MAINTENANCE" | "GAS" | "CLEANING" | "MONITORING") => `${kind === "MONITORING" ? "rapport-de-visite" : "rapport"}-${residentReference(requestId)}.pdf`;

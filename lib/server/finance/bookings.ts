@@ -37,7 +37,7 @@ export interface BookingFinanceView {
   grossSource: FinanceGrossSource | null;
   feeSource: FinanceFeeSource;
   foreignAmount: { cents: number; currency: string } | null;
-  terms: { managementType: ManagementType; commissionBps: number; cleaningBeneficiary: FeeBeneficiary; commissionBase: CommissionBase; allocation: RevenueAllocation; platformFeeBps: number; intro: { commissionBps: number; endsOn: string } | null };
+  terms: { managementType: ManagementType; commissionBps: number; cleaningBeneficiary: FeeBeneficiary; commissionBase: CommissionBase; promoBase: "AFTER_DISCOUNT" | "BEFORE_DISCOUNT"; allocation: RevenueAllocation; platformFeeBps: number; intro: { commissionBps: number; endsOn: string } | null };
   /** Nights of the stay at the introductory rate (0 without one). */
   introNights: number;
   /** The home's terms now differ from those kept on the split. */
@@ -88,7 +88,7 @@ export async function getBookingFinance(organizationId: string, bookingId: strin
   const [entries, closings, org, updater] = await Promise.all([
     db.financialEntry.findMany({ where: { organizationId, bookingId }, orderBy: { seq: "asc" } }),
     db.financeMonthClosing.findMany({ where: { organizationId, closed: true }, select: { month: true } }),
-    db.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { financeCleaningBeneficiary: true, financeCommissionBase: true, financeAllocation: true } }),
+    db.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { financeCleaningBeneficiary: true, financeCommissionBase: true, financePromoBase: true, financeAllocation: true } }),
     f.inputsUpdatedById ? db.user.findUnique({ where: { id: f.inputsUpdatedById }, select: { name: true } }) : null,
   ]);
   const closed = new Set(closings.map((c) => c.month));
@@ -104,6 +104,7 @@ export async function getBookingFinance(organizationId: string, bookingId: strin
     f.commissionBps !== (sublease ? 0 : l.commissionBps) ||
     f.cleaningBeneficiary !== (sublease ? "SIGMA" : (l.cleaningFeeBeneficiary ?? org.financeCleaningBeneficiary)) ||
     f.commissionBase !== org.financeCommissionBase ||
+    f.promoBase !== org.financePromoBase ||
     f.allocation !== org.financeAllocation ||
     f.ownerId !== l.ownerId;
   return {
@@ -111,7 +112,7 @@ export async function getBookingFinance(organizationId: string, bookingId: strin
     grossSource: f.grossSource,
     feeSource: f.feeSource,
     foreignAmount: f.foreignAmountCents !== null && f.foreignCurrency ? { cents: f.foreignAmountCents, currency: f.foreignCurrency } : null,
-    terms: { managementType: f.managementType, commissionBps: f.commissionBps, cleaningBeneficiary: f.cleaningBeneficiary, commissionBase: f.commissionBase, allocation: f.allocation, platformFeeBps: f.platformFeeBps, intro },
+    terms: { managementType: f.managementType, commissionBps: f.commissionBps, cleaningBeneficiary: f.cleaningBeneficiary, commissionBase: f.commissionBase, promoBase: f.promoBase, allocation: f.allocation, platformFeeBps: f.platformFeeBps, intro },
     introNights: months.reduce((s, m) => s + (m.introNights ?? 0), 0),
     termsOutdated,
     inputs: { grossCents: f.grossOverrideCents, platformFeeCents: f.platformFeeOverrideCents, fxRateMicros: f.fxRateMicros, note: f.inputsNote, updatedAt: f.inputsUpdatedAt?.toISOString() ?? null, updatedByName: updater?.name ?? null },
@@ -176,10 +177,10 @@ export async function reapplyBookingTerms(actor: Authorized, bookingId: string):
   const { organizationId } = actor;
   await db.$transaction(
     async (tx) => {
-      const f = await tx.bookingFinance.findFirst({ where: { bookingId, organizationId }, select: { managementType: true, commissionBps: true, cleaningBeneficiary: true, commissionBase: true, allocation: true, platformFeeBps: true, ownerId: true, introCommissionBps: true, introEndsOn: true } });
+      const f = await tx.bookingFinance.findFirst({ where: { bookingId, organizationId }, select: { managementType: true, commissionBps: true, cleaningBeneficiary: true, commissionBase: true, promoBase: true, allocation: true, platformFeeBps: true, ownerId: true, introCommissionBps: true, introEndsOn: true } });
       if (!f) throw notFound();
       const r = await syncBookingFinance(tx, bookingId, { actorId: actor.user.id, reapplyTerms: true });
-      const after = await tx.bookingFinance.findUniqueOrThrow({ where: { bookingId }, select: { managementType: true, commissionBps: true, cleaningBeneficiary: true, commissionBase: true, allocation: true, platformFeeBps: true, ownerId: true, introCommissionBps: true, introEndsOn: true } });
+      const after = await tx.bookingFinance.findUniqueOrThrow({ where: { bookingId }, select: { managementType: true, commissionBps: true, cleaningBeneficiary: true, commissionBase: true, promoBase: true, allocation: true, platformFeeBps: true, ownerId: true, introCommissionBps: true, introEndsOn: true } });
       await recordAudit(tx, { organizationId, actorId: actor.user.id, action: "finance.terms_reapplied", targetType: "booking", targetId: bookingId, details: { from: f, to: after, entries: r?.written ?? 0 } });
     },
     { timeout: 20_000 },

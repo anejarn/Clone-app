@@ -232,3 +232,81 @@ describe("property: random bookings (seed 2026)", () => {
     }
   });
 });
+
+describe("promo code and commission base (V2, organization parameter)", () => {
+  // Nights 300 000, promo −30 000, cleaning 30 000: the guest pays 300 000.
+  const promo = (over: Partial<SplitInput> = {}) => direct({ totalCents: 300_000, discountCents: 30_000, ...over });
+
+  it("default (AFTER_DISCOUNT, or no parameter): the commission is computed on what the guest paid, as before", () => {
+    const expected = computeSplit(direct({ totalCents: 300_000 }), managed);
+    for (const terms of [managed, { ...managed, promoBase: "AFTER_DISCOUNT" as const }]) {
+      const s = computeSplit(promo(), terms);
+      expect(s).toEqual(expected);
+      expect(s).toMatchObject({ grossCents: 300_000, commissionBaseCents: 270_000, commissionCents: 54_000, ownerShareCents: 216_000 });
+      expectInvariants(s);
+    }
+  });
+
+  it("BEFORE_DISCOUNT: the base is the rent before the discount; the owner bears the discount, the gross doesn't change", () => {
+    const s = computeSplit(promo(), { ...managed, promoBase: "BEFORE_DISCOUNT" });
+    expect(s).toMatchObject({ grossCents: 300_000, cleaningSigmaCents: 30_000, commissionBaseCents: 300_000, commissionCents: 60_000, ownerShareCents: 210_000 });
+    expectInvariants(s);
+  });
+
+  it("BEFORE_DISCOUNT without a discount, or with a null one, changes nothing", () => {
+    const base = computeSplit(direct(), managed);
+    expect(computeSplit(direct(), { ...managed, promoBase: "BEFORE_DISCOUNT" })).toEqual(base);
+    expect(computeSplit(direct({ discountCents: null }), { ...managed, promoBase: "BEFORE_DISCOUNT" })).toEqual(base);
+    expect(computeSplit(direct({ discountCents: 0 }), { ...managed, promoBase: "BEFORE_DISCOUNT" })).toEqual(base);
+  });
+
+  it("the commission never exceeds the rent, whatever the discount", () => {
+    const s = computeSplit(promo({ totalCents: 40_000, discountCents: 290_000 }), { ...managed, commissionBps: 5000, promoBase: "BEFORE_DISCOUNT" });
+    expect(s).toMatchObject({ grossCents: 40_000, cleaningSigmaCents: 30_000, commissionBaseCents: 300_000, commissionCents: 10_000, ownerShareCents: 0 });
+    expectInvariants(s);
+  });
+
+  it("gross base (before platform fees) and months: the discount is added to the base, parts still add up month by month", () => {
+    const s = computeSplit(promo({ checkIn: "2026-10-30", checkOut: "2026-11-02" }), { ...managed, commissionBase: "GROSS_EXCL_CLEANING", promoBase: "BEFORE_DISCOUNT" });
+    expect(s).toMatchObject({ commissionBaseCents: 300_000, commissionCents: 60_000, ownerShareCents: 210_000 });
+    expect(s.months.map((m) => m.commissionCents)).toEqual([40_000, 20_000]);
+    expectInvariants(s);
+  });
+
+  it("introductory commission: each band's base carries its share of the discount", () => {
+    const s = computeSplit(promo({ checkIn: "2026-11-10", checkOut: "2026-11-13" }), { ...managed, promoBase: "BEFORE_DISCOUNT", intro: { commissionBps: 1000, endsOn: "2026-11-10" } });
+    // 1 night at 10 % of 100 000, 2 nights at 20 % of 200 000.
+    expect(s).toMatchObject({ commissionBaseCents: 300_000, introNights: 1, introBaseCents: 100_000, introCommissionCents: 10_000, commissionCents: 50_000, ownerShareCents: 220_000 });
+    expectInvariants(s);
+  });
+
+  it("not applied to a sub-let, a cancelled booking, a gross typed by hand or read from a platform e-mail", () => {
+    const sub = computeSplit(promo(), { ...managed, managementType: "SUBLEASE", commissionBps: 0, promoBase: "BEFORE_DISCOUNT" });
+    expect(sub).toMatchObject({ commissionCents: 0, commissionBaseCents: 0, sigmaRentalCents: 270_000 });
+    expect(computeSplit(promo({ status: "CANCELLED" }), { ...managed, promoBase: "BEFORE_DISCOUNT" }).status).toBe("CANCELLED");
+    const manual = computeSplit(promo(), { ...managed, promoBase: "BEFORE_DISCOUNT" }, { ...none, grossCents: 200_000 });
+    expect(manual).toMatchObject({ grossSource: "MANUAL", commissionBaseCents: 170_000, commissionCents: 34_000 });
+    const kept = computeSplit(promo({ status: "CANCELLED" }), { ...managed, promoBase: "BEFORE_DISCOUNT" }, { ...none, grossCents: 50_000 });
+    expect(kept).toMatchObject({ commissionBaseCents: 50_000, commissionCents: 10_000 });
+    const email = computeSplit(promo({ source: "AIRBNB", platformAmount: { cents: 250_000, currency: "MAD", kind: "GUEST_TOTAL" } }), { ...managed, promoBase: "BEFORE_DISCOUNT" });
+    expect(email).toMatchObject({ grossSource: "EMAIL", commissionBaseCents: 220_000 });
+  });
+
+  it("random bookings: invariants hold and BEFORE never gives less commission than AFTER", () => {
+    const { next: rnd } = prng(20261211);
+    for (let i = 0; i < 300; i++) {
+      const nightsCents = 10_000 + Math.floor(rnd() * 900_000);
+      const cleaning = Math.floor(rnd() * 40_000);
+      const discount = Math.floor(rnd() * nightsCents);
+      const input = direct({ totalCents: nightsCents + cleaning - discount, cleaningFeeCents: cleaning, discountCents: discount, checkIn: "2026-12-29", checkOut: "2027-01-03" });
+      const terms = { ...managed, commissionBps: Math.floor(rnd() * 5001) };
+      const after = computeSplit(input, terms);
+      const before = computeSplit(input, { ...terms, promoBase: "BEFORE_DISCOUNT" });
+      expectInvariants(after);
+      expectInvariants(before);
+      expect(before.grossCents).toBe(after.grossCents);
+      expect(before.commissionCents).toBeGreaterThanOrEqual(after.commissionCents);
+      expect(before.commissionBaseCents - after.commissionBaseCents).toBe(discount);
+    }
+  });
+});

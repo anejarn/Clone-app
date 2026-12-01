@@ -7,14 +7,16 @@ import { coownerDateTime, fill, percentText, type CoownerLocale, type CoownerMes
 import { coownerAssembly } from "@/lib/server/syndic/assemblies";
 import { coownerContext, frameOf } from "@/lib/server/syndic/context";
 import type { CoproMajority } from "@/lib/generated/prisma/enums";
-import { voteAction } from "../../../actions";
+import { fieldClass, labelClass } from "@/components/quality/ActionForm";
+import { giveProxyAction, revokeProxyAction, voteAction } from "../../../actions";
 
 export const metadata: Metadata = { title: "Assemblée générale" };
 
 /**
  * An assemblée générale for a copropriétaire (V2-5): convocation, documents, agenda; while the vote is open, one form
  * per resolution and lot (for, against, abstention — final once cast); once closed, the results frozen at closing and
- * the procès-verbal.
+ * the procès-verbal. Proxies (pouvoirs): give one for a lot to another copropriétaire, revoke it until the lot has
+ * voted, and vote for the lots whose proxy the copropriétaire holds.
  */
 export default function Page(props: PageProps<"/copropriete/[id]/assemblees/[agId]">) {
   return (
@@ -26,6 +28,11 @@ export default function Page(props: PageProps<"/copropriete/[id]/assemblees/[agI
 
 function majorityText(t: CoownerMessages, locale: CoownerLocale, m: CoproMajority, threshold: number | null, headcount: number | null) {
   return fill(t.assemblies.majority[m], { threshold: threshold ? percentText(threshold, locale) : "", headcount: headcount ? percentText(headcount, locale) : "" });
+}
+
+/** « Lot A1 (120 tantièmes) », with « pouvoir de … » for a lot the copropriétaire votes for as a proxy holder. */
+function lotLabel(g: CoownerMessages["assemblies"], l: { number: string; weight: number; proxyFrom: string | null }) {
+  return l.proxyFrom ? fill(g.heldFrom, { number: l.number, weight: l.weight, name: l.proxyFrom }) : fill(g.lotVote, { number: l.number, weight: l.weight });
 }
 
 async function Content({ params }: PageProps<"/copropriete/[id]/assemblees/[agId]">) {
@@ -95,6 +102,55 @@ async function Content({ params }: PageProps<"/copropriete/[id]/assemblees/[agId
           </div>
         )}
       </section>
+      {a.canGive && a.myLots.length > 0 && (
+        <section className={`${card} mb-6`} aria-labelledby="proxies" data-testid="coowner-proxies">
+          <h2 id="proxies" className="mb-1 font-semibold">
+            {g.proxies}
+          </h2>
+          <p className="mb-3 text-caption text-ink-muted">{fill(g.proxiesIntro, { max: a.maxProxiesPerHolder ?? "" })}</p>
+          <ul className="space-y-3">
+            {a.myLots.map((l) => (
+              <li key={l.lotId} data-testid="coowner-proxy-lot">
+                {l.proxy ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p>
+                      {fill(g.proxyLot, { number: l.number })} — {fill(g.proxyTo, { name: l.proxy.holderName })}
+                    </p>
+                    {l.proxy.revocable ? (
+                      <ActionForm action={revokeProxyAction.bind(null, id, agId, l.proxy.id)} submit={g.revokeProxy} confirmText={g.confirmRevoke} variant="link" testId="coowner-revoke-proxy" />
+                    ) : (
+                      l.voted && <p className="text-caption text-ink-muted">{g.proxyLocked}</p>
+                    )}
+                  </div>
+                ) : l.voted ? (
+                  <p className="text-caption text-ink-muted">
+                    {fill(g.proxyLot, { number: l.number })} — {g.lotVoted}
+                  </p>
+                ) : a.holders.length === 0 ? (
+                  <p className="text-caption text-ink-muted">
+                    {fill(g.proxyLot, { number: l.number })} — {g.noHolders}
+                  </p>
+                ) : (
+                  <ActionForm action={giveProxyAction.bind(null, id, agId, l.lotId)} submit={g.giveProxy} variant="outline" className="flex flex-wrap items-end gap-2" label={fill(g.proxyLot, { number: l.number })} testId="coowner-give-proxy">
+                    <div>
+                      <label htmlFor={`holder-${l.lotId}`} className={labelClass}>
+                        {fill(g.proxyLot, { number: l.number })} — {g.proxyHolder}
+                      </label>
+                      <select id={`holder-${l.lotId}`} name="holderId" required className={fieldClass}>
+                        {a.holders.map((h) => (
+                          <option key={h.id} value={h.id}>
+                            {h.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </ActionForm>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <h2 className="mb-1 text-title-s font-semibold">{g.agenda}</h2>
       <p className="mb-3 text-caption text-ink-muted">{g.rulesNote}</p>
       <ol className="space-y-4">
@@ -115,13 +171,17 @@ async function Content({ params }: PageProps<"/copropriete/[id]/assemblees/[agId
                   </li>
                 ) : l.choice ? (
                   <li key={l.lotId} data-testid="coowner-my-vote">
-                    {fill(g.lotVote, { number: l.number, weight: l.weight })} — {l.byOther ? fill(g.otherVote, { choice: g.choice[l.choice] }) : fill(g.yourVote, { choice: g.choice[l.choice] })}
+                    {lotLabel(g, l)} — {l.proxyTo ? fill(g.proxyVote, { choice: g.choice[l.choice] }) : l.byOther ? fill(g.otherVote, { choice: g.choice[l.choice] }) : fill(g.yourVote, { choice: g.choice[l.choice] })}
+                  </li>
+                ) : l.proxyTo ? (
+                  <li key={l.lotId} className="text-caption" data-testid="coowner-proxy-given">
+                    {fill(g.givenVote, { number: l.number, weight: l.weight, name: l.proxyTo })}
                   </li>
                 ) : a.open ? (
                   <li key={l.lotId}>
-                    <ActionForm action={voteAction.bind(null, id, r.id, l.lotId)} submit={g.vote} confirmText={g.confirmVote} className="space-y-2" label={fill(g.lotVote, { number: l.number, weight: l.weight })} testId="coowner-vote-form">
+                    <ActionForm action={voteAction.bind(null, id, r.id, l.lotId)} submit={g.vote} confirmText={g.confirmVote} className="space-y-2" label={lotLabel(g, l)} testId={l.proxyFrom ? "coowner-proxy-vote-form" : "coowner-vote-form"}>
                       <fieldset>
-                        <legend className="mb-1 font-medium">{fill(g.lotVote, { number: l.number, weight: l.weight })}</legend>
+                        <legend className="mb-1 font-medium">{lotLabel(g, l)}</legend>
                         <div className="flex flex-wrap gap-4">
                           {(["FOR", "AGAINST", "ABSTAIN"] as const).map((ch) => (
                             <label key={ch} className="inline-flex min-h-10 items-center gap-2">
@@ -135,7 +195,7 @@ async function Content({ params }: PageProps<"/copropriete/[id]/assemblees/[agId
                   </li>
                 ) : (
                   <li key={l.lotId} className="text-caption">
-                    {fill(g.lotVote, { number: l.number, weight: l.weight })} — {g.notVoted}
+                    {lotLabel(g, l)} — {g.notVoted}
                   </li>
                 ),
               )}

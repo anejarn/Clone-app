@@ -11,10 +11,12 @@ import type { Authorized } from "../authz";
 import { db } from "../db";
 import { AppError } from "../errors";
 import { membership, type CoownerViewer } from "../syndic/coowner";
-import { dayOf, isoOf, requestNotFound, residentAudit, residentSettings, text, todayIso } from "./common";
+import { settleOnStatement, type ApprovalNotice, notifyApprovalRequested } from "./billing";
+import { dayOf, isoOf, ownerScope, requestNotFound, residentAudit, residentSettings, text, todayIso, type ResidentScope } from "./common";
 import { dropResidentFiles, storePhotos } from "./files";
 import { notifyPartnerJob, notifyResident, notifyStaff } from "./notify";
 import { cancelResidentTask, newRequestId, upsertResidentTask } from "./tasks";
+import { coownerScope } from "./views";
 
 /**
  * Residents' requests (V2-6): what a resident asks from the portal (/copropriete/<id>/services) and what the
@@ -22,7 +24,9 @@ import { cancelResidentTask, newRequestId, upsertResidentTask } from "./tasks";
  * (lib/resident/status.ts), is audited in its transaction; e-mails go after the commit (notify.ts).
  *
  * A resident (COOWNER) acts only for their copropriétaire row of the copropriété named and only on a lot they own; a
- * request is theirs when its coproOwnerId is that row: anything else is « introuvable ».
+ * request is theirs when its coproOwnerId is that row: anything else is « introuvable ». Since the V2 completion the
+ * owner of a home the organization manages (OWNER, owner portal) asks the same services for their own homes: a request
+ * is theirs when its ownerUserId is their account (ResidentScope, common.ts). The same functions serve both.
  */
 
 export const MAX_GAS_QUANTITY = 10;
@@ -33,8 +37,11 @@ const stateError = () => new AppError(409, "REQUEST_STATE", "Cette demande a cha
 interface LockedRequest {
   id: string;
   organizationId: string;
-  coproprieteId: string;
-  coproOwnerId: string;
+  coproprieteId: string | null;
+  coproOwnerId: string | null;
+  ownerUserId: string | null;
+  listingId: string | null;
+  billing: "DIRECT" | "OWNER_STATEMENT";
   kind: ResidentServiceKind;
   status: ResidentRequestStatus;
   title: string;
@@ -45,13 +52,14 @@ interface LockedRequest {
   offerId: string | null;
 }
 
-async function lockRequest(tx: Prisma.TransactionClient, organizationId: string, id: string, extra: { coproOwnerId?: string } = {}): Promise<LockedRequest> {
+async function lockRequest(tx: Prisma.TransactionClient, organizationId: string, id: string, scope?: ResidentScope): Promise<LockedRequest> {
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw requestNotFound();
   const rows = await tx.$queryRaw<LockedRequest[]>`
-    SELECT "id", "organizationId", "coproprieteId", "coproOwnerId", "kind"::text AS "kind", "status"::text AS "status", "title", "partnerId", "serviceDate", "startMinutes", "endMinutes", "offerId"
+    SELECT "id", "organizationId", "coproprieteId", "coproOwnerId", "ownerUserId", "listingId", "billing"::text AS "billing", "kind"::text AS "kind", "status"::text AS "status", "title", "partnerId", "serviceDate", "startMinutes", "endMinutes", "offerId"
     FROM "resident_requests" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`;
   const r = rows[0];
-  if (!r || (extra.coproOwnerId && r.coproOwnerId !== extra.coproOwnerId)) throw requestNotFound();
+  // Someone else's request (another copropriétaire, another copropriété, another owner) is « introuvable ».
+  if (!r || (scope && !scope.owns(r))) throw requestNotFound();
   return r;
 }
 
@@ -89,6 +97,11 @@ const frLabel = (v: unknown) => {
   return (typeof o.fr === "string" ? o.fr : "").trim().slice(0, 160) || "Service";
 };
 
+/** The owner's homes the organization manages (the places an owner can ask a service for). */
+export async function ownerHomes(viewer: { userId: string; organizationId: string }) {
+  return db.listing.findMany({ where: { organizationId: viewer.organizationId, ownerId: viewer.userId, category: "HOME" }, select: { id: true, title: true, address: true, city: true }, orderBy: [{ title: "asc" }, { id: "asc" }] });
+}
+
 export interface ResidentRequestInput {
   kind: "MAINTENANCE" | "GAS" | "CLEANING";
   lotId: string;
@@ -109,11 +122,28 @@ export interface ResidentRequestInput {
  * notice, SCHEDULED at once with their task (unassigned until an associé gives it to an agent).
  */
 export async function createRequestAsResident(actor: Authorized, viewer: CoownerViewer, coproprieteId: string, input: ResidentRequestInput, photos: Uint8Array[] = [], locale = "fr", now = new Date()): Promise<{ id: string }> {
-  const organizationId = viewer.organizationId;
   const ownerId = await ownLot(viewer, coproprieteId, input.lotId);
+  return createRequest(actor, viewer, { coproprieteId, lotId: input.lotId, coproOwnerId: ownerId }, input, photos, locale, now);
+}
+
+/**
+ * The owner of a managed home asks for a service at that home (owner portal): the same request, devis and report as a
+ * resident's; billed to the owner — directly, or deducted from their next statement if an associé chooses so for the
+ * request (lib/server/resident/billing.ts). `input.lotId` is not used.
+ */
+export async function createRequestAsOwner(actor: Authorized, viewer: { userId: string; organizationId: string }, listingId: string, input: Omit<ResidentRequestInput, "lotId">, photos: Uint8Array[] = [], locale = "fr", now = new Date()): Promise<{ id: string }> {
+  const homes = await ownerHomes(viewer);
+  if (!homes.some((h) => h.id === listingId)) throw new AppError(422, "INVALID_LOT", "Choisissez un de vos logements.");
+  return createRequest(actor, viewer, { listingId, ownerUserId: viewer.userId }, { ...input, lotId: "" }, photos, locale, now);
+}
+
+type RequestPlaceIds = { coproprieteId: string; lotId: string; coproOwnerId: string } | { listingId: string; ownerUserId: string };
+
+async function createRequest(actor: Authorized, viewer: { userId: string; organizationId: string }, place: RequestPlaceIds, input: ResidentRequestInput, photos: Uint8Array[], locale: string, now: Date): Promise<{ id: string }> {
+  const organizationId = viewer.organizationId;
   const offer = await activeOffer(organizationId, input.offerId, input.kind);
   const id = newRequestId();
-  const base = { id, organizationId, coproprieteId, lotId: input.lotId, coproOwnerId: ownerId, requesterId: viewer.userId, kind: input.kind, offerId: offer.id, locale: isCoownerLocale(locale) ? locale : "fr" };
+  const base = { id, organizationId, ...place, requesterId: viewer.userId, kind: input.kind, offerId: offer.id, locale: isCoownerLocale(locale) ? locale : "fr" };
   let data: Prisma.ResidentRequestUncheckedCreateInput;
   let when: { day: string; start: number; end: number } | null = null;
   if (input.kind === "MAINTENANCE") {
@@ -154,7 +184,7 @@ export async function createRequestAsResident(actor: Authorized, viewer: Coowner
       await tx.residentRequest.create({ data });
       if (files.length) await tx.residentFile.createMany({ data: files });
       if (when) await upsertResidentTask(tx, organizationId, { id, kind: input.kind, title: data.title, offerChecklist: offer.checklist }, when, null, data.description || undefined);
-      await residentAudit(tx, organizationId, actor.user.id, "resident.request_created", "resident_request", id, { kind: input.kind, coproprieteId, photos: files.length, byResident: true });
+      await residentAudit(tx, organizationId, actor.user.id, "resident.request_created", "resident_request", id, { kind: input.kind, ...("listingId" in place ? { listingId: place.listingId, byOwner: true } : { coproprieteId: place.coproprieteId, byResident: true }), photos: files.length });
     });
   } catch (e) {
     await dropResidentFiles(files.map((f) => f.fileKey));
@@ -167,10 +197,16 @@ export async function createRequestAsResident(actor: Authorized, viewer: Coowner
 
 /** The resident accepts the devis waiting for their answer (still valid): ACCEPTED, its totals become the request's. */
 export async function acceptQuote(actor: Authorized, viewer: CoownerViewer, coproprieteId: string, requestId: string, quoteId: string, now = new Date()): Promise<void> {
-  const m = await membership(viewer, coproprieteId);
+  return acceptQuoteIn(actor, await coownerScope(viewer, coproprieteId), requestId, quoteId, now);
+}
+
+export async function acceptQuoteAsOwner(actor: Authorized, viewer: { userId: string; organizationId: string }, requestId: string, quoteId: string, now = new Date()): Promise<void> {
+  return acceptQuoteIn(actor, ownerScope(viewer), requestId, quoteId, now);
+}
+
+async function acceptQuoteIn(actor: Authorized, viewer: ResidentScope, requestId: string, quoteId: string, now: Date): Promise<void> {
   await db.$transaction(async (tx) => {
-    const r = await lockRequest(tx, viewer.organizationId, requestId, { coproOwnerId: m.ownerId });
-    if (r.coproprieteId !== coproprieteId) throw requestNotFound();
+    const r = await lockRequest(tx, viewer.organizationId, requestId, viewer);
     move(r, "ACCEPTED");
     const q = await tx.residentQuote.findFirst({ where: { id: quoteId, requestId: r.id, organizationId: viewer.organizationId, status: "SENT" } });
     if (!q) throw stateError();
@@ -183,10 +219,16 @@ export async function acceptQuote(actor: Authorized, viewer: CoownerViewer, copr
 }
 
 export async function declineQuote(actor: Authorized, viewer: CoownerViewer, coproprieteId: string, requestId: string, quoteId: string, now = new Date()): Promise<void> {
-  const m = await membership(viewer, coproprieteId);
+  return declineQuoteIn(actor, await coownerScope(viewer, coproprieteId), requestId, quoteId, now);
+}
+
+export async function declineQuoteAsOwner(actor: Authorized, viewer: { userId: string; organizationId: string }, requestId: string, quoteId: string, now = new Date()): Promise<void> {
+  return declineQuoteIn(actor, ownerScope(viewer), requestId, quoteId, now);
+}
+
+async function declineQuoteIn(actor: Authorized, viewer: ResidentScope, requestId: string, quoteId: string, now: Date): Promise<void> {
   await db.$transaction(async (tx) => {
-    const r = await lockRequest(tx, viewer.organizationId, requestId, { coproOwnerId: m.ownerId });
-    if (r.coproprieteId !== coproprieteId) throw requestNotFound();
+    const r = await lockRequest(tx, viewer.organizationId, requestId, viewer);
     move(r, "DECLINED");
     const q = await tx.residentQuote.findFirst({ where: { id: quoteId, requestId: r.id, organizationId: viewer.organizationId, status: "SENT" } });
     if (!q) throw stateError();
@@ -210,11 +252,18 @@ async function cancelLocked(tx: Prisma.TransactionClient, actorId: string, r: Lo
 
 /** The resident cancels: before a devis is accepted at any time; once scheduled, until the organization's notice. */
 export async function cancelAsResident(actor: Authorized, viewer: CoownerViewer, coproprieteId: string, requestId: string, now = new Date()): Promise<void> {
-  const m = await membership(viewer, coproprieteId);
+  return cancelIn(await coownerScope(viewer, coproprieteId), requestId, now);
+}
+
+/** The owner cancels one of their requests, under the same rules as a resident. */
+export async function cancelAsOwner(actor: Authorized, viewer: { userId: string; organizationId: string }, requestId: string, now = new Date()): Promise<void> {
+  return cancelIn(ownerScope(viewer), requestId, now);
+}
+
+async function cancelIn(viewer: ResidentScope, requestId: string, now: Date): Promise<void> {
   const settings = await residentSettings(viewer.organizationId);
   await db.$transaction(async (tx) => {
-    const r = await lockRequest(tx, viewer.organizationId, requestId, { coproOwnerId: m.ownerId });
-    if (r.coproprieteId !== coproprieteId) throw requestNotFound();
+    const r = await lockRequest(tx, viewer.organizationId, requestId, viewer);
     if (!residentCanCancel(r.status)) throw stateError();
     if (r.kind === "MONITORING") throw new AppError(409, "TOO_LATE", "Une visite de suivi s'arrête avec le suivi.");
     if (r.status === "SCHEDULED" && !residentMayCancel(r.serviceDate ? isoOf(r.serviceDate) : null, r.startMinutes, settings.cancelNoticeHours, now)) {
@@ -313,6 +362,7 @@ export async function cancelAsStaff(actor: Authorized, requestId: string, reason
 export async function completeAsStaff(actor: Authorized, requestId: string, note: string, photos: Uint8Array[] = [], now = new Date()): Promise<void> {
   const workNote = text(note, 0, 4000, "Observations : 4000 caractères au maximum.");
   const files = await storePhotos(actor.organizationId, requestId, photos, "WORK_PHOTO", actor.user.id);
+  let notice: ApprovalNotice | null = null;
   try {
     await db.$transaction(async (tx) => {
       const r = await lockRequest(tx, actor.organizationId, requestId);
@@ -321,12 +371,14 @@ export async function completeAsStaff(actor: Authorized, requestId: string, note
       if (files.length) await tx.residentFile.createMany({ data: files });
       await tx.residentRequest.update({ where: { id: r.id }, data: { status: "DONE", doneAt: now, ...(workNote && { workNote }) } });
       await syncResidentFinance(tx, r.id, actor.user.id);
+      notice = await settleOnStatement(tx, actor.organizationId, actor.user.id, r.id);
       await residentAudit(tx, actor.organizationId, actor.user.id, "resident.done", "resident_request", r.id, { via: "staff", partnerId: r.partnerId, photos: files.length });
     });
   } catch (e) {
     await dropResidentFiles(files.map((f) => f.fileKey));
     throw e;
   }
+  await notifyApprovalRequested(actor.organizationId, notice);
   await notifyResident(actor.organizationId, requestId, "done");
 }
 
@@ -336,6 +388,7 @@ export async function recordPayment(actor: Authorized, requestId: string, method
   await db.$transaction(async (tx) => {
     const r = await lockRequest(tx, actor.organizationId, requestId);
     if (r.status !== "DONE") throw new AppError(409, "REQUEST_STATE", "Le paiement s'enregistre une fois la prestation réalisée.");
+    if (r.billing === "OWNER_STATEMENT") throw new AppError(409, "ON_STATEMENT", "Ce service est déduit du relevé du propriétaire : aucun paiement direct à enregistrer.");
     await tx.residentRequest.update({ where: { id: r.id }, data: { paymentMethod: method, paidAt: now, paidById: actor.user.id } });
     await residentAudit(tx, actor.organizationId, actor.user.id, "resident.payment_recorded", "resident_request", r.id, { method });
   });
@@ -350,4 +403,37 @@ export async function updateNotes(actor: Authorized, requestId: string, input: {
     await tx.residentRequest.update({ where: { id: r.id }, data: { internalNote, workNote } });
     await residentAudit(tx, actor.organizationId, actor.user.id, "resident.note_updated", "resident_request", r.id, {});
   });
+}
+
+/**
+ * How an owner's request is settled, chosen by an associé per request: DIRECT (paid on the spot, by transfer or online)
+ * or OWNER_STATEMENT (deducted from the owner's next statement as a rebilled expense, with the owner's approval above
+ * their threshold: billing.ts). Only for a request of a managed home's owner, not paid; once its expense is validated
+ * (deducted), the choice no longer changes — reverse the expense in Finances first. Switching back to DIRECT removes an
+ * expense still in draft (waiting for the owner, or refused). When the job is already done, choosing OWNER_STATEMENT
+ * creates the expense at once.
+ */
+export async function setBilling(actor: Authorized, requestId: string, billing: "DIRECT" | "OWNER_STATEMENT"): Promise<void> {
+  if (billing !== "DIRECT" && billing !== "OWNER_STATEMENT") throw new AppError(422, "INVALID_FIELD", "Mode de règlement invalide.");
+  let notice: ApprovalNotice | null = null;
+  await db.$transaction(async (tx) => {
+    const r = await lockRequest(tx, actor.organizationId, requestId);
+    if (!r.listingId) throw new AppError(422, "NOT_OWNER_REQUEST", "Seul le service demandé par le propriétaire d'un logement géré peut être déduit de son relevé.");
+    if (r.status === "CANCELLED" || r.status === "DECLINED") throw stateError();
+    const row = await tx.residentRequest.findUniqueOrThrow({ where: { id: r.id }, select: { paidAt: true, expenseId: true } });
+    if (row.paidAt) throw new AppError(409, "ALREADY_PAID", "Cette demande est déjà payée.");
+    if (billing === r.billing) return;
+    if (row.expenseId) {
+      const e = await tx.expense.findFirst({ where: { id: row.expenseId, organizationId: actor.organizationId }, select: { id: true, status: true, amountCents: true, listingId: true } });
+      if (e?.status === "VALIDATED") throw new AppError(409, "ON_STATEMENT", "Ce service est déjà déduit du relevé : contre-passez d'abord sa dépense (Finances → Dépenses).");
+      if (e?.status === "DRAFT") {
+        await tx.expense.delete({ where: { id: e.id } });
+        await residentAudit(tx, actor.organizationId, actor.user.id, "expense.deleted", "expense", e.id, { listingId: e.listingId, amountCents: e.amountCents, residentRequestId: r.id });
+      }
+    }
+    await tx.residentRequest.update({ where: { id: r.id }, data: { billing, expenseId: null } });
+    await residentAudit(tx, actor.organizationId, actor.user.id, "resident.billing_set", "resident_request", r.id, { from: r.billing, to: billing });
+    if (billing === "OWNER_STATEMENT") notice = await settleOnStatement(tx, actor.organizationId, actor.user.id, r.id);
+  });
+  await notifyApprovalRequested(actor.organizationId, notice);
 }

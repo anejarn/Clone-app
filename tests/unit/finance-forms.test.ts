@@ -12,7 +12,9 @@ describe("finance forms", () => {
   });
   it("settings: enums and platform rates 0–50 %", () => {
     const v = { cleaningBeneficiary: "OWNER", commissionBase: "GROSS_EXCL_CLEANING", allocation: "CHECKOUT", fee_AIRBNB: "15,5", fee_BOOKING: "17", fee_AGODA: "18", fee_TRIPCOM: "15", fee_EXPEDIA: "15", fee_OTHER: "0" };
-    expect(parseSettings(v)).toEqual({ ok: true, value: { cleaningBeneficiary: "OWNER", commissionBase: "GROSS_EXCL_CLEANING", allocation: "CHECKOUT", platformFeeBps: { AIRBNB: 1550, BOOKING: 1700, AGODA: 1800, TRIPCOM: 1500, EXPEDIA: 1500, OTHER: 0 } } });
+    expect(parseSettings(v)).toEqual({ ok: true, value: { cleaningBeneficiary: "OWNER", commissionBase: "GROSS_EXCL_CLEANING", promoBase: "AFTER_DISCOUNT", allocation: "CHECKOUT", platformFeeBps: { AIRBNB: 1550, BOOKING: 1700, AGODA: 1800, TRIPCOM: 1500, EXPEDIA: 1500, OTHER: 0 } } });
+    expect(parseSettings({ ...v, promoBase: "BEFORE_DISCOUNT" })).toMatchObject({ ok: true, value: { promoBase: "BEFORE_DISCOUNT" } });
+    expect(parseSettings({ ...v, promoBase: "X" })).toMatchObject({ ok: false, fieldErrors: { promoBase: expect.any(String) } });
     expect(parseSettings({ ...v, fee_AIRBNB: "50,01", allocation: "X" })).toMatchObject({ ok: false, fieldErrors: { fee_AIRBNB: expect.any(String), allocation: expect.any(String) } });
   });
   it("a home's terms and a manual adjustment", () => {

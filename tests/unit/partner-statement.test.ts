@@ -70,4 +70,63 @@ describe("partner statement", () => {
     expect(text).toContain("990,51 MAD");
     expect(text).toContain("660,01 MAD");
   });
+
+  // V2 completion: jobs done at residents' (resident_requests given to the partner) are in the statement and the due.
+  const jobs: PartnerStatementRow[] = [
+    row({ id: "rrjob1", reference: "RS-JOB001", serviceDate: "2026-10-15", startMinutes: 9 * 60, title: "Chaudière en panne", persons: 0, quantity: 1, partnerTotalCents: 45_000, source: "RESIDENT" }),
+    row({ id: "rrjob2", reference: "RS-JOB002", serviceDate: "2026-10-31", startMinutes: 9 * 60, title: "Climatisation", persons: 0, quantity: 1, partnerTotalCents: 20_099, partnerPaidAt: "2026-11-03T09:00:00.000Z", source: "RESIDENT" }),
+    row({ id: "rrjob3", reference: "RS-JOB003", serviceDate: "2026-11-02", title: "Fuite", persons: 0, quantity: 1, partnerTotalCents: 7_000, source: "RESIDENT" }),
+  ];
+
+  it("residents' jobs: in the month's lines (by date and time), total, paid and due, with the conciergerie's services", () => {
+    const s = buildPartnerStatement("2026-10", [...rows, ...jobs]);
+    expect(s.lines.map((l) => [l.id, l.source])).toEqual([
+      ["r2", "CONCIERGE"],
+      ["rrjob1", "RESIDENT"],
+      ["r4", "CONCIERGE"],
+      ["rrjob2", "RESIDENT"],
+      ["r1", "CONCIERGE"],
+    ]);
+    expect(s.count).toBe(5);
+    expect(s.totalCents).toBe(99_051 + 45_000 + 20_099);
+    expect(s.paidCents).toBe(33_050 + 20_099);
+    expect(s.dueCents).toBe(66_001 + 45_000);
+    expect(s.totalCents).toBe(s.paidCents + s.dueCents);
+    // Only residents' jobs: the same arithmetic.
+    expect(buildPartnerStatement("2026-10", jobs)).toMatchObject({ count: 2, totalCents: 65_099, paidCents: 20_099, dueCents: 45_000 });
+  });
+
+  it("residents' jobs: in every month's summary and in the amounts still due", () => {
+    expect(summarizeByMonth([...rows, ...jobs])).toEqual([
+      { month: "2026-11", count: 2, totalCents: 19_345, paidCents: 0, dueCents: 19_345 },
+      { month: "2026-10", count: 5, totalCents: 164_150, paidCents: 53_149, dueCents: 111_001 },
+      { month: "2026-09", count: 1, totalCents: 99_999, paidCents: 99_999, dueCents: 0 },
+    ]);
+    expect(totalDue([...rows, ...jobs])).toBe(12_345 + 66_001 + 45_000 + 7_000);
+    expect(totalDue(jobs)).toBe(52_000);
+  });
+
+  it("a service listed twice is refused (a job is never counted twice)", () => {
+    expect(() => buildPartnerStatement("2026-10", [...jobs, jobs[0]])).toThrow(/twice/);
+  });
+
+  it("the PDF names a resident's job, and is drawn in the partner's language (Arabic falls back to French)", async () => {
+    const input = { organization: { name: "Atlas Conciergerie" }, partnerName: "Plomberie Atlas", statement: buildPartnerStatement("2026-10", [...rows, ...jobs]) };
+    const at = new Date("2026-11-02T10:00:00Z");
+    const fr = pdfText(await renderPartnerStatementPdf(input, at));
+    expect(fr).toContain("Chaudière en panne (intervention chez un résident)");
+    expect(fr).toContain("Relevé des prestations - octobre 2026");
+    expect(fr).toContain("1 641,50 MAD");
+    expect(fr).toContain("1 110,01 MAD");
+    expect(fr).not.toContain("Sigma");
+    const en = pdfText(await renderPartnerStatementPdf(input, at, "en"));
+    expect(en).toContain("Statement of services - October 2026");
+    expect(en).toContain("Partner: Plomberie Atlas");
+    expect(en).toContain("Still due");
+    expect(en).toContain("1 110,01 MAD");
+    const es = pdfText(await renderPartnerStatementPdf(input, at, "es"));
+    expect(es).toContain("Extracto de servicios - octubre de 2026");
+    expect(es).toContain("Pendiente");
+    expect(pdfText(await renderPartnerStatementPdf(input, at, "ar"))).toBe(fr);
+  });
 });

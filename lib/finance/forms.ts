@@ -63,11 +63,13 @@ export function parseSplitInputs(v: Record<string, string | undefined>): Parsed<
   return { ok: true, value: { grossCents, platformFeeCents, fxRateMicros, note } };
 }
 
-export const SETTINGS_KEYS = ["cleaningBeneficiary", "commissionBase", "allocation", ...PLATFORM_SOURCES.map((p) => `fee_${p}`)] as const;
+export const SETTINGS_KEYS = ["cleaningBeneficiary", "commissionBase", "promoBase", "allocation", ...PLATFORM_SOURCES.map((p) => `fee_${p}`)] as const;
 
 export interface SettingsValues {
   cleaningBeneficiary: "SIGMA" | "OWNER";
   commissionBase: "NET_EXCL_CLEANING" | "GROSS_EXCL_CLEANING";
+  /** V2: commission of a booking with a promo code, before or after the discount (absent from the form: after). */
+  promoBase: "AFTER_DISCOUNT" | "BEFORE_DISCOUNT";
   allocation: "NIGHTS" | "CHECKOUT";
   platformFeeBps: Record<PlatformSource, number>;
 }
@@ -78,6 +80,8 @@ export function parseSettings(v: Record<string, string | undefined>): Parsed<Set
   if (cleaningBeneficiary !== "SIGMA" && cleaningBeneficiary !== "OWNER") e.cleaningBeneficiary = "Choisissez qui garde les frais de ménage.";
   const commissionBase = v.commissionBase as SettingsValues["commissionBase"];
   if (commissionBase !== "NET_EXCL_CLEANING" && commissionBase !== "GROSS_EXCL_CLEANING") e.commissionBase = "Choisissez la base de la commission.";
+  const promoBase = (v.promoBase || "AFTER_DISCOUNT") as SettingsValues["promoBase"];
+  if (promoBase !== "AFTER_DISCOUNT" && promoBase !== "BEFORE_DISCOUNT") e.promoBase = "Choisissez la base de la commission avec un code promo.";
   const allocation = v.allocation as SettingsValues["allocation"];
   if (allocation !== "NIGHTS" && allocation !== "CHECKOUT") e.allocation = "Choisissez la répartition entre les mois.";
   const platformFeeBps = {} as Record<PlatformSource, number>;
@@ -87,7 +91,7 @@ export function parseSettings(v: Record<string, string | undefined>): Parsed<Set
     else platformFeeBps[p] = bps;
   }
   if (Object.keys(e).length) return { ok: false, fieldErrors: e };
-  return { ok: true, value: { cleaningBeneficiary, commissionBase, allocation, platformFeeBps } };
+  return { ok: true, value: { cleaningBeneficiary, commissionBase, promoBase, allocation, platformFeeBps } };
 }
 
 export const LISTING_TERMS_KEYS = ["cleaningFeeBeneficiary", "subleaseRent", "subleaseRentFrom"] as const;

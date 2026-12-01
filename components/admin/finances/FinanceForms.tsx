@@ -32,7 +32,7 @@ import { fill } from "@/lib/i18n/staff/text";
  * come from the page, in the member's language (lib/i18n/staff `finances.forms`, labels from `finances`).
  */
 type T = StaffMessages["finances"]["forms"];
-export type FinanceLabels = Pick<StaffMessages["finances"], "beneficiary" | "commissionBase" | "allocation" | "platforms" | "expenseCategory">;
+export type FinanceLabels = Pick<StaffMessages["finances"], "beneficiary" | "commissionBase" | "promoBase" | "allocation" | "platforms" | "expenseCategory">;
 
 const input =
   "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 text-body-l outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-[invalid=true]:border-error";
@@ -380,6 +380,17 @@ export function FinanceSettingsForm({ defaults, t, labels }: { defaults: Record<
               {(["NET_EXCL_CLEANING", "GROSS_EXCL_CLEANING"] as const).map((b) => (
                 <option key={b} value={b}>
                   {labels.commissionBase[b]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label={t.promoBase} hint={t.promoBaseHint} error={e.promoBase}>
+          {(p) => (
+            <select {...p} name="promoBase" defaultValue={v("promoBase") || "AFTER_DISCOUNT"} className={input}>
+              {(["AFTER_DISCOUNT", "BEFORE_DISCOUNT"] as const).map((b) => (
+                <option key={b} value={b}>
+                  {labels.promoBase[b]}
                 </option>
               ))}
             </select>

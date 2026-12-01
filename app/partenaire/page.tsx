@@ -60,7 +60,7 @@ function JobList({ items, locale, t, testId }: { items: PartnerJobView[]; locale
               </span>
               <span className="block text-caption text-ink-muted">
                 {j.serviceDate && <>{ownerDate(j.serviceDate, locale)} · {ltr(j.window ?? "", locale)} · </>}
-                {j.address.residence} · {j.address.lot} · {fill(t.requests.ref, { ref: ltr(j.reference, locale) })}
+                {[j.address.residence, j.address.lot].filter(Boolean).join(" · ")} · {fill(t.requests.ref, { ref: ltr(j.reference, locale) })}
               </span>
             </span>
             <span className="text-caption">

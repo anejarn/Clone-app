@@ -13,7 +13,7 @@ import { requireAdminAction, type Authorized } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { saveOffer, updateResidentSettings } from "@/lib/server/resident/catalog";
 import { createPlanAsStaff, endPlanAsStaff, scheduleDueVisits } from "@/lib/server/resident/plans";
-import { cancelAsStaff, completeAsStaff, recordPayment, scheduleRequest, sendQuote, updateNotes } from "@/lib/server/resident/requests";
+import { cancelAsStaff, completeAsStaff, recordPayment, scheduleRequest, sendQuote, setBilling, updateNotes } from "@/lib/server/resident/requests";
 import { ID_RE } from "@/lib/server/schemas";
 
 /**
@@ -103,6 +103,16 @@ export async function paymentAction(requestId: string, prev: FormState, form: Fo
     if (!["CASH", "CARD", "BANK_TRANSFER", "OTHER"].includes(method)) return { error: t.errors.method };
     await recordPayment(access, requestId, method);
     return t.payment.done;
+  });
+}
+
+/** An owner's request: paid directly, or deducted from the owner's next statement (a rebilled expense). */
+export async function billingAction(requestId: string, prev: FormState, form: FormData): Promise<FormState> {
+  return run(await requireAdminAction(RESIDENT_SERVICES_PATH).catch(denied), prev, async (access, t) => {
+    const billing = str(form.get("billing"));
+    if (!okId(requestId) || (billing !== "DIRECT" && billing !== "OWNER_STATEMENT")) return { error: t.errors.method };
+    await setBilling(access, requestId, billing);
+    return t.billing.saved;
   });
 }
 

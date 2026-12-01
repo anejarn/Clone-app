@@ -2,13 +2,14 @@ import "server-only";
 import type { CoproLotType } from "@/lib/generated/prisma/enums";
 import { checkKey, checkOwnerShares } from "@/lib/syndic/allocation";
 import { settingsSchema, SYNDIC_DEFAULTS, type SyndicSettings } from "@/lib/syndic/params";
+import { docLocale, docMessages, fill, isDocLocale, type DocLocale } from "@/lib/i18n/documents";
 import { notifier } from "@/lib/notifications";
 import { createInvitation, lockMembers } from "../admin/users";
 import { shareInvitation, type IssuedLink } from "../admin/invitation-link";
 import type { Authorized } from "../authz";
 import { db } from "../db";
 import { AppError } from "../errors";
-import { findCopro, lotCollator, syndicAudit, text } from "./common";
+import { dayOf, findCopro, isIsoDay, isoOf, lotCollator, syndicAudit, text, todayIso } from "./common";
 
 /**
  * A copropriété's structure (V2-5), set up by the associés: the copropriété and its parameters, buildings, lots,
@@ -170,7 +171,7 @@ export async function setTantiemes(actor: Authorized, coproprieteId: string, key
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export async function saveOwner(actor: Authorized, coproprieteId: string, input: { id?: string | null; name: string; email: string; phone: string }): Promise<{ id: string }> {
+export async function saveOwner(actor: Authorized, coproprieteId: string, input: { id?: string | null; name: string; email: string; phone: string; locale?: DocLocale | null }): Promise<{ id: string }> {
   const name = text(input.name, 2, 120, "Nom du copropriétaire : 2 à 120 caractères.");
   const email = input.email.trim().toLowerCase();
   if (email && (email.length > 254 || !EMAIL_RE.test(email))) throw new AppError(422, "INVALID_FIELD", "Adresse e-mail invalide.");
@@ -180,7 +181,9 @@ export async function saveOwner(actor: Authorized, coproprieteId: string, input:
   return db.$transaction(async (tx) => {
     await findCopro(organizationId, coproprieteId, tx);
     let id: string;
-    const data = { name, email: email || null, phone: phone || null };
+    // The language of the documents sent to this copropriétaire (convocation, appels, relances); kept when not given.
+    if (input.locale != null && !isDocLocale(input.locale)) throw new AppError(422, "INVALID_FIELD", "Langue des documents invalide.");
+    const data = { name, email: email || null, phone: phone || null, ...(input.locale && { locale: input.locale }) };
     if (input.id) {
       const o = await tx.coproOwner.findFirst({ where: { id: input.id, coproprieteId, organizationId }, select: { id: true } });
       if (!o) throw new AppError(404, "NOT_FOUND", "Copropriétaire introuvable.");
@@ -211,9 +214,42 @@ export async function setOwnership(actor: Authorized, coproprieteId: string, lot
     if (!lot) throw new AppError(404, "NOT_FOUND", "Lot introuvable.");
     const found = await tx.coproOwner.count({ where: { id: { in: owners.map((o) => o.ownerId) }, coproprieteId } });
     if (found !== owners.length) throw new AppError(404, "NOT_FOUND", "Copropriétaire introuvable.");
+    // A correction keeps the day the lot was acquired (a sale is recorded with recordSale, which dates the change).
+    const current = await tx.coproOwnership.findFirst({ where: { lotId, since: { not: null } }, orderBy: { since: "desc" }, select: { since: true } });
     await tx.coproOwnership.deleteMany({ where: { lotId } });
-    await tx.coproOwnership.createMany({ data: owners.map((o) => ({ organizationId, lotId, ownerId: o.ownerId, shareBps: o.shareBps })) });
+    await tx.coproOwnership.createMany({ data: owners.map((o) => ({ organizationId, lotId, ownerId: o.ownerId, shareBps: o.shareBps, since: current?.since ?? null })) });
     await syndicAudit(tx, actor, organizationId, coproprieteId, "syndic.ownership_set", "copro_lot", lotId, { number: lot.number, owners: owners.map((o) => ({ ownerId: o.ownerId, shareBps: o.shareBps })) });
+  });
+}
+
+/**
+ * A sale of the lot (« mutation ») on `date` (yyyy-MM-dd, the buyer's first day, today at the latest): the owners so
+ * far are kept in copro_ownership_periods up to the day before, the buyers become the lot's owners since that day.
+ * From then on a call whose issue date is that day or later goes to the buyers, and the year-end regularisation is
+ * split between the successive owners pro rata temporis (lib/syndic/allocation.ts — « à faire valider par un
+ * juriste », docs/SYNDIC.md). Calls already issued are not changed. Journaled.
+ */
+export async function recordSale(actor: Authorized, coproprieteId: string, lotId: string, input: { date: string; owners: { ownerId: string; shareBps: number }[] }, today = todayIso()) {
+  const { owners, date } = input;
+  if (!isIsoDay(date) || date > today) throw new AppError(422, "INVALID_DATE", "Date de la vente : aujourd'hui ou une date passée.");
+  if (!checkOwnerShares(owners) || new Set(owners.map((o) => o.ownerId)).size !== owners.length) throw new AppError(422, "INVALID_SHARES", "Les quotes-parts des propriétaires du lot doivent faire 100 % au total.");
+  const { organizationId } = actor;
+  await db.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ id: string; number: string }[]>`SELECT "id", "number" FROM "copro_lots" WHERE "id" = ${lotId} AND "coproprieteId" = ${coproprieteId} AND "organizationId" = ${organizationId} FOR UPDATE`;
+    const lot = rows[0];
+    if (!lot) throw new AppError(404, "NOT_FOUND", "Lot introuvable.");
+    const found = await tx.coproOwner.count({ where: { id: { in: owners.map((o) => o.ownerId) }, coproprieteId } });
+    if (found !== owners.length) throw new AppError(404, "NOT_FOUND", "Copropriétaire introuvable.");
+    const current = await tx.coproOwnership.findMany({ where: { lotId }, select: { ownerId: true, shareBps: true, since: true }, orderBy: { ownerId: "asc" } });
+    if (current.length && !checkOwnerShares(current)) throw new AppError(422, "INVALID_SHARES", "Corrigez d'abord les propriétaires actuels du lot : leurs quotes-parts ne font pas 100 %.");
+    const since = current.map((c) => c.since).filter((d): d is Date => d !== null).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+    const lastPast = await tx.coproOwnershipPeriod.findFirst({ where: { lotId }, orderBy: { endDate: "desc" }, select: { endDate: true } });
+    if ((since && date <= isoOf(since)) || (lastPast && date <= isoOf(lastPast.endDate))) throw new AppError(422, "INVALID_DATE", "La date de la vente doit suivre le dernier changement de propriétaire du lot.");
+    const dayBefore = new Date(dayOf(date).getTime() - 86_400_000);
+    if (current.length) await tx.coproOwnershipPeriod.createMany({ data: current.map((c) => ({ organizationId, lotId, ownerId: c.ownerId, shareBps: c.shareBps, startDate: since, endDate: dayBefore, createdById: actor.user.id })) });
+    await tx.coproOwnership.deleteMany({ where: { lotId } });
+    await tx.coproOwnership.createMany({ data: owners.map((o) => ({ organizationId, lotId, ownerId: o.ownerId, shareBps: o.shareBps, since: dayOf(date) })) });
+    await syndicAudit(tx, actor, organizationId, coproprieteId, "syndic.lot_sold", "copro_lot", lotId, { number: lot.number, date, from: current.map((c) => ({ ownerId: c.ownerId, shareBps: c.shareBps })), to: owners.map((o) => ({ ownerId: o.ownerId, shareBps: o.shareBps })) });
   });
 }
 
@@ -224,22 +260,23 @@ export async function setOwnership(actor: Authorized, coproprieteId: string, lot
  */
 export async function giveCoownerAccess(actor: Authorized, coproprieteId: string, ownerId: string): Promise<{ linked: true } | { issued: IssuedLink }> {
   const { organizationId } = actor;
-  const owner = await db.coproOwner.findFirst({ where: { id: ownerId, coproprieteId, organizationId }, select: { id: true, email: true, phone: true, userId: true, name: true, copropriete: { select: { name: true } } } });
+  const owner = await db.coproOwner.findFirst({ where: { id: ownerId, coproprieteId, organizationId }, select: { id: true, email: true, phone: true, userId: true, name: true, locale: true, copropriete: { select: { name: true } } } });
   if (!owner) throw new AppError(404, "NOT_FOUND", "Copropriétaire introuvable.");
   if (owner.userId) throw new AppError(409, "COOWNER_LINKED", "Ce copropriétaire a déjà un accès à son espace.");
   if (!owner.email) throw new AppError(422, "NO_EMAIL", "Ajoutez d'abord l'adresse e-mail du copropriétaire.");
   const linked = await db.$transaction(async (tx) => {
     await lockMembers(tx, organizationId);
-    const account = await tx.user.findFirst({ where: { email: owner.email!, organizationId, role: "COOWNER", deactivatedAt: null }, select: { id: true } });
-    if (!account) return false;
+    const account = await tx.user.findFirst({ where: { email: owner.email!, organizationId, role: "COOWNER", deactivatedAt: null }, select: { id: true, portalLocale: true } });
+    if (!account) return null;
     if (await tx.coproOwner.count({ where: { coproprieteId, userId: account.id } })) throw new AppError(409, "COOWNER_LINKED", "Ce copropriétaire a déjà un accès à son espace.");
     await tx.coproOwner.update({ where: { id: owner.id }, data: { userId: account.id } });
     await syndicAudit(tx, actor, organizationId, coproprieteId, "syndic.coowner_linked", "copro_owner", owner.id, { userId: account.id });
-    return true;
+    return { portalLocale: account.portalLocale };
   });
   if (linked) {
+    const m = docMessages(docLocale(linked.portalLocale, owner.locale)).mail.syndic.access;
     await notifier()
-      .send({ kind: "syndic-access", to: { email: owner.email, name: owner.name }, subject: `Accès à la copropriété ${owner.copropriete.name}`, text: `Bonjour, la copropriété ${owner.copropriete.name} a été ajoutée à votre espace copropriétaire. Connectez-vous pour la consulter.`, channels: ["email"] })
+      .send({ kind: "syndic-access", to: { email: owner.email, name: owner.name }, subject: fill(m.subject, { copro: owner.copropriete.name }), text: fill(m.text, { copro: owner.copropriete.name }), channels: ["email"] })
       .catch(() => null);
     return { linked: true };
   }
@@ -268,10 +305,10 @@ export async function coproStructure(organizationId: string, coproprieteId: stri
     db.coproBuilding.findMany({ where: { coproprieteId, organizationId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.coproLot.findMany({
       where: { coproprieteId, organizationId },
-      select: { id: true, number: true, type: true, floor: true, surfaceM2: true, buildingId: true, building: { select: { name: true } }, ownerships: { select: { ownerId: true, shareBps: true, owner: { select: { name: true } } }, orderBy: { ownerId: "asc" } }, tantiemes: { select: { keyId: true, tantiemes: true } } },
+      select: { id: true, number: true, type: true, floor: true, surfaceM2: true, buildingId: true, building: { select: { name: true } }, ownerships: { select: { ownerId: true, shareBps: true, since: true, owner: { select: { name: true } } }, orderBy: { ownerId: "asc" } }, ownershipPeriods: { select: { shareBps: true, startDate: true, endDate: true, owner: { select: { name: true } } }, orderBy: [{ endDate: "desc" }, { ownerId: "asc" }] }, tantiemes: { select: { keyId: true, tantiemes: true } } },
     }),
     db.coproKey.findMany({ where: { coproprieteId, organizationId }, orderBy: [{ kind: "asc" }, { name: "asc" }], select: { id: true, name: true, kind: true, buildingId: true, building: { select: { name: true } }, totalTantiemes: true, tantiemes: { select: { tantiemes: true } } } }),
-    db.coproOwner.findMany({ where: { coproprieteId, organizationId }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true, phone: true, council: true, userId: true, ownerships: { select: { lot: { select: { number: true } }, shareBps: true } } } }),
+    db.coproOwner.findMany({ where: { coproprieteId, organizationId }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true, phone: true, locale: true, council: true, userId: true, ownerships: { select: { lot: { select: { number: true } }, shareBps: true } } } }),
     db.invitation.findMany({ where: { organizationId, coproOwner: { coproprieteId }, acceptedAt: null, revokedAt: null }, select: { id: true, coproOwnerId: true, expiresAt: true } }),
   ]);
   lots.sort((a, b) => lotCollator.compare(a.building?.name ?? "", b.building?.name ?? "") || lotCollator.compare(a.number, b.number));
@@ -292,6 +329,9 @@ export async function coproStructure(organizationId: string, coproprieteId: stri
       buildingId: l.buildingId,
       buildingName: l.building?.name ?? null,
       owners: l.ownerships.map((o) => ({ ownerId: o.ownerId, name: o.owner.name, shareBps: o.shareBps })),
+      /** The day the current owners acquired the lot (a recorded sale), and the owners before them (latest first). */
+      since: l.ownerships.map((o) => o.since).find((d) => d !== null) ? isoOf(l.ownerships.map((o) => o.since).find((d) => d !== null)!) : null,
+      history: l.ownershipPeriods.map((p) => ({ name: p.owner.name, shareBps: p.shareBps, start: p.startDate ? isoOf(p.startDate) : null, end: isoOf(p.endDate) })),
       sharesOk: checkOwnerShares(l.ownerships),
       tantiemes: Object.fromEntries(l.tantiemes.map((t) => [t.keyId, t.tantiemes])) as Record<string, number>,
     })),
@@ -300,6 +340,7 @@ export async function coproStructure(organizationId: string, coproprieteId: stri
       name: o.name,
       email: o.email,
       phone: o.phone,
+      locale: o.locale,
       council: o.council,
       hasAccount: !!o.userId,
       invitationPending: invitations.some((i) => i.coproOwnerId === o.id && i.expiresAt > new Date()),

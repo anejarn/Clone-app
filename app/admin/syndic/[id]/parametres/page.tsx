@@ -72,6 +72,7 @@ async function Content({ params }: PageProps<"/admin/syndic/[id]/parametres">) {
         {field("qualified", s.qualified, pct(copro.qualifiedThresholdBps))}
         {field("double", s.double, pct(copro.doubleThresholdBps))}
         {field("doubleHeadcount", s.doubleHeadcount, pct(copro.doubleHeadcountBps))}
+        {field("maxProxies", s.maxProxies, copro.maxProxiesPerHolder)}
         <label className="inline-flex min-h-11 items-center gap-2 sm:col-span-2">
           <input type="checkbox" name="autoReminders" defaultChecked={copro.autoReminders} className="size-5" />
           {s.autoReminders}

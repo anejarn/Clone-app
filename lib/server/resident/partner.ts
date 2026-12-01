@@ -8,7 +8,8 @@ import { fileStorage } from "@/lib/storage";
 import type { PartnerViewer } from "../authz";
 import { db } from "../db";
 import { AppError } from "../errors";
-import { isoOf, lotText, residentAudit, text } from "./common";
+import { notifyApprovalRequested, settleOnStatement, type ApprovalNotice } from "./billing";
+import { isoOf, placeOf, placeSelect, residentAudit, text } from "./common";
 import { dropResidentFiles, storePhotos } from "./files";
 import { notifyResident } from "./notify";
 
@@ -38,9 +39,7 @@ const select = {
   workNote: true,
   doneAt: true,
   cancelledAt: true,
-  copropriete: { select: { name: true, address: true, city: true } },
-  lot: { select: { number: true, floor: true, building: { select: { name: true } } } },
-  coproOwner: { select: { name: true } },
+  ...placeSelect,
   quotes: { where: { status: "ACCEPTED" }, select: { lines: true }, take: 1 },
   files: { orderBy: { createdAt: "asc" }, select: { id: true, kind: true } },
 } satisfies Prisma.ResidentRequestSelect;
@@ -68,6 +67,8 @@ export interface PartnerJobView {
 }
 
 function view(r: Prisma.ResidentRequestGetPayload<{ select: typeof select }>): PartnerJobView {
+  // Only the place and the first name: never the resident's or owner's e-mail or phone.
+  const place = placeOf(r);
   const lines = Array.isArray(r.quotes[0]?.lines) ? (r.quotes[0].lines as { label?: unknown; quantity?: unknown }[]) : [];
   return {
     id: r.id,
@@ -78,8 +79,8 @@ function view(r: Prisma.ResidentRequestGetPayload<{ select: typeof select }>): P
     description: r.description,
     serviceDate: r.serviceDate ? isoOf(r.serviceDate) : null,
     window: r.startMinutes !== null && r.endMinutes !== null ? slotText({ start: r.startMinutes, end: r.endMinutes }) : null,
-    address: { residence: r.copropriete.name, street: r.copropriete.address, city: r.copropriete.city, lot: lotText(r.lot) },
-    residentFirstName: r.coproOwner.name.trim().split(/\s+/)[0] || null,
+    address: { residence: place.residence, street: place.street, city: place.city, lot: place.kind === "LOT" ? place.lot : "" },
+    residentFirstName: place.personName.trim().split(/\s+/)[0] || null,
     items: lines.flatMap((l) => (typeof l.label === "string" && typeof l.quantity === "number" ? [{ label: l.label, quantity: l.quantity }] : [])),
     partnerTotalCents: r.costTotalCents,
     workNote: r.workNote,
@@ -122,6 +123,7 @@ export async function completeJob(v: PartnerViewer, id: string, note: string, ph
   const job = await partnerJob(v, id);
   if (!job) throw notFound();
   const files = await storePhotos(v.organizationId, id, photos, "WORK_PHOTO", v.userId);
+  let notice: ApprovalNotice | null = null;
   try {
     await db.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<{ id: string; status: string; partnerId: string | null }[]>`
@@ -132,11 +134,13 @@ export async function completeJob(v: PartnerViewer, id: string, note: string, ph
       await tx.residentFile.createMany({ data: files });
       await tx.residentRequest.update({ where: { id: r.id }, data: { status: "DONE", doneAt: now, ...(workNote && { workNote }) } });
       await syncResidentFinance(tx, r.id, v.userId);
+      notice = await settleOnStatement(tx, v.organizationId, v.userId, r.id);
       await residentAudit(tx, v.organizationId, v.userId, "resident.partner_done", "resident_request", r.id, { partnerId: v.partnerId, photos: files.length });
     });
   } catch (e) {
     await dropResidentFiles(files.map((f) => f.fileKey));
     throw e;
   }
+  await notifyApprovalRequested(v.organizationId, notice);
   await notifyResident(v.organizationId, id, "done");
 }

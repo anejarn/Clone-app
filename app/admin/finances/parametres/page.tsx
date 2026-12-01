@@ -33,6 +33,7 @@ async function Content() {
   const defaults: Record<string, string> = {
     cleaningBeneficiary: s.cleaningBeneficiary,
     commissionBase: s.commissionBase,
+    promoBase: s.promoBase,
     allocation: s.allocation,
     ...Object.fromEntries(PLATFORM_SOURCES.map((p) => [`fee_${p}`, bpsToPercent(s.platformFeeBps[p])])),
   };

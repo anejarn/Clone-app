@@ -31,6 +31,13 @@ import { allocate, applyBps, mulDivRound } from "./rounding";
  * GROSS_EXCL_CLEANING = G − C, before platform fees. **Commission (K)** = base × commissionBps, rounded to the centime,
  * at most the rent G − F − C (an owner share is never negative because of fees).
  *
+ * **Promo code** (V2, direct site): a booking's total is what the guest pays, the discount already taken off. The
+ * organization chooses (`terms.promoBase`) what the commission is computed on: AFTER_DISCOUNT (default — the base
+ * above, unchanged) or BEFORE_DISCOUNT — the base plus the discount, as if it had not been granted (the commission is
+ * the one of the full price; the owner bears the discount). Only when the gross is the booking's own total (not an
+ * amount typed by hand or read from a platform e-mail) and the booking is not cancelled; the commission still never
+ * exceeds the rent. To be confirmed with the accountant.
+ *
  * **MANAGED** (mandat de gestion): owner share O = G − F − C − K. **SUBLEASE** (sous-location): no commission and no
  * owner share: all the net revenue is Sigma's (sigmaRental = G − F − C, and the cleaning is Sigma's); the rent paid to
  * the owner is an expense of Sigma (Listing.subleaseRentCents, posted monthly at closing).
@@ -62,6 +69,7 @@ import { allocate, applyBps, mulDivRound } from "./rounding";
 export type ManagementType = "MANAGED" | "SUBLEASE";
 export type FeeBeneficiary = "SIGMA" | "OWNER";
 export type CommissionBase = "NET_EXCL_CLEANING" | "GROSS_EXCL_CLEANING";
+export type PromoBase = "AFTER_DISCOUNT" | "BEFORE_DISCOUNT";
 export type RevenueAllocation = "NIGHTS" | "CHECKOUT";
 export type SplitStatus = "COMPLETE" | "MISSING_AMOUNT" | "MISSING_RATE" | "CANCELLED" | "NOT_APPLICABLE";
 export type GrossSource = "BOOKING" | "EMAIL" | "MANUAL" | "ESTIMATE";
@@ -78,6 +86,8 @@ export interface SplitInput {
   totalCents: number | null;
   cleaningFeeCents: number | null;
   platformAmount: { cents: number; currency: string; kind: "PAYOUT" | "GUEST_TOTAL" } | null;
+  /** V2: the promo code's discount already taken off totalCents (null or 0: none). */
+  discountCents?: number | null;
 }
 
 export interface SplitTerms {
@@ -86,6 +96,8 @@ export interface SplitTerms {
   commissionBps: number;
   cleaningBeneficiary: FeeBeneficiary;
   commissionBase: CommissionBase;
+  /** V2: the commission base of a booking with a promo code (default AFTER_DISCOUNT). */
+  promoBase?: PromoBase;
   allocation: RevenueAllocation;
   /** The default platform fee rate of the booking's source, for estimates (0 for DIRECT). */
   platformFeeBps: number;
@@ -269,6 +281,8 @@ export function computeSplit(b: SplitInput, terms: SplitTerms, overrides: SplitO
     if (terms.cleaningBeneficiary === "OWNER") parts.cleaningOwnerCents = C;
     else parts.cleaningSigmaCents = C;
     base = terms.commissionBase === "GROSS_EXCL_CLEANING" ? G - C : rent;
+    // V2: a promo code's discount put back in the base when the organization computes the commission before it.
+    if (terms.promoBase === "BEFORE_DISCOUNT" && grossSource === "BOOKING" && !cancelled) base += nonNegative(b.discountCents) ?? 0;
     const bps = Math.min(Math.max(terms.commissionBps, 0), 10_000);
     parts.commissionCents = Math.min(applyBps(base, bps), rent);
     parts.ownerShareCents = rent - parts.commissionCents;

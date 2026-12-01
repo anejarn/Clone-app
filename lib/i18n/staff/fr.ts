@@ -1889,6 +1889,7 @@ export const fr = {
       NET_EXCL_CLEANING: "Revenu net des frais de plateforme, hors ménage et taxe de séjour",
       GROSS_EXCL_CLEANING: "Revenu brut (avant frais de plateforme), hors ménage et taxe de séjour",
     },
+    promoBase: { AFTER_DISCOUNT: "Après la remise (sur ce que le voyageur a payé)", BEFORE_DISCOUNT: "Avant la remise (comme si le code n'avait pas été utilisé)" },
     allocation: { NIGHTS: "Au prorata des nuits de chaque mois", CHECKOUT: "Entièrement dans le mois du départ" },
     management: { MANAGED: "Mandat de gestion", SUBLEASE: "Sous-location" },
     account: {
@@ -2154,6 +2155,8 @@ export const fr = {
       cleaningBy: "Frais de ménage gardés par (par défaut)",
       cleaningHint: "Un bien peut avoir sa propre règle (ex. gestion à distance).",
       base: "Base de la commission",
+      promoBase: "Commission d'un séjour avec code promo",
+      promoBaseHint: "Question pour le comptable : par défaut, la commission se calcule après la remise.",
       straddle: "Séjour à cheval sur deux mois",
       fees: "Frais de plateforme par défaut (%)",
       feesHelp: "Utilisés seulement quand les vrais frais ne sont pas connus (estimation affichée comme telle). Valeurs de départ provisoires, à remplacer par celles des contrats de Sigma.",
@@ -3583,6 +3586,7 @@ export const fr = {
       intro: " · Un lien personnel, valable {days} jours et une seule fois, permet à la personne de créer son accès avec ce rôle.",
     },
     forms: {
+      oneRole: "Un compte = un seul rôle, pour une seule adresse e-mail : une personne qui a deux rôles (par exemple propriétaire d'un logement géré et copropriétaire, ou associé et propriétaire) utilise une adresse e-mail différente pour chacun. Une adresse déjà membre garde son rôle : changez-le dans la liste des utilisateurs.",
       invitedBy: " · invité·e par {name}",
       expiredSince: " · expirée depuis le {date}",
       expires: " · expire le {date}",

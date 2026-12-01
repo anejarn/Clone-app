@@ -11,6 +11,25 @@ type T = { ar: string; en: string };
 
 /** Field labels (the part before « : »). */
 const LABELS: Record<string, T> = {
+  // lib/server's own forms (syndic V2-5, residents' services V2-6): « Libellé : 1 à 160 caractères. »
+  Libellé: { ar: "التسمية", en: "Label" },
+  Référence: { ar: "المرجع", en: "Reference" },
+  Fournisseur: { ar: "المورّد", en: "Supplier" },
+  "Numéro de facture": { ar: "رقم الفاتورة", en: "Invoice number" },
+  Lieu: { ar: "المكان", en: "Place" },
+  "Titre de la résolution": { ar: "عنوان القرار", en: "Resolution title" },
+  "Texte de la résolution": { ar: "نص القرار", en: "Resolution text" },
+  "Titre du document": { ar: "عنوان الوثيقة", en: "Document title" },
+  "Nom de la copropriété": { ar: "اسم الملكية المشتركة", en: "Name of the co-ownership" },
+  "Nom du bâtiment": { ar: "اسم المبنى", en: "Building name" },
+  "Numéro du lot": { ar: "رقم القسمة", en: "Lot number" },
+  "Nom de la clé": { ar: "اسم المفتاح", en: "Key name" },
+  "Nom du copropriétaire": { ar: "اسم المالك المشترك", en: "Co-owner's name" },
+  "Nom du mandataire": { ar: "اسم الوكيل", en: "Proxy holder's name" },
+  Prestataire: { ar: "مقدّم الخدمة", en: "Provider" },
+  Observations: { ar: "الملاحظات", en: "Remarks" },
+  "Note interne": { ar: "ملاحظة داخلية", en: "Internal note" },
+  Objet: { ar: "الموضوع", en: "Subject" },
   Adresse: { ar: "العنوان", en: "Address" },
   Adultes: { ar: "البالغون", en: "Adults" },
   Animaux: { ar: "الحيوانات", en: "Pets" },
@@ -72,6 +91,9 @@ const LABELS: Record<string, T> = {
 
 /** What follows « {label} : », with its values as {placeholders}. */
 const RESTS: Record<string, T> = {
+  // With a final period: the messages of lib/server's text() helpers.
+  "{min} à {max} caractères.": { ar: "من {min} إلى {max} حرف.", en: "{min} to {max} characters." },
+  "{max} caractères au maximum.": { ar: "{max} حرف على الأكثر.", en: "{max} characters at most." },
   "champ obligatoire": { ar: "حقل إلزامي", en: "required field" },
   "choisissez dans la liste": { ar: "اختر من القائمة", en: "choose from the list" },
   "date invalide": { ar: "تاريخ غير صالح", en: "invalid date" },
@@ -130,6 +152,8 @@ const RESTS: Record<string, T> = {
 /** Messages without « label : ». */
 const FIXED: Record<string, T> = {
   "Tâche introuvable": { ar: "المهمة غير موجودة", en: "Task not found" },
+  "Indiquez la raison de l'annulation (500 caractères au plus).": { ar: "أدخل سبب الإلغاء (500 حرف على الأكثر).", en: "Give the reason for the cancellation (500 characters at most)." },
+  "Décrivez le problème (5 à 4000 caractères).": { ar: "صف المشكلة (من 5 إلى 4000 حرف).", en: "Describe the problem (5 to 4000 characters)." },
 };
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -152,6 +176,19 @@ export function fieldErrorText(message: string, locale: StaffLocale): string {
     if (m) return `${l}: ${t[locale].replace(/\{(\w+)\}/g, (all, k: string) => (names.includes(k) ? m[names.indexOf(k) + 1] : all))}`;
   }
   return message;
+}
+
+/**
+ * A validation message thrown by lib/server (AppError), translated only when it is fully known — a fixed message, or a
+ * known label with a known rule: never half French (null otherwise, the caller keeps the message as thrown).
+ */
+export function knownFieldErrorText(message: string, locale: StaffLocale): string | null {
+  if (locale === "fr") return null;
+  if (FIXED[message]) return FIXED[message][locale];
+  const i = message.indexOf(" : ");
+  if (i < 0 || !LABELS[message.slice(0, i)]) return null;
+  const out = fieldErrorText(message, locale);
+  return out === message ? null : out;
 }
 
 /** A form's fieldErrors in the member's language. */

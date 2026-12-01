@@ -1,3 +1,4 @@
+import { docLocale, docMessages, fill as fillDoc } from "@/lib/i18n/documents";
 import "server-only";
 import { allowedMoves, canSeePartnerPrices, checkMove, OPEN_REQUEST_STATUSES, paymentRecordable, priceEditable, requestReference, REQUEST_STATUS_LABEL, statusTimestamps } from "@/lib/concierge/catalog";
 import { readServiceOptions, type FinalPriceInput } from "@/lib/concierge/form";
@@ -316,7 +317,7 @@ const audit = (tx: Prisma.TransactionClient, actor: Authorized, id: string, acti
  * name or contact, a price of the organization or its margin. `skipEmail`: an address already sent the full message.
  */
 async function notifyPartnerAccounts(actor: Authorized, d: RequestDetail, skipEmail: string | null): Promise<{ delivered: boolean; count: number }> {
-  const accounts = await db.user.findMany({ where: { organizationId: actor.organizationId, partnerId: d.partner.id, role: "PARTNER", deactivatedAt: null }, select: { name: true, email: true }, orderBy: { id: "asc" } });
+  const accounts = await db.user.findMany({ where: { organizationId: actor.organizationId, partnerId: d.partner.id, role: "PARTNER", deactivatedAt: null }, select: { name: true, email: true, portalLocale: true }, orderBy: { id: "asc" } });
   const org = await db.organization.findUniqueOrThrow({ where: { id: actor.organizationId }, select: { name: true } });
   const base = process.env.BETTER_AUTH_URL?.replace(/\/+$/, "") ?? "";
   const link = `${base}/partenaire/demandes/${d.id}`;
@@ -324,18 +325,14 @@ async function notifyPartnerAccounts(actor: Authorized, d: RequestDetail, skipEm
   let count = 0;
   for (const a of accounts) {
     if (skipEmail && a.email.toLowerCase() === skipEmail.toLowerCase()) continue;
+    // In the account's portal language (lib/i18n/documents; French until it chose one).
+    const m = docMessages(docLocale(a.portalLocale)).mail.partner;
+    const vars = { org: org.name, ref: d.reference, title: d.title, date: formatDate(new Date(`${d.serviceDate}T00:00:00Z`)), time: formatTimeOfDay(d.startMinutes), persons: d.persons, link };
     const r = await notifier().send({
       kind: "service_request.partner_portal",
       to: { name: a.name, email: a.email },
-      subject: `${org.name} — demande ${d.reference} : ${d.title}`,
-      text: [
-        `Bonjour ${a.name.split(" ")[0]},`,
-        "",
-        `${org.name} vous a transmis une demande (réf. ${d.reference}) : ${d.title}, le ${formatDate(new Date(`${d.serviceDate}T00:00:00Z`))} à ${formatTimeOfDay(d.startMinutes)}, ${d.persons} personne(s).`,
-        `Acceptez-la ou refusez-la depuis votre espace partenaire : ${link}`,
-        "",
-        org.name,
-      ].join("\n"),
+      subject: fillDoc(m.request.subject, vars),
+      text: [fillDoc(m.hello, { name: a.name.split(" ")[0] }), "", fillDoc(m.request.body, vars), fillDoc(m.request.action, vars), "", org.name].join("\n"),
       channels: ["email"],
     });
     delivered ||= r.delivered;

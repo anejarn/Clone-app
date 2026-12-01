@@ -1,10 +1,12 @@
 import "server-only";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { CoproCallKind, CoproExpenseCategory, CoproPaymentMethod } from "@/lib/generated/prisma/enums";
+import { docLocale, docMessages, fill, type DocLocale } from "@/lib/i18n/documents";
 import { notifier } from "@/lib/notifications";
-import { computeCall, computeRegularisation, provisionalAmounts, type LotTantiemes, type OwnerShare, checkKey, checkOwnerShares } from "@/lib/syndic/allocation";
+import { computeCall, computeRegularisation, ownersAt, ownershipSegments, provisionalAmounts, type LotTantiemes, type OwnerShare, type OwnershipPeriod, type OwnershipSegment, checkKey, checkOwnerShares } from "@/lib/syndic/allocation";
 import { addDays, periodLabel, periodStart } from "@/lib/syndic/params";
 import { collectionRateBps, ownerAccount, type AccountResult } from "@/lib/syndic/payments";
+import { callItemLines, type CoproExportRow } from "@/lib/syndic/export";
 import { reminderDue } from "@/lib/syndic/reminders";
 import { formatStatementMad, isoToFr } from "@/lib/finance/statement-pdf";
 import type { Authorized } from "../authz";
@@ -111,13 +113,19 @@ interface AllocationContext {
   owners: Map<string, OwnerShare[]>;
   generalKeyId: string;
   lotNumber: Map<string, string>;
+  /** Every lot's dated ownership periods (past ones, then the current owners): empty when no sale was ever recorded. */
+  periods: Map<string, OwnershipPeriod[]>;
 }
 
-/** Keys (lots sorted by building and number) and owners (sorted by id) of a copropriété. */
-async function allocationContext(tx: Prisma.TransactionClient, coproprieteId: string, keyIds: string[]): Promise<AllocationContext> {
+/**
+ * Keys (lots sorted by building and number) and owners (sorted by id) of a copropriété. `at` (yyyy-MM-dd, a call's
+ * issue date): a lot sold since then (recorded sale) is given to its owners on that day — a call dated before the sale
+ * goes to the seller, one dated the day of the sale or later to the buyer.
+ */
+async function allocationContext(tx: Prisma.TransactionClient, coproprieteId: string, keyIds: string[], at?: string): Promise<AllocationContext> {
   await assertKeysValid(tx, coproprieteId, keyIds);
   const [lots, keys, general] = await Promise.all([
-    tx.coproLot.findMany({ where: { coproprieteId }, select: { id: true, number: true, building: { select: { name: true } }, ownerships: { select: { ownerId: true, shareBps: true }, orderBy: { ownerId: "asc" } } } }),
+    tx.coproLot.findMany({ where: { coproprieteId }, select: { id: true, number: true, building: { select: { name: true } }, ownerships: { select: { ownerId: true, shareBps: true, since: true }, orderBy: { ownerId: "asc" } }, ownershipPeriods: { select: { ownerId: true, shareBps: true, startDate: true, endDate: true }, orderBy: [{ endDate: "asc" }, { ownerId: "asc" }] } } }),
     tx.coproKey.findMany({ where: { id: { in: keyIds }, coproprieteId }, select: { id: true, tantiemes: { select: { lotId: true, tantiemes: true } } } }),
     tx.coproKey.findFirst({ where: { coproprieteId, kind: "GENERAL" }, select: { id: true } }),
   ]);
@@ -126,7 +134,23 @@ async function allocationContext(tx: Prisma.TransactionClient, coproprieteId: st
   const rank = new Map(lots.map((l, i) => [l.id, i]));
   const keyMap = new Map<string, LotTantiemes[]>();
   for (const k of keys) keyMap.set(k.id, k.tantiemes.map((t) => ({ lotId: t.lotId, tantiemes: t.tantiemes })).sort((a, b) => rank.get(a.lotId)! - rank.get(b.lotId)!));
-  const owners = new Map(lots.map((l) => [l.id, l.ownerships.map((o) => ({ ownerId: o.ownerId, shareBps: o.shareBps }))]));
+  const periods = new Map<string, OwnershipPeriod[]>();
+  for (const l of lots) {
+    const since = l.ownerships.map((o) => o.since).find((d) => d !== null) ?? null;
+    if (!l.ownershipPeriods.length && !since) continue;
+    // Past periods: the rows of one sale share their dates.
+    const past = new Map<string, OwnershipPeriod & { owners: OwnerShare[] }>();
+    for (const p of l.ownershipPeriods) {
+      const k = isoOf(p.endDate);
+      const row = past.get(k) ?? { start: p.startDate ? isoOf(p.startDate) : null, end: k, owners: [] };
+      row.owners.push({ ownerId: p.ownerId, shareBps: p.shareBps });
+      past.set(k, row);
+    }
+    const list: OwnershipPeriod[] = [...past.values()];
+    if (l.ownerships.length) list.push({ start: since ? isoOf(since) : list.length ? addDays(list[list.length - 1].end!, 1) : null, end: null, owners: l.ownerships.map((o) => ({ ownerId: o.ownerId, shareBps: o.shareBps })) });
+    periods.set(l.id, list);
+  }
+  const owners = new Map(lots.map((l) => [l.id, [...((at && periods.has(l.id) ? ownersAt(periods.get(l.id)!, at) : null) ?? l.ownerships.map((o) => ({ ownerId: o.ownerId, shareBps: o.shareBps })))]]));
   // A lot that would receive an amount must have its owners.
   for (const list of keyMap.values()) {
     for (const t of list) {
@@ -136,7 +160,7 @@ async function allocationContext(tx: Prisma.TransactionClient, coproprieteId: st
       }
     }
   }
-  return { keys: keyMap, owners, generalKeyId: general.id, lotNumber: new Map(lots.map((l) => [l.id, l.number])) };
+  return { keys: keyMap, owners, generalKeyId: general.id, lotNumber: new Map(lots.map((l) => [l.id, l.number])), periods };
 }
 
 async function writeCall(
@@ -158,19 +182,21 @@ async function writeCall(
 
 /** Tells the owners with an e-mail that a call was issued (their amount, due date); best effort. */
 async function announceCall(organizationId: string, callId: string): Promise<number> {
-  const call = await db.coproCall.findFirst({ where: { id: callId, organizationId }, select: { label: true, dueDate: true, copropriete: { select: { name: true } }, items: { select: { amountCents: true, owner: { select: { id: true, name: true, email: true } } } } } });
+  const call = await db.coproCall.findFirst({ where: { id: callId, organizationId }, select: { label: true, dueDate: true, copropriete: { select: { name: true } }, items: { select: { amountCents: true, owner: { select: { id: true, name: true, email: true, locale: true, user: { select: { portalLocale: true } } } } } } } });
   if (!call) return 0;
-  const byOwner = new Map<string, { name: string; email: string | null; cents: number }>();
+  const byOwner = new Map<string, { name: string; email: string | null; locale: string; cents: number }>();
   for (const i of call.items) {
-    const o = byOwner.get(i.owner.id) ?? { name: i.owner.name, email: i.owner.email, cents: 0 };
+    const o = byOwner.get(i.owner.id) ?? { name: i.owner.name, email: i.owner.email, locale: docLocale(i.owner.user?.portalLocale, i.owner.locale), cents: 0 };
     o.cents += i.amountCents;
     byOwner.set(i.owner.id, o);
   }
   let delivered = 0;
   for (const o of byOwner.values()) {
     if (!o.email || o.cents <= 0) continue;
+    const m = docMessages(docLocale(o.locale)).mail.syndic.call;
+    const vars = { copro: call.copropriete.name, label: call.label, amount: formatStatementMad(o.cents), date: isoToFr(isoOf(call.dueDate)) };
     const r = await notifier()
-      .send({ kind: "syndic-call", to: { email: o.email, name: o.name }, subject: `${call.copropriete.name} : appel de charges ${call.label}`, text: `Bonjour, l'appel de charges « ${call.label} » de la copropriété ${call.copropriete.name} a été émis. Votre part : ${formatStatementMad(o.cents)}, à régler avant le ${isoToFr(isoOf(call.dueDate))}. Le détail est dans votre espace copropriétaire.`, channels: ["email"] })
+      .send({ kind: "syndic-call", to: { email: o.email, name: o.name }, subject: fill(m.subject, vars), text: fill(m.text, vars), channels: ["email"] })
       .catch(() => ({ delivered: false }));
     if (r.delivered) delivered += 1;
   }
@@ -191,7 +217,7 @@ export async function issueProvisionalCall(actor: Authorized, coproprieteId: str
     const amounts = provisionalAmounts(b.lines, copro.callsPerYear, index, b.worksFundBps);
     const general = await tx.coproKey.findFirst({ where: { coproprieteId, kind: "GENERAL" }, select: { id: true } });
     if (!general) throw new AppError(422, "KEY_INVALID", "La copropriété n'a pas de clé de charges générales.");
-    const ctx = await allocationContext(tx, coproprieteId, [...new Set([...amounts.byKey.keys(), ...(amounts.worksFundCents ? [general.id] : [])])]);
+    const ctx = await allocationContext(tx, coproprieteId, [...new Set([...amounts.byKey.keys(), ...(amounts.worksFundCents ? [general.id] : [])])], issueDate);
     const r = computeCall({ byKey: amounts.byKey, worksFund: amounts.worksFundCents ? { cents: amounts.worksFundCents, keyId: general.id } : null, keys: ctx.keys, owners: ctx.owners });
     return writeCall(tx, actor, coproprieteId, { budgetId, kind: "PROVISIONAL", label: `Provisions ${periodLabel(b.year, copro.callsPerYear, index)}`, periodIndex: index, issueDate, dueDate: addDays(issueDate, copro.paymentDueDays), totalCents: r.totalCents, budgetCents: r.budgetCents, worksFundCents: r.worksFundCents }, r.items);
   });
@@ -206,8 +232,8 @@ export async function issueExceptionalCall(actor: Authorized, coproprieteId: str
   const { organizationId } = actor;
   const call = await db.$transaction(async (tx) => {
     const copro = await findCopro(organizationId, coproprieteId, tx);
-    const ctx = await allocationContext(tx, coproprieteId, [input.keyId]);
     const issueDate = input.issueDate && isIsoDay(input.issueDate) ? input.issueDate : todayIso();
+    const ctx = await allocationContext(tx, coproprieteId, [input.keyId], issueDate);
     const r = computeCall({ byKey: new Map([[input.keyId, input.amountCents]]), keys: ctx.keys, owners: ctx.owners });
     return writeCall(tx, actor, coproprieteId, { budgetId: null, kind: "EXCEPTIONAL", label, periodIndex: null, issueDate, dueDate: addDays(issueDate, copro.paymentDueDays), totalCents: r.totalCents, budgetCents: r.budgetCents, worksFundCents: 0 }, r.items);
   });
@@ -229,7 +255,8 @@ async function actualByKey(tx: Prisma.TransactionClient, coproprieteId: string, 
 /**
  * Year-end (« clôture de l'exercice »): actual expenses of the year vs the provisions called, per key, shared by
  * tantièmes then owners (lib/syndic/allocation.ts computeRegularisation): a REGULARISATION call (items may be negative:
- * credits), and the budget CLOSED. Every provisional call of the year must have been issued.
+ * credits), and the budget CLOSED. Every provisional call of the year must have been issued. A lot sold during the
+ * year (recorded sale) is regularised pro rata temporis between its successive owners (« à faire valider »).
  */
 export async function closeYear(actor: Authorized, coproprieteId: string, budgetId: string, issueDateInput?: string | null): Promise<{ id: string; totalCents: number }> {
   const { organizationId } = actor;
@@ -247,7 +274,13 @@ export async function closeYear(actor: Authorized, coproprieteId: string, budget
     const keyIds = [...new Set([...actual.keys(), ...called.flatMap((c) => Object.keys(c.detail))])];
     const ctx = await allocationContext(tx, coproprieteId, keyIds.length ? keyIds : [general.id]);
     for (const k of keyIds) if (!actual.has(k)) actual.set(k, 0);
-    const r = computeRegularisation({ actualByKey: actual, keys: ctx.keys, owners: ctx.owners, called });
+    // A lot sold (recorded sale): its actual share is split between its successive owners by the days of the year.
+    const segments = new Map<string, OwnershipSegment[]>();
+    for (const [lotId, list] of ctx.periods) {
+      const segs = ownershipSegments(b.year, list);
+      if (segs.length) segments.set(lotId, segs);
+    }
+    const r = computeRegularisation({ actualByKey: actual, keys: ctx.keys, owners: ctx.owners, called, segments });
     const issueDate = issueDateInput && isIsoDay(issueDateInput) ? issueDateInput : todayIso();
     const call = await writeCall(tx, actor, coproprieteId, { budgetId, kind: "REGULARISATION", label: `Régularisation ${b.year}`, periodIndex: 0, issueDate, dueDate: addDays(issueDate, copro.paymentDueDays), totalCents: r.totalCents, budgetCents: 0, worksFundCents: 0 }, r.items.map((i) => ({ ...i, budgetCents: 0, worksFundCents: 0 })));
     await tx.coproBudget.update({ where: { id: b.id }, data: { status: "CLOSED", closedAt: new Date() } });
@@ -301,6 +334,8 @@ export interface OwnerAccountView {
   ownerId: string;
   name: string;
   email: string | null;
+  /** The language of the documents sent to this copropriétaire (lib/i18n/documents). */
+  locale: DocLocale;
   council: boolean;
   hasAccount: boolean;
   lots: string[];
@@ -324,7 +359,7 @@ export interface CoproAccounts {
 /** Every copropriétaire's account and every lot's balance of a copropriété, at `today`. */
 export async function coproAccounts(organizationId: string, coproprieteId: string, today = todayIso()): Promise<CoproAccounts> {
   const [owners, items, payments, reminders, lots] = await Promise.all([
-    db.coproOwner.findMany({ where: { coproprieteId, organizationId }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true, council: true, userId: true, ownerships: { select: { lot: { select: { number: true } } } } } }),
+    db.coproOwner.findMany({ where: { coproprieteId, organizationId }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true, council: true, userId: true, locale: true, user: { select: { portalLocale: true } }, ownerships: { select: { lot: { select: { number: true } } } } } }),
     db.coproCallItem.findMany({ where: { organizationId, call: { coproprieteId } }, select: { id: true, ownerId: true, lotId: true, callId: true, amountCents: true, call: { select: { dueDate: true, issueDate: true } } } }),
     db.coproPayment.findMany({ where: { coproprieteId, organizationId }, select: { id: true, ownerId: true, amountCents: true, receivedOn: true, cancelledAt: true } }),
     db.coproReminder.findMany({ where: { coproprieteId, organizationId }, orderBy: { sentAt: "desc" }, select: { ownerId: true, level: true, sentAt: true } }),
@@ -351,7 +386,7 @@ export async function coproAccounts(organizationId: string, coproprieteId: strin
       }
     }
     const last = reminders.find((r) => r.ownerId === o.id);
-    return { ownerId: o.id, name: o.name, email: o.email, council: o.council, hasAccount: !!o.userId, lots: o.ownerships.map((x) => x.lot.number).sort(lotCollator.compare), account: acc, lastReminder: last ? { level: last.level, sentAt: last.sentAt } : null };
+    return { ownerId: o.id, name: o.name, email: o.email, locale: docLocale(o.user?.portalLocale, o.locale), council: o.council, hasAccount: !!o.userId, lots: o.ownerships.map((x) => x.lot.number).sort(lotCollator.compare), account: acc, lastReminder: last ? { level: last.level, sentAt: last.sentAt } : null };
   });
   const lotList = [...lotBal.values()].sort((a, b) => lotCollator.compare(a.number, b.number));
   return {
@@ -444,14 +479,10 @@ export async function sendDueReminders(actor: Authorized | null, organizationId:
     if (!due) continue;
     let ok = false;
     if (o.email) {
+      const m = docMessages(docLocale(o.locale)).mail.syndic.reminder;
+      const vars = { name: o.name, copro: copro.name, level: due.level, amount: formatStatementMad(due.amountDueCents), date: isoToFr(due.oldestDueDate) };
       const r = await notifier()
-        .send({
-          kind: "syndic-reminder",
-          to: { email: o.email, name: o.name },
-          subject: `${copro.name} : relance (niveau ${due.level}) — charges impayées`,
-          text: `Bonjour ${o.name}, sauf erreur de notre part, ${formatStatementMad(due.amountDueCents)} de charges de la copropriété ${copro.name} restent impayés (échéance la plus ancienne : ${isoToFr(due.oldestDueDate)}). Merci de régulariser au plus vite, ou de nous contacter si le paiement est déjà parti. Le détail est dans votre espace copropriétaire.`,
-          channels: ["email"],
-        })
+        .send({ kind: "syndic-reminder", to: { email: o.email, name: o.name }, subject: fill(m.subject, vars), text: fill(m.text, vars), channels: ["email"] })
         .catch(() => ({ delivered: false }));
       ok = r.delivered;
     }
@@ -475,10 +506,10 @@ export async function runSyndicReminders(today = todayIso()): Promise<{ copropri
 
 /** What a reminder letter (PDF) shows. */
 export async function reminderLetter(organizationId: string, coproprieteId: string, reminderId: string) {
-  const r = await db.coproReminder.findFirst({ where: { id: reminderId, coproprieteId, organizationId }, select: { id: true, level: true, amountDueCents: true, oldestDueDate: true, sentAt: true, ownerId: true, owner: { select: { name: true } }, copropriete: { select: { name: true, address: true, city: true } } } });
+  const r = await db.coproReminder.findFirst({ where: { id: reminderId, coproprieteId, organizationId }, select: { id: true, level: true, amountDueCents: true, oldestDueDate: true, sentAt: true, ownerId: true, owner: { select: { name: true, locale: true, user: { select: { portalLocale: true } } } }, copropriete: { select: { name: true, address: true, city: true } } } });
   if (!r) return null;
   const st = await ownerStatement(organizationId, coproprieteId, r.ownerId, isoOf(r.sentAt));
-  return { reminder: r, lines: st.lines.filter((l) => l.outstandingCents > 0 && l.overdue) };
+  return { reminder: r, locale: docLocale(r.owner.user?.portalLocale, r.owner.locale), lines: st.lines.filter((l) => l.outstandingCents > 0 && l.overdue) };
 }
 
 // ---------- Supplier invoices ----------
@@ -600,4 +631,47 @@ export async function budgetView(organizationId: string, coproprieteId: string, 
 
 export async function budgetYears(organizationId: string, coproprieteId: string): Promise<number[]> {
   return (await db.coproBudget.findMany({ where: { coproprieteId, organizationId }, select: { year: true }, orderBy: { year: "desc" } })).map((b) => b.year);
+}
+
+// ---------- Accounting export ----------
+
+/**
+ * The copropriété's accounts of fiscal year `year`, for the CSV export (lib/syndic/export.ts): the calls of the year's
+ * budget (provisions, its regularisation — whenever issued) and the exceptional calls issued in the year, line by line
+ * (lot, owner, key); the payments received in the year (cancelled ones marked); the supplier invoices dated in the
+ * year, with their category and key. Only copro_* rows: nothing of the organization's own journal. Audited.
+ */
+export async function exportCoproAccounts(actor: Authorized, coproprieteId: string, year: number): Promise<{ coproName: string; rows: CoproExportRow[] }> {
+  if (!Number.isSafeInteger(year) || year < 2000 || year > 2200) throw new AppError(422, "INVALID_FIELD", "Année invalide.");
+  const { organizationId } = actor;
+  const copro = await findCopro(organizationId, coproprieteId);
+  const from = dayOf(`${year}-01-01`);
+  const to = dayOf(`${year}-12-31`);
+  const [keys, calls, payments, invoices] = await Promise.all([
+    db.coproKey.findMany({ where: { coproprieteId, organizationId }, select: { id: true, name: true, kind: true } }),
+    db.coproCall.findMany({
+      where: { coproprieteId, organizationId, OR: [{ budget: { year } }, { budgetId: null, issueDate: { gte: from, lte: to } }] },
+      select: { id: true, kind: true, label: true, issueDate: true, items: { select: { id: true, amountCents: true, worksFundCents: true, detail: true, lot: { select: { number: true } }, owner: { select: { name: true } } } } },
+    }),
+    db.coproPayment.findMany({ where: { coproprieteId, organizationId, receivedOn: { gte: from, lte: to } }, select: { id: true, amountCents: true, method: true, receivedOn: true, reference: true, note: true, cancelledAt: true, owner: { select: { name: true } } } }),
+    db.coproInvoice.findMany({ where: { coproprieteId, organizationId, invoiceDate: { gte: from, lte: to } }, select: { id: true, supplier: true, number: true, invoiceDate: true, amountCents: true, category: true, description: true, paidOn: true, budgetLine: { select: { keyId: true, label: true } } } }),
+  ]);
+  const keyName = new Map(keys.map((k) => [k.id, k.name]));
+  const general = keys.find((k) => k.kind === "GENERAL")?.name ?? "";
+  const rows: CoproExportRow[] = [];
+  for (const c of calls) {
+    for (const i of c.items) {
+      for (const l of callItemLines({ amountCents: i.amountCents, worksFundCents: i.worksFundCents, detail: (i.detail ?? {}) as Record<string, number> }, (id) => keyName.get(id) ?? id)) {
+        rows.push({ journal: "CALL", date: isoOf(c.issueDate), kind: c.kind, label: c.label, category: "", keyName: l.keyName, lotNumber: i.lot.number, ownerName: i.owner.name, supplier: "", reference: "", amountCents: l.amountCents, cancelledOn: "", paidOn: "", id: `${i.id}:${l.keyName}` });
+      }
+    }
+  }
+  for (const p of payments) {
+    rows.push({ journal: "PAYMENT", date: isoOf(p.receivedOn), kind: p.method, label: p.note, category: "", keyName: "", lotNumber: "", ownerName: p.owner.name, supplier: "", reference: p.reference, amountCents: p.amountCents, cancelledOn: p.cancelledAt ? todayIso(p.cancelledAt.getTime()) : "", paidOn: "", id: p.id });
+  }
+  for (const i of invoices) {
+    rows.push({ journal: "INVOICE", date: isoOf(i.invoiceDate), kind: "INVOICE", label: i.description || i.budgetLine?.label || "", category: i.category, keyName: i.budgetLine ? (keyName.get(i.budgetLine.keyId) ?? "") : general, lotNumber: "", ownerName: "", supplier: i.supplier, reference: i.number, amountCents: i.amountCents, cancelledOn: "", paidOn: i.paidOn ? isoOf(i.paidOn) : "", id: i.id });
+  }
+  await db.$transaction((tx) => syndicAudit(tx, actor, organizationId, coproprieteId, "syndic.accounts_exported", "copropriete", coproprieteId, { year, rows: rows.length }));
+  return { coproName: copro.name, rows };
 }

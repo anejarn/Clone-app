@@ -6,15 +6,18 @@ import { notifier } from "@/lib/notifications";
 import { slotText } from "@/lib/resident/slots";
 import { residentReference } from "@/lib/resident/status";
 import { db } from "../db";
-import { isoOf, publicBase } from "./common";
+import { docLocale, docMessages, fill as fillDoc } from "@/lib/i18n/documents";
+import { isoOf, placeOf, placeSelect, publicBase } from "./common";
+import { notifyExpenseApproval } from "../finance/expenses";
 import { reportFileName, reportPdf } from "./report";
 
 /**
  * E-mails of the residents' services (V2-6), through the existing notifier (lib/notifications: Brevo when configured,
- * else nothing is sent and the portal still shows everything). To the resident, in the language of their request:
+ * else nothing is sent and the portal still shows everything). To the resident — a copropriétaire, or the owner of a
+ * managed home — in the language of their request:
  * request received, devis ready, scheduled, done (with the report PDF; a monitoring visit's is the « rapport de
  * visite »), cancelled. To the associés (French): a new request, a devis accepted or refused, a cancellation by the
- * resident. Never inside a transaction; a failure to send never undoes anything.
+ * resident. To the partner's accounts, in each account's portal language: a job given to them. Never inside a transaction; a failure to send never undoes anything.
  */
 
 export type ResidentEvent = "received" | "quote" | "scheduled" | "done" | "cancelled";
@@ -27,18 +30,18 @@ export async function notifyResident(organizationId: string, requestId: string, 
       kind: true,
       title: true,
       locale: true,
-      coproprieteId: true,
       serviceDate: true,
       startMinutes: true,
       endMinutes: true,
       doneAt: true,
-      coproOwner: { select: { name: true, email: true, user: { select: { email: true } } } },
+      ...placeSelect,
       organization: { select: { name: true } },
       quotes: { where: { status: "SENT" }, select: { totalCents: true, validUntil: true }, take: 1 },
     },
   });
   if (!r) return { delivered: false };
-  const to = r.coproOwner.email ?? r.coproOwner.user?.email ?? null;
+  const place = placeOf(r);
+  const to = place.email;
   const locale = isCoownerLocale(r.locale) ? r.locale : "fr";
   const t = coownerMessages(locale).services.mail;
   const ref = residentReference(r.id);
@@ -47,7 +50,7 @@ export async function notifyResident(organizationId: string, requestId: string, 
   const quote = r.quotes[0];
   const vars = { org: r.organization.name, ref, title: r.title, window, amount: quote ? ownerAmount(quote.totalCents, locale) : "", date: event === "quote" && quote ? ownerDate(isoOf(quote.validUntil), locale) : date };
   const tpl = event === "done" && r.kind === "MONITORING" ? t.visit : t[event];
-  const link = `${publicBase()}/copropriete/${r.coproprieteId}/services/${r.id}`;
+  const link = `${publicBase()}${place.portalPath(r.id)}`;
   const attachments = [];
   if (event === "done") {
     const pdf = await reportPdf(organizationId, r.id).catch((e) => {
@@ -61,9 +64,9 @@ export async function notifyResident(organizationId: string, requestId: string, 
     const res = await notifier()
       .send({
         kind: `resident.${event}`,
-        to: { email: to, name: r.coproOwner.name },
+        to: { email: to, name: place.personName },
         subject: fill(tpl.subject, vars),
-        text: [fill(t.hello, { name: r.coproOwner.name }), "", fill(tpl.body, vars), "", fill(t.link, { link }), "", r.organization.name].join("\n"),
+        text: [fill(t.hello, { name: place.personName }), "", fill(tpl.body, vars), "", fill(t.link, { link }), "", r.organization.name].join("\n"),
         channels: ["email"],
         ...(attachments.length && { attachments }),
       })
@@ -76,9 +79,14 @@ export async function notifyResident(organizationId: string, requestId: string, 
 
 /** After an agent finished a task: tells the resident once, if the task was a resident's service now done. */
 export async function notifyResidentTaskDone(organizationId: string, taskId: string): Promise<void> {
-  const task = await db.task.findFirst({ where: { id: taskId, organizationId }, select: { residentRequest: { select: { id: true, status: true, reportSentAt: true } } } });
+  const task = await db.task.findFirst({ where: { id: taskId, organizationId }, select: { residentRequest: { select: { id: true, status: true, reportSentAt: true, expenseId: true } } } });
   const r = task?.residentRequest;
   if (!r || r.status !== "DONE" || r.reportSentAt) return;
+  // An owner's request deducted from the statement whose expense waits for the owner's approval: tell them (once).
+  if (r.expenseId) {
+    const e = await db.expense.findFirst({ where: { id: r.expenseId, organizationId, status: "DRAFT", approvalStatus: "PENDING" }, select: { description: true, amountCents: true, listing: { select: { ownerId: true } } } });
+    if (e) await notifyExpenseApproval(organizationId, { ownerId: e.listing.ownerId, description: e.description, amountCents: e.amountCents });
+  }
   await notifyResident(organizationId, r.id, "done");
 }
 
@@ -92,7 +100,7 @@ const STAFF_SUBJECT: Record<StaffEvent, string> = {
 
 /** To the organization's active associés with an e-mail (French). */
 export async function notifyStaff(organizationId: string, requestId: string, event: StaffEvent): Promise<void> {
-  const r = await db.residentRequest.findFirst({ where: { id: requestId, organizationId }, select: { id: true, title: true, serviceDate: true, copropriete: { select: { name: true } }, lot: { select: { number: true } }, organization: { select: { name: true } } } });
+  const r = await db.residentRequest.findFirst({ where: { id: requestId, organizationId }, select: { id: true, title: true, serviceDate: true, ...placeSelect, organization: { select: { name: true } } } });
   if (!r) return;
   const admins = await db.user.findMany({ where: { organizationId, role: "ADMIN", deactivatedAt: null }, select: { name: true, email: true }, orderBy: { id: "asc" } });
   const link = `${publicBase()}/admin/services-residents/${r.id}`;
@@ -102,7 +110,7 @@ export async function notifyStaff(organizationId: string, requestId: string, eve
         kind: `resident.staff_${event}`,
         to: { email: a.email, name: a.name },
         subject: `${r.organization.name} — ${STAFF_SUBJECT[event]} (${residentReference(r.id)})`,
-        text: [`${STAFF_SUBJECT[event]} : « ${r.title} », ${r.copropriete.name}, lot ${r.lot.number}${r.serviceDate ? `, le ${formatDate(r.serviceDate)}` : ""}.`, "", link].join("\n"),
+        text: [`${STAFF_SUBJECT[event]} : « ${r.title} », ${placeOf(r).label}${r.serviceDate ? `, le ${formatDate(r.serviceDate)}` : ""}.`, "", link].join("\n"),
         channels: ["email"],
       })
       .catch(() => ({ delivered: false }));
@@ -113,18 +121,27 @@ export async function notifyStaff(organizationId: string, requestId: string, eve
 export async function notifyPartnerJob(organizationId: string, requestId: string): Promise<void> {
   const r = await db.residentRequest.findFirst({ where: { id: requestId, organizationId }, select: { id: true, title: true, serviceDate: true, startMinutes: true, endMinutes: true, partnerId: true, organization: { select: { name: true } } } });
   if (!r?.partnerId) return;
-  const accounts = await db.user.findMany({ where: { organizationId, partnerId: r.partnerId, role: "PARTNER", deactivatedAt: null }, select: { name: true, email: true }, orderBy: { id: "asc" } });
+  const accounts = await db.user.findMany({ where: { organizationId, partnerId: r.partnerId, role: "PARTNER", deactivatedAt: null }, select: { name: true, email: true, portalLocale: true }, orderBy: { id: "asc" } });
   const link = `${publicBase()}/partenaire/interventions/${r.id}`;
-  const when = r.serviceDate ? ` le ${formatDate(r.serviceDate)}${r.startMinutes !== null && r.endMinutes !== null ? ` (${slotText({ start: r.startMinutes, end: r.endMinutes })})` : ""}` : "";
+  const window = r.startMinutes !== null && r.endMinutes !== null ? slotText({ start: r.startMinutes, end: r.endMinutes }) : null;
   for (const a of accounts) {
     await notifier()
       .send({
         kind: "resident.partner_job",
         to: { email: a.email, name: a.name },
-        subject: `${r.organization.name} — intervention ${residentReference(r.id)} : ${r.title}`,
-        text: [`Bonjour ${a.name.split(" ")[0]},`, "", `${r.organization.name} vous confie une intervention chez un résident (réf. ${residentReference(r.id)}) : ${r.title}${when}.`, `Le détail et l'adresse sont dans votre espace partenaire : ${link}`, "", r.organization.name].join("\n"),
+        ...partnerJobMail(a, { org: r.organization.name, ref: residentReference(r.id), title: r.title, date: r.serviceDate ? formatDate(r.serviceDate) : null, window, link }),
         channels: ["email"],
       })
       .catch(() => ({ delivered: false }));
   }
+}
+
+/** The partner's e-mail of a job, in the account's portal language (lib/i18n/documents; French by default). */
+function partnerJobMail(a: { name: string; portalLocale: string | null }, v: { org: string; ref: string; title: string; date: string | null; window: string | null; link: string }): { subject: string; text: string } {
+  const m = docMessages(docLocale(a.portalLocale)).mail.partner;
+  const when = v.date ? fillDoc(v.window ? m.job.when : m.job.whenDay, { date: v.date, window: v.window ?? "" }) : "";
+  return {
+    subject: fillDoc(m.job.subject, { org: v.org, ref: v.ref, title: v.title }),
+    text: [fillDoc(m.hello, { name: a.name.split(" ")[0] }), "", fillDoc(m.job.body, { org: v.org, ref: v.ref, title: v.title, when }), fillDoc(m.job.action, { link: v.link }), "", v.org].join("\n"),
+  };
 }

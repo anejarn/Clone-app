@@ -1,7 +1,9 @@
 import { isMonth, monthOfDay } from "@/lib/finance/months";
 
 /**
- * A partner's monthly statement (V2-2, portail partenaires): the services the partner carried out (requests DONE) whose
+ * A partner's monthly statement (V2-2, portail partenaires): the services the partner carried out — the conciergerie's
+ * requests and, since the V2 completion, the jobs done at residents' and owners' homes (resident_requests given to the
+ * partner, source RESIDENT, the partner's price being the job's cost) — (requests DONE) whose
  * service date falls in the month (Marrakech local date, as the journal counts them: lib/finance/post.ts
  * syncServiceFinance), with the partner's price of each, the month's total, what the organization has already paid
  * and what is still due. Pure: the same rows give the same statement. Amounts are integer centimes of dirham (MAD);
@@ -22,6 +24,8 @@ export interface PartnerStatementRow {
   partnerTotalCents: number;
   /** When the organization recorded the payment to the partner (ISO), or null. */
   partnerPaidAt: string | null;
+  /** Where the line comes from: a conciergerie request (default) or a job at a resident's (V2-6). */
+  source?: "CONCIERGE" | "RESIDENT";
 }
 
 export interface PartnerStatementLine extends PartnerStatementRow {
@@ -47,8 +51,9 @@ export function buildPartnerStatement(month: string, rows: readonly PartnerState
   if (!isMonth(month)) throw new RangeError(`not a yyyy-MM month: ${month}`);
   const lines = rows
     .filter((r) => monthOfDay(r.serviceDate) === month)
-    .map((r) => ({ ...r, partnerTotalCents: checkCents(r.partnerTotalCents, r.reference), paid: r.partnerPaidAt !== null }))
+    .map((r) => ({ ...r, source: r.source ?? ("CONCIERGE" as const), partnerTotalCents: checkCents(r.partnerTotalCents, r.reference), paid: r.partnerPaidAt !== null }))
     .sort((a, b) => a.serviceDate.localeCompare(b.serviceDate) || a.startMinutes - b.startMinutes || a.id.localeCompare(b.id));
+  if (new Set(lines.map((l) => l.id)).size !== lines.length) throw new RangeError("a service is listed twice in the statement");
   let totalCents = 0;
   let paidCents = 0;
   for (const l of lines) {

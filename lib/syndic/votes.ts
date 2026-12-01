@@ -14,6 +14,11 @@
  *     copropriétaires of the key (a copropriétaire counts for when the tantièmes they voted for exceed those they voted
  *     against, across their lots);
  *   - UNANIMITY: every tantième of the key for.
+ * - Proxies (pouvoirs): a vote cast by the holder of a proxy is the vote of the lot whose copropriétaire gave it — it
+ *   weighs the lot's tantièmes, counts in the quorum like any vote, and counts for the copropriétaire who gave the
+ *   proxy in the headcount of a DOUBLE majority (ownerId = the giver, never the holder). The tally also says how many
+ *   lots and tantièmes voted by proxy (for the procès-verbal). How many proxies one holder may hold is a parameter of
+ *   the copropriété (« à faire valider par un juriste »), enforced when the proxy is given (proxyLimitReached).
  * Comparisons are done on integers (tantièmes × 10 000 against basis points × total): no rounding.
  */
 
@@ -25,6 +30,8 @@ export interface VoteInput {
   ownerId: string;
   choice: Choice;
   weight: number;
+  /** Cast by the holder of a proxy (pouvoir) given by ownerId. */
+  byProxy?: boolean;
 }
 
 export interface TallyInput {
@@ -46,6 +53,9 @@ export interface TallyResult {
   votedWeight: number;
   totalWeight: number;
   lotsVoted: number;
+  /** Of the lots that voted, those represented by a proxy, and their tantièmes (absent from results frozen before proxies existed). */
+  proxyLots: number;
+  proxyWeight: number;
   forOwners: number;
   totalOwners: number;
   quorumBps: number;
@@ -71,6 +81,8 @@ export function tally(input: TallyInput): TallyResult {
   let forWeight = 0;
   let againstWeight = 0;
   let abstainWeight = 0;
+  let proxyLots = 0;
+  let proxyWeight = 0;
   const perOwner = new Map<string, number>();
   for (const v of votes) {
     if (lots.has(v.lotId)) throw new RangeError(`a lot votes once: ${v.lotId}`);
@@ -79,6 +91,10 @@ export function tally(input: TallyInput): TallyResult {
     if (v.choice === "FOR") forWeight += v.weight;
     else if (v.choice === "AGAINST") againstWeight += v.weight;
     else abstainWeight += v.weight;
+    if (v.byProxy) {
+      proxyLots += 1;
+      proxyWeight += v.weight;
+    }
     const signed = v.choice === "FOR" ? v.weight : v.choice === "AGAINST" ? -v.weight : 0;
     perOwner.set(v.ownerId, (perOwner.get(v.ownerId) ?? 0) + signed);
   }
@@ -123,6 +139,8 @@ export function tally(input: TallyInput): TallyResult {
     votedWeight,
     totalWeight,
     lotsVoted: lots.size,
+    proxyLots,
+    proxyWeight,
     forOwners,
     totalOwners,
     quorumBps: input.quorumBps,
@@ -139,4 +157,34 @@ export function tally(input: TallyInput): TallyResult {
 export function bpsText(v: number): string {
   const s = (v / 100).toFixed(2).replace(/\.?0+$/, "").replace(".", ",");
   return `${s} %`;
+}
+
+export interface ProxyHolding {
+  /** The copropriétaire who gave the proxy. */
+  giverId: string;
+  /** The holder: « o:<copropriétaire id> » or « n:<name> » (proxyHolderKey). */
+  holderKey: string;
+}
+
+/** One key per holder: a copropriétaire by id, a named person by their name (trimmed, case and spaces ignored). */
+export function proxyHolderKey(h: { holderId?: string | null; holderName?: string | null }): string {
+  if (h.holderId) return `o:${h.holderId}`;
+  return `n:${(h.holderName ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("fr")}`;
+}
+
+/** How many copropriétaires gave their proxy to `holderKey` among the active proxies (several lots of one giver count once). */
+export function proxiesHeld(active: readonly ProxyHolding[], holderKey: string): number {
+  return new Set(active.filter((p) => p.holderKey === holderKey).map((p) => p.giverId)).size;
+}
+
+/**
+ * Whether giving one more proxy (from `giverId`) to `holderKey` would exceed the copropriété's limit (maxPerHolder
+ * givers per holder — a parameter « à faire valider par un juriste », never a legal value). A giver already counted
+ * for this holder (another lot of theirs) doesn't count twice.
+ */
+export function proxyLimitReached(active: readonly ProxyHolding[], holderKey: string, giverId: string, maxPerHolder: number): boolean {
+  if (!Number.isSafeInteger(maxPerHolder) || maxPerHolder < 1) throw new RangeError(`invalid proxy limit: ${maxPerHolder}`);
+  const givers = new Set(active.filter((p) => p.holderKey === holderKey).map((p) => p.giverId));
+  givers.add(giverId);
+  return givers.size > maxPerHolder;
 }

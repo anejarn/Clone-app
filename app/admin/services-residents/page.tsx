@@ -33,8 +33,10 @@ async function Content({ searchParams }: PageProps<"/admin/services-residents">)
   const status = statusParam === "tous" ? undefined : (STATUSES as string[]).includes(statusParam) ? (statusParam as ResidentRequestStatus) : "OPEN";
   const kind = (RESIDENT_KINDS as readonly string[]).includes(one(sp.service)) ? (one(sp.service) as ResidentServiceKind) : undefined;
   const coproprieteId = /^[A-Za-z0-9_-]{1,64}$/.test(one(sp.copro)) ? one(sp.copro) : undefined;
+  const who = one(sp.demandeur);
+  const owners = who === "proprietaires" ? true : who === "coproprietaires" ? false : undefined;
   const [list, counts, copros] = await Promise.all([
-    staffRequests(access.organizationId, { status, kind, coproprieteId }),
+    staffRequests(access.organizationId, { status, kind, coproprieteId, owners }),
     staffCounts(access.organizationId),
     db.copropriete.findMany({ where: { organizationId: access.organizationId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
@@ -79,6 +81,14 @@ async function Content({ searchParams }: PageProps<"/admin/services-residents">)
             ))}
           </select>
         </label>
+        <label className="text-caption">
+          <span className="mb-1 block font-medium">{t.billing.who}</span>
+          <select name="demandeur" defaultValue={who} className="h-10 rounded-sm border border-ink-faint bg-white px-2">
+            <option value="">{t.billing.everyone}</option>
+            <option value="coproprietaires">{t.billing.coowners}</option>
+            <option value="proprietaires">{t.billing.owners}</option>
+          </select>
+        </label>
         <button type="submit" className="h-10 rounded-sm bg-ink px-4 text-caption font-semibold text-white">
           {t.filters.apply}
         </button>
@@ -106,10 +116,11 @@ async function Content({ searchParams }: PageProps<"/admin/services-residents">)
                     </Link>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{staffDate(new Date(r.createdAt.slice(0, 10) + "T00:00:00Z"), locale)}</td>
-                  <td className="px-3 py-2">{r.resident}</td>
                   <td className="px-3 py-2">
-                    {r.copropriete} · {r.lot}
+                    {r.resident}
+                    {r.ownerRequest && <span className="ms-1 rounded-full border border-line px-2 text-micro">{t.billing.ownerTag}</span>}
                   </td>
+                  <td className="px-3 py-2">{r.ownerRequest ? r.copropriete : `${r.copropriete} · ${r.lot}`}</td>
                   <td className="px-3 py-2">
                     {t.kind[r.kind]} · <bdi>{r.title}</bdi>
                   </td>
@@ -118,7 +129,7 @@ async function Content({ searchParams }: PageProps<"/admin/services-residents">)
                   <td className="px-3 py-2 text-end whitespace-nowrap">{r.saleTotalCents !== null ? staffMad(r.saleTotalCents, locale) : "—"}</td>
                   <td className="px-3 py-2 text-end whitespace-nowrap">{r.marginCents !== null ? staffMad(r.marginCents, locale) : "—"}</td>
                   <td className="px-3 py-2">{r.partner ?? r.assignee ?? "—"}</td>
-                  <td className="px-3 py-2">{r.paid ? "✓" : ""}</td>
+                  <td className="px-3 py-2">{r.paid ? "✓" : r.billing === "OWNER_STATEMENT" ? t.billing.onStatement : ""}</td>
                 </tr>
               ))}
             </tbody>
