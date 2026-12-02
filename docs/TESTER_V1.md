@@ -31,6 +31,18 @@ pnpm dev
 
 Attends « Ready », puis ouvre http://localhost:3000. La première ouverture de chaque page prend quelques secondes (c'est le mode développement). Laisse ce terminal ouvert ; pour arrêter le site : Ctrl+C. Si le terminal annonce un autre port que 3000 (« Port 3000 is in use »), un autre programme l'occupe : ferme-le et relance `pnpm dev`.
 
+**Si les pages sont très lentes ou se rechargent sans arrêt** (cela arrive en mode développement sur certains PC Windows, surtout quand le dossier est dans « Documents » synchronisé par OneDrive) : arrête avec Ctrl+C et lance le mode rapide à la place.
+
+```bash
+pnpm build
+```
+
+```bash
+pnpm start
+```
+
+`pnpm build` prend quelques minutes, une seule fois ; à refaire après chaque `git pull`.
+
 Dans un 2e terminal (même dossier) :
 
 ```bash
