@@ -38,10 +38,10 @@ pnpm build
 ```
 
 ```bash
-pnpm start
+pnpm local
 ```
 
-`pnpm build` prend quelques minutes, une seule fois ; à refaire après chaque `git pull`.
+`pnpm build` prend quelques minutes, une seule fois ; à refaire après chaque `git pull`. Utilise bien `pnpm local` et non `pnpm start` : `pnpm start` est le mode du vrai serveur, qui refuse d'afficher les codes d'accès sans vraies clés de chiffrement (« ACCESS_CODES_KEY manquante »).
 
 Dans un 2e terminal (même dossier) :
 
