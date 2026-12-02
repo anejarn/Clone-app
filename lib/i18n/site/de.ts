@@ -216,7 +216,31 @@ export const de: SiteMessages = {
     meta: {
       title: "Sigma · Ferienunterkünfte und Concierge in Marrakesch",
       description: "Unterkünfte in Marrakesch, Viertel für Viertel, mit den Aktivitäten und dem Concierge-Service von Sigma.",
-      homeHeading: "Sigma, Ferienunterkünfte und Concierge in Marrakesch",
+      homeHeading: "Ihre Unterkunft in Marrakesch, und der ganze Aufenthalt dazu",
+    },
+    hero: {
+      eyebrow: "Sigma · Marrakesch",
+      lead: "Apartments, Riads und Villen, betreut von unserem Team. Und ein Concierge, der sich um den Rest kümmert: Mietwagen, Privatkoch, Hammam, Ausflüge, Transfers.",
+      ctaHomes: "Unterkunft finden",
+      ctaServices: "Concierge entdecken",
+      points: { a: "Unterkünfte, betreut von unserem Team", b: "Services mit wenigen Klicks bestellt", c: "Ein Willkommensguide für jeden Aufenthalt" },
+      teaser: "Für Ihren Aufenthalt",
+    },
+    concierge: {
+      title: "Viel mehr als eine Unterkunft",
+      lead: "Buchen Sie bei Sigma und gestalten Sie Ihren Aufenthalt: Jeden Service bestellen Sie über Ihren Willkommensguide, ohne Anrufe und ohne Suche.",
+      how: "So funktioniert es",
+      steps: {
+        a: { title: "Unterkunft buchen", text: "Wählen Sie Ihre Daten: Sie buchen direkt, ohne Vermittler." },
+        b: { title: "Willkommensguide erhalten", text: "Zugang, WLAN, gute Adressen und der Servicekatalog, auf Ihrem Telefon." },
+        c: { title: "Bestellen, worauf Sie Lust haben", text: "Ein Wagen bei der Ankunft, Abendessen in der Wüste, Hammam: Unser Team organisiert alles mit seinen Partnern." },
+      },
+      from: "Ab {price}",
+      onQuote: "Auf Anfrage",
+      unit: { PER_PERSON: "pro Person", PER_DAY: "pro Tag", PER_TRIP: "pro Fahrt", PER_UNIT: "pro Stück" },
+      all: "Den ganzen Concierge ansehen",
+      cta: "Meine Unterkunft wählen",
+      category: { CAR: "Mietwagen", ACTIVITY: "Aktivität", TRANSFER: "Transfer", CHEF: "Privatkoch", HAMMAM: "Hammam und Pflege", CLEANING: "Reinigung", GROCERIES: "Einkäufe", OTHER: "Service" },
     },
     home: {
       neighbourhoods: "Viertel von Marrakesch",

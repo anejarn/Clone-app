@@ -224,7 +224,31 @@ export const fr = {
     meta: {
       title: "Sigma · Locations et conciergerie à Marrakech",
       description: "Logements à Marrakech, quartier par quartier, avec les activités et les services de conciergerie de Sigma.",
-      homeHeading: "Sigma, locations et conciergerie à Marrakech",
+      homeHeading: "Votre logement à Marrakech, et tout le séjour qui va avec",
+    },
+    hero: {
+      eyebrow: "Sigma · Marrakech",
+      lead: "Des appartements, riads et villas gérés par notre équipe. Et une conciergerie qui s'occupe du reste : voiture, chef à domicile, hammam, excursions, transferts.",
+      ctaHomes: "Trouver un logement",
+      ctaServices: "Découvrir la conciergerie",
+      points: { a: "Logements gérés par notre équipe", b: "Services commandés en quelques clics", c: "Un guide d'accueil pour chaque séjour" },
+      teaser: "À vivre pendant votre séjour",
+    },
+    concierge: {
+      title: "Bien plus qu'un logement",
+      lead: "Réservez chez Sigma et composez votre séjour : chaque service se commande depuis votre guide d'accueil, sans appel ni recherche.",
+      how: "Comment ça marche",
+      steps: {
+        a: { title: "Réservez votre logement", text: "Choisissez vos dates : la réservation est directe, sans intermédiaire." },
+        b: { title: "Recevez votre guide d'accueil", text: "Accès, Wi-Fi, bonnes adresses et catalogue de services, sur votre téléphone." },
+        c: { title: "Commandez vos envies", text: "Voiture à l'arrivée, dîner au désert, hammam : notre équipe organise tout avec ses partenaires." },
+      },
+      from: "Dès {price}",
+      onQuote: "Sur devis",
+      unit: { PER_PERSON: "par personne", PER_DAY: "par jour", PER_TRIP: "par trajet", PER_UNIT: "l'unité" },
+      all: "Voir toute la conciergerie",
+      cta: "Choisir mon logement",
+      category: { CAR: "Voiture", ACTIVITY: "Activité", TRANSFER: "Transfert", CHEF: "Chef à domicile", HAMMAM: "Hammam et soins", CLEANING: "Ménage", GROCERIES: "Courses", OTHER: "Service" },
     },
     home: {
       neighbourhoods: "Quartiers de Marrakech",

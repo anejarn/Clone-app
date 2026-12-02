@@ -2,7 +2,7 @@
 
 import { fill, staffMessages } from "@/lib/i18n/staff";
 import { redirect } from "next/navigation";
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { CONCIERGE_MANAGE_PATH } from "@/lib/admin/sections";
 import { formValues } from "@/lib/guide/form";
 import { parsePartnerForm, parseServiceForm, type FieldErrors } from "@/lib/concierge/form";
@@ -96,6 +96,7 @@ export async function createServiceAction(_prev: ConciergeFormState, form: FormD
   } catch (e) {
     return { ...failure(e), values };
   }
+  updateTag("services");
   redirect(`/admin/conciergerie/gestion/services/${id}?cree=1`);
 }
 
@@ -112,6 +113,7 @@ export async function updateServiceAction(serviceId: string, _prev: ConciergeFor
   } catch (e) {
     return { ...failure(e), values };
   }
+  updateTag("services");
   refresh();
   return { message: t.serviceSaved };
 }
@@ -126,6 +128,7 @@ export async function deleteServiceAction(serviceId: string): Promise<ConciergeF
   } catch (e) {
     return failure(e);
   }
+  updateTag("services");
   redirect("/admin/conciergerie?supprime=1");
 }
 

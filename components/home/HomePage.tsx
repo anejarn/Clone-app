@@ -1,13 +1,16 @@
+import { Fragment } from "react";
 import { GuestShell } from "@/components/i18n/GuestShell";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { ListingCard } from "@/components/listing/ListingCard";
 import { inspiration, services } from "@/lib/content";
-import { getHomeSections, type HomeCategory } from "@/lib/data/repo";
+import { getHomeSections, getPublicServices, type HomeCategory } from "@/lib/data/repo";
 import { siteMessages } from "@/lib/i18n/site";
 import { guestLocale } from "@/lib/server/guest-locale";
 import { CarouselSection } from "./CarouselSection";
+import { ConciergeShowcase } from "./ConciergeShowcase";
+import { Hero } from "./Hero";
 import { InspirationGrid } from "./InspirationGrid";
 import { DestinationTile, ServiceTile } from "./Tiles";
 
@@ -15,23 +18,29 @@ import { DestinationTile, ServiceTile } from "./Tiles";
 export async function HomePage({ category }: { category: HomeCategory }) {
   const locale = await guestLocale();
   const m = siteMessages(locale);
-  const sections = await getHomeSections(category, locale);
+  const showcase = category === "all" || category === "services";
+  const [sections, catalogue] = await Promise.all([getHomeSections(category, locale), showcase ? getPublicServices(locale) : []]);
   // The first listing photos are the largest images above the fold (on phones the second one is often the LCP).
   const firstListings = sections.findIndex((s) => s.kind === "listings");
+  const showcaseAfter = category === "services" ? 0 : firstListings >= 0 ? firstListings : sections.length - 1;
   return (
     <GuestShell locale={locale}>
       <Header variant="home" />
       <main className="gutter mx-auto max-w-[1760px] pb-12 pt-8">
-        <h1 className="sr-only">{m.pages.meta.homeHeading}</h1>
+        {category === "all" ? <Hero m={m} services={catalogue} locale={locale} /> : <h1 className="sr-only">{m.pages.meta.homeHeading}</h1>}
         {sections.map((s, i) => (
-          <CarouselSection key={s.title} title={s.title} href={s.kind === "listings" ? s.href : undefined} density={s.kind === "listings" ? "cards" : "tiles"}>
-            {s.kind === "destinations" && s.places.map((p) => <DestinationTile key={p.slug} place={p} />)}
-            {s.kind === "services" && services(locale).map((sv) => <ServiceTile key={sv.slug} service={sv} />)}
-            {s.kind === "listings" &&
-              s.cards.map((c, j) => (
-                <ListingCard key={c.id} card={c} loadingHint={i === firstListings && j < 2 ? "lcp" : i < 3 && j < 4 ? "eager" : undefined} />
-              ))}
-          </CarouselSection>
+          <Fragment key={s.title}>
+            <CarouselSection title={s.title} href={s.kind === "listings" ? s.href : undefined} density={s.kind === "listings" ? "cards" : "tiles"}>
+              {s.kind === "destinations" && s.places.map((p) => <DestinationTile key={p.slug} place={p} />)}
+              {s.kind === "services" && services(locale).map((sv) => <ServiceTile key={sv.slug} service={sv} />)}
+              {s.kind === "listings" &&
+                s.cards.map((c, j) => (
+                  <ListingCard key={c.id} card={c} loadingHint={i === firstListings && j < 2 ? "lcp" : i < 3 && j < 4 ? "eager" : undefined} />
+                ))}
+            </CarouselSection>
+            {/* The concierge showcase: after the first row of homes on the home page, after the tiles on « Conciergerie ». */}
+            {showcase && i === showcaseAfter && <ConciergeShowcase services={catalogue} t={m.pages.concierge} locale={locale} more={category === "all"} />}
+          </Fragment>
         ))}
       </main>
       <InspirationGrid tabs={inspiration(locale)} />

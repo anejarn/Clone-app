@@ -216,7 +216,31 @@ export const es: SiteMessages = {
     meta: {
       title: "Sigma · Alquileres y conserjería en Marrakech",
       description: "Alojamientos en Marrakech, barrio a barrio, con las actividades y los servicios de conserjería de Sigma.",
-      homeHeading: "Sigma, alquileres y conserjería en Marrakech",
+      homeHeading: "Tu alojamiento en Marrakech, y toda la estancia que lo acompaña",
+    },
+    hero: {
+      eyebrow: "Sigma · Marrakech",
+      lead: "Apartamentos, riads y villas gestionados por nuestro equipo. Y una conserjería que se ocupa del resto: coche, chef a domicilio, hammam, excursiones, traslados.",
+      ctaHomes: "Buscar alojamiento",
+      ctaServices: "Descubrir la conserjería",
+      points: { a: "Alojamientos gestionados por nuestro equipo", b: "Servicios pedidos en unos clics", c: "Una guía de bienvenida para cada estancia" },
+      teaser: "Para disfrutar durante tu estancia",
+    },
+    concierge: {
+      title: "Mucho más que un alojamiento",
+      lead: "Reserva con Sigma y compón tu estancia: cada servicio se pide desde tu guía de bienvenida, sin llamadas ni búsquedas.",
+      how: "Cómo funciona",
+      steps: {
+        a: { title: "Reserva tu alojamiento", text: "Elige tus fechas: la reserva es directa, sin intermediarios." },
+        b: { title: "Recibe tu guía de bienvenida", text: "Acceso, wifi, buenas direcciones y catálogo de servicios, en tu teléfono." },
+        c: { title: "Pide lo que te apetezca", text: "Coche a la llegada, cena en el desierto, hammam: nuestro equipo lo organiza todo con sus socios." },
+      },
+      from: "Desde {price}",
+      onQuote: "Bajo presupuesto",
+      unit: { PER_PERSON: "por persona", PER_DAY: "por día", PER_TRIP: "por trayecto", PER_UNIT: "la unidad" },
+      all: "Ver toda la conserjería",
+      cta: "Elegir mi alojamiento",
+      category: { CAR: "Coche", ACTIVITY: "Actividad", TRANSFER: "Traslado", CHEF: "Chef a domicilio", HAMMAM: "Hammam y cuidados", CLEANING: "Limpieza", GROCERIES: "Compra", OTHER: "Servicio" },
     },
     home: {
       neighbourhoods: "Barrios de Marrakech",

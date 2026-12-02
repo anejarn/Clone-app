@@ -216,7 +216,31 @@ export const nl: SiteMessages = {
     meta: {
       title: "Sigma · Vakantieverhuur en conciërgeservice in Marrakech",
       description: "Verblijven in Marrakech, wijk voor wijk, met de activiteiten en conciërgediensten van Sigma.",
-      homeHeading: "Sigma, vakantieverhuur en conciërgeservice in Marrakech",
+      homeHeading: "Je verblijf in Marrakech, en de hele reis die erbij hoort",
+    },
+    hero: {
+      eyebrow: "Sigma · Marrakech",
+      lead: "Appartementen, riads en villa's beheerd door ons team. En een conciërgeservice die de rest regelt: auto, chef aan huis, hammam, excursies, transfers.",
+      ctaHomes: "Zoek een verblijf",
+      ctaServices: "Ontdek de conciërgeservice",
+      points: { a: "Verblijven beheerd door ons team", b: "Diensten besteld in een paar klikken", c: "Een welkomstgids bij elk verblijf" },
+      teaser: "Om te beleven tijdens je verblijf",
+    },
+    concierge: {
+      title: "Veel meer dan een verblijf",
+      lead: "Boek bij Sigma en stel je verblijf samen: elke dienst bestel je vanuit je welkomstgids, zonder bellen of zoeken.",
+      how: "Hoe het werkt",
+      steps: {
+        a: { title: "Boek je verblijf", text: "Kies je data: je boekt rechtstreeks, zonder tussenpersoon." },
+        b: { title: "Ontvang je welkomstgids", text: "Toegang, wifi, goede adressen en de dienstencatalogus, op je telefoon." },
+        c: { title: "Bestel waar je zin in hebt", text: "Een auto bij aankomst, diner in de woestijn, hammam: ons team regelt alles met zijn partners." },
+      },
+      from: "Vanaf {price}",
+      onQuote: "Op offerte",
+      unit: { PER_PERSON: "per persoon", PER_DAY: "per dag", PER_TRIP: "per rit", PER_UNIT: "per stuk" },
+      all: "Bekijk de hele conciërgeservice",
+      cta: "Kies mijn verblijf",
+      category: { CAR: "Auto", ACTIVITY: "Activiteit", TRANSFER: "Transfer", CHEF: "Chef aan huis", HAMMAM: "Hammam en verzorging", CLEANING: "Schoonmaak", GROCERIES: "Boodschappen", OTHER: "Dienst" },
     },
     home: {
       neighbourhoods: "Wijken van Marrakech",

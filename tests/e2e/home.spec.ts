@@ -32,6 +32,16 @@ test("homepage shows the main sections and listing cards", async ({ page }) => {
   // Prices in whole dirhams: "1 392 MAD".
   await expect(card).toContainText(/\d\u00a0MAD/);
   await expect(page.getByRole("heading", { name: "Marrakech, quartier par quartier" })).toBeVisible();
+  // The opening and the concierge showcase: the real catalogue, with sale prices, and the way to the homes.
+  const hero = page.getByTestId("home-hero");
+  await expect(hero.getByRole("heading", { level: 1 })).toHaveText("Votre logement à Marrakech, et tout le séjour qui va avec");
+  await expect(hero.getByRole("link", { name: "Trouver un logement" })).toHaveAttribute("href", /\/homes$/);
+  await expect(hero.getByTestId("hero-teasers").getByRole("listitem")).toHaveCount(3);
+  const showcase = page.getByTestId("concierge-showcase");
+  await expect(showcase.getByRole("heading", { name: "Bien plus qu'un logement" })).toBeVisible();
+  await expect(showcase.getByTestId("showcase-service").first()).toContainText(/Dès \d[\d\s]*\sMAD/);
+  // Never the partner's side of the catalogue (its name, its price).
+  await expect(showcase).not.toContainText(/Hammam des Jardins|\(démo\)/i);
 });
 
 test("category tabs switch the homepage content", async ({ page, isMobile }) => {

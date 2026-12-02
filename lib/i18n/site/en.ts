@@ -216,7 +216,31 @@ export const en: SiteMessages = {
     meta: {
       title: "Sigma · Holiday rentals and concierge in Marrakech",
       description: "Homes in Marrakech, neighbourhood by neighbourhood, with Sigma's activities and concierge services.",
-      homeHeading: "Sigma, holiday rentals and concierge in Marrakech",
+      homeHeading: "Your home in Marrakech, and the whole stay that comes with it",
+    },
+    hero: {
+      eyebrow: "Sigma · Marrakech",
+      lead: "Apartments, riads and villas managed by our team. And a concierge that takes care of the rest: car, private chef, hammam, day trips, transfers.",
+      ctaHomes: "Find a home",
+      ctaServices: "Discover the concierge",
+      points: { a: "Homes managed by our team", b: "Services ordered in a few taps", c: "A welcome guide for every stay" },
+      teaser: "To enjoy during your stay",
+    },
+    concierge: {
+      title: "Much more than a place to stay",
+      lead: "Book with Sigma and build your stay: every service is ordered from your welcome guide, with no calls and no searching.",
+      how: "How it works",
+      steps: {
+        a: { title: "Book your home", text: "Pick your dates: you book directly, with no middleman." },
+        b: { title: "Get your welcome guide", text: "Access, Wi-Fi, good addresses and the service catalogue, on your phone." },
+        c: { title: "Order what you fancy", text: "A car on arrival, dinner in the desert, a hammam: our team arranges it all with its partners." },
+      },
+      from: "From {price}",
+      onQuote: "On quote",
+      unit: { PER_PERSON: "per person", PER_DAY: "per day", PER_TRIP: "per trip", PER_UNIT: "each" },
+      all: "See the whole concierge",
+      cta: "Choose my home",
+      category: { CAR: "Car", ACTIVITY: "Activity", TRANSFER: "Transfer", CHEF: "Private chef", HAMMAM: "Hammam and care", CLEANING: "Cleaning", GROCERIES: "Groceries", OTHER: "Service" },
     },
     home: {
       neighbourhoods: "Marrakech neighbourhoods",

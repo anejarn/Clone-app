@@ -216,7 +216,31 @@ export const it: SiteMessages = {
     meta: {
       title: "Sigma · Affitti e concierge a Marrakech",
       description: "Alloggi a Marrakech, quartiere per quartiere, con le attività e i servizi di concierge di Sigma.",
-      homeHeading: "Sigma, affitti e concierge a Marrakech",
+      homeHeading: "Il tuo alloggio a Marrakech, e tutto il soggiorno che lo accompagna",
+    },
+    hero: {
+      eyebrow: "Sigma · Marrakech",
+      lead: "Appartamenti, riad e ville gestiti dal nostro team. E un concierge che pensa al resto: auto, chef a domicilio, hammam, escursioni, transfer.",
+      ctaHomes: "Trova un alloggio",
+      ctaServices: "Scopri il concierge",
+      points: { a: "Alloggi gestiti dal nostro team", b: "Servizi ordinati in pochi clic", c: "Una guida di benvenuto per ogni soggiorno" },
+      teaser: "Da vivere durante il soggiorno",
+    },
+    concierge: {
+      title: "Molto più di un alloggio",
+      lead: "Prenota con Sigma e componi il tuo soggiorno: ogni servizio si ordina dalla guida di benvenuto, senza telefonate né ricerche.",
+      how: "Come funziona",
+      steps: {
+        a: { title: "Prenota il tuo alloggio", text: "Scegli le date: la prenotazione è diretta, senza intermediari." },
+        b: { title: "Ricevi la guida di benvenuto", text: "Accesso, Wi-Fi, buoni indirizzi e catalogo dei servizi, sul tuo telefono." },
+        c: { title: "Ordina ciò che desideri", text: "Auto all'arrivo, cena nel deserto, hammam: il nostro team organizza tutto con i suoi partner." },
+      },
+      from: "Da {price}",
+      onQuote: "Su preventivo",
+      unit: { PER_PERSON: "a persona", PER_DAY: "al giorno", PER_TRIP: "a tratta", PER_UNIT: "l'uno" },
+      all: "Vedi tutto il concierge",
+      cta: "Scegli il mio alloggio",
+      category: { CAR: "Auto", ACTIVITY: "Attività", TRANSFER: "Transfer", CHEF: "Chef a domicilio", HAMMAM: "Hammam e trattamenti", CLEANING: "Pulizie", GROCERIES: "Spesa", OTHER: "Servizio" },
     },
     home: {
       neighbourhoods: "Quartieri di Marrakech",
