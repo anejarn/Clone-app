@@ -30,13 +30,24 @@ import { AppError } from "../errors";
  * answered 404 / refused like an unknown one.
  *
  * Who sees what: an associé (ADMIN) sees and works on every task of the organization; an agent (AGENT) only on the
- * tasks assigned to them — an unassigned task, or a colleague's, is "not found" for an agent (canSeeAllTasks).
+ * tasks assigned to them — an unassigned task, or a colleague's, is "not found" for an agent (canSeeAllTasks) —
+ * unless they supervise the task's home (supervised_listings, lib/server/operations/supervision.ts): a supervisor sees
+ * and works on every task of their homes. An agent may also take a free task (claimTask: nobody assigned, not started).
  * Assigning, re-timing, typing, cancelling and reopening tasks are for associés (the actions check the Opérations
  * section first). Working on a task: start it (TODO → IN_PROGRESS), tick its items, add photos, finish it
  * (IN_PROGRESS → DONE), which needs every item ticked and a photo for every item that requires one, checked here in
  * a transaction holding the task's row. Assignments, new times and status changes are audited; ticks and photos are
  * recorded on the task itself (who, when).
  */
+
+/**
+ * The tasks a member may read and work on, as a Prisma filter: every task for an associé; for an agent, the tasks
+ * assigned to them and those of the homes they supervise.
+ */
+export function taskScope(actor: Authorized): Prisma.TaskWhereInput {
+  if (canSeeAllTasks(actor.user.role)) return {};
+  return { OR: [{ assigneeId: actor.user.id }, { listing: { supervisors: { some: { userId: actor.user.id } } } }] };
+}
 
 const taskNotFound = () => new AppError(404, "NOT_FOUND", "Tâche introuvable.");
 const MAX_TASK_PHOTOS = 60;
@@ -57,7 +68,7 @@ const listSelect = {
   startedAt: true,
   completedAt: true,
   cancelledAt: true,
-  assignee: { select: { id: true, name: true } },
+  assignee: { select: { id: true, name: true, phone: true } },
   listing: { select: { id: true, title: true, address: true, place: { select: { name: true, timezone: true } } } },
   // V2-6: a resident's service at their apartment (no listing): the copropriété's address and the lot.
   residentRequest: {
@@ -117,7 +128,8 @@ export interface TaskView {
   notes: string | null;
   /** The agent's own remarks (Ma journée). */
   fieldNotes: string | null;
-  assignee: { id: string; name: string } | null;
+  /** Who does the task, with their phone (the team's own contact details, shown to the team). */
+  assignee: { id: string; name: string; phone: string | null } | null;
   /** The stay it was generated from; null for a task typed by hand. */
   booking: {
     id: string;
@@ -215,6 +227,8 @@ export interface TaskFilters {
   /** Last day, excluded. */
   to: Date;
   listingId?: string;
+  /** Supervision: only the tasks of these homes (an empty list: none). */
+  listingIds?: readonly string[];
   /** A member's id, or "none" for unassigned tasks. */
   assignee?: string;
   /** Default: every status but CANCELLED. */
@@ -229,6 +243,7 @@ export async function listTasks(organizationId: string, f: TaskFilters): Promise
       organizationId,
       scheduledDate: { gte: f.from, lt: f.to },
       ...(f.listingId && { listingId: f.listingId }),
+      ...(f.listingIds && { AND: [{ listingId: { in: [...f.listingIds] } }] }),
       ...(f.assignee === "none" ? { assigneeId: null } : f.assignee ? { assigneeId: f.assignee } : {}),
       ...(f.status ? { status: f.status } : { status: { not: "CANCELLED" } }),
       ...(f.type && { type: f.type }),
@@ -288,7 +303,7 @@ const detailSelect = {
 
 export async function getTask(actor: Authorized, id: string): Promise<TaskDetail | null> {
   const row = await db.task.findFirst({
-    where: { id, organizationId: actor.organizationId, ...(!canSeeAllTasks(actor.user.role) && { assigneeId: actor.user.id }) },
+    where: { id, organizationId: actor.organizationId, ...taskScope(actor) },
     select: detailSelect,
   });
   return row && toDetail(row);
@@ -374,7 +389,12 @@ export async function lockTask(tx: Prisma.TransactionClient, actor: Authorized, 
     WHERE t."id" = ${taskId} AND t."organizationId" = ${actor.organizationId}
     FOR UPDATE OF t`;
   const t = rows[0];
-  if (!t || (!canSeeAllTasks(actor.user.role) && t.assigneeId !== actor.user.id)) throw taskNotFound();
+  if (!t) throw taskNotFound();
+  if (!canSeeAllTasks(actor.user.role) && t.assigneeId !== actor.user.id) {
+    // Not theirs: a supervisor of the task's home may still work on it.
+    const supervised = t.listingId ? await tx.supervisedListing.count({ where: { userId: actor.user.id, listingId: t.listingId, organizationId: actor.organizationId } }) : 0;
+    if (!supervised) throw taskNotFound();
+  }
   return t;
 }
 
@@ -422,6 +442,46 @@ export async function assignTask(actor: Authorized, taskId: string, assigneeId: 
       targetType: "task",
       targetId: t.id,
       details: { type: t.type, from: t.assigneeId, to: assigneeId },
+    });
+  });
+}
+
+/** How far ahead an agent may take a free task (« Tâches à prendre »). */
+export const FREE_TASK_DAYS = 14;
+
+/** The free tasks from `from` on: nobody assigned, not started, not cancelled — what an agent may take. */
+export async function freeTasks(organizationId: string, from: Date, days = FREE_TASK_DAYS): Promise<TaskView[]> {
+  const rows = await db.task.findMany({
+    where: { organizationId, assigneeId: null, status: "TODO", scheduledDate: { gte: from, lt: addDays(from, days) } },
+    select: listSelect,
+    orderBy: order,
+    take: TASK_LIST_LIMIT,
+  });
+  return rows.map(toView);
+}
+
+/**
+ * An agent (or an associé) takes a free task for themselves: it must still be free (nobody assigned, to do) when the
+ * row is locked — two agents tapping at the same time: the first one gets it, the other is told. Audited as an
+ * assignment (« task.assigned », self: true).
+ */
+export async function claimTask(actor: Authorized, taskId: string): Promise<void> {
+  await db.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ id: string; type: TaskType; status: TaskStatus; assigneeId: string | null }[]>`
+      SELECT "id", "type", "status", "assigneeId" FROM "tasks" WHERE "id" = ${taskId} AND "organizationId" = ${actor.organizationId} FOR UPDATE`;
+    const t = rows[0];
+    if (!t || t.status === "CANCELLED") throw taskNotFound();
+    if (t.assigneeId === actor.user.id) return;
+    if (t.assigneeId || t.status !== "TODO") throw new AppError(409, "TASK_TAKEN", "Cette tâche vient d'être prise par quelqu'un d'autre.");
+    await assertAssignee(tx, actor.organizationId, actor.user.id);
+    await tx.task.update({ where: { id: t.id }, data: { assigneeId: actor.user.id } });
+    await recordAudit(tx, {
+      organizationId: actor.organizationId,
+      actorId: actor.user.id,
+      action: "task.assigned",
+      targetType: "task",
+      targetId: t.id,
+      details: { type: t.type, from: null, to: actor.user.id, self: true },
     });
   });
 }
@@ -557,7 +617,7 @@ export async function setFieldNotesLocked(tx: Prisma.TransactionClient, t: Locke
 export async function addTaskPhoto(actor: Authorized, taskId: string, itemId: string, bytes: Uint8Array): Promise<{ id: string; url: string }> {
   // Refuse at once what the caller can't touch, before writing any file.
   const visible = await db.task.findFirst({
-    where: { id: taskId, organizationId: actor.organizationId, ...(!canSeeAllTasks(actor.user.role) && { assigneeId: actor.user.id }) },
+    where: { id: taskId, organizationId: actor.organizationId, ...taskScope(actor) },
     select: { id: true },
   });
   if (!visible) throw taskNotFound();

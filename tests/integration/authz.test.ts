@@ -96,7 +96,7 @@ describe("every back-office section, for every kind of visitor", () => {
   }
 
   it("agents see only the day-to-day sections; admins see them all", () => {
-    expect(navFor("AGENT").map((s) => s.href)).toEqual(["/admin", "/admin/reservations", "/admin/calendrier", "/admin/mes-taches", "/admin/ma-journee", "/admin/pannes", "/admin/inspections", "/admin/stocks", "/admin/conciergerie", "/admin/syndic/tickets"]);
+    expect(navFor("AGENT").map((s) => s.href)).toEqual(["/admin", "/admin/reservations", "/admin/calendrier", "/admin/mes-taches", "/admin/ma-journee", "/admin/supervision", "/admin/taches-libres", "/admin/pannes", "/admin/inspections", "/admin/stocks", "/admin/conciergerie", "/admin/syndic/tickets"]);
     expect(navFor("ADMIN").map((s) => s.href)).toEqual([
       "/admin",
       "/admin/biens",
@@ -106,6 +106,8 @@ describe("every back-office section, for every kind of visitor", () => {
       "/admin/operations",
       "/admin/mes-taches",
       "/admin/ma-journee",
+      "/admin/supervision",
+      "/admin/taches-libres",
       "/admin/pannes",
       "/admin/inspections",
       "/admin/stocks",

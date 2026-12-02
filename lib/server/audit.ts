@@ -85,6 +85,7 @@ export type AuditAction =
   | "invitation.accepted"
   | "user.role_changed"
   | "user.two_factor_reset"
+  | "user.supervision_changed"
   | "user.deactivated"
   | "user.reactivated"
   | "booking.created"

@@ -29,6 +29,8 @@ export type AdminPath =
   | "/admin/operations"
   | "/admin/mes-taches"
   | "/admin/ma-journee"
+  | "/admin/supervision"
+  | "/admin/taches-libres"
   | "/admin/pannes"
   | "/admin/inspections"
   | "/admin/stocks"
@@ -68,6 +70,11 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { href: "/admin/mes-taches", label: "Mes tâches", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
   // Today's and tomorrow's tasks of the person signed in, installable on a phone and usable offline (PWA).
   { href: "/admin/ma-journee", label: "Ma journée", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
+  // Supervision: every task of the homes a supervisor is entrusted with (supervised_listings) — who does it, their
+  // contact details, progress — and their assignment. An agent with no portfolio is told so; associés see every home.
+  { href: "/admin/supervision", label: "Supervision", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
+  // The free tasks (nobody assigned) of the coming days: an agent takes the ones they can do.
+  { href: "/admin/taches-libres", label: "Tâches à prendre", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
   // Breakdown reports: associés see and manage them all; agents report and follow theirs (reported or assigned).
   { href: "/admin/pannes", label: "Pannes", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
   // Lot 11: inspections with reference photos (agents do theirs; the random spot-check is drawn by an associé) and the
@@ -144,6 +151,8 @@ export function canWriteBookings(role: Role): boolean {
 export const OPERATIONS_PATH: AdminPath = "/admin/operations";
 export const MY_TASKS_PATH: AdminPath = "/admin/mes-taches";
 export const MY_DAY_PATH: AdminPath = "/admin/ma-journee";
+export const SUPERVISION_PATH: AdminPath = "/admin/supervision";
+export const FREE_TASKS_PATH: AdminPath = "/admin/taches-libres";
 export const TICKETS_PATH: AdminPath = "/admin/pannes";
 /** Lot 11. */
 export const INSPECTIONS_PATH: AdminPath = "/admin/inspections";

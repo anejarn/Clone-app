@@ -290,6 +290,19 @@ async function main() {
     if (i % 3 === 2) continue;
     await prisma.task.update({ where: { id: t.id }, data: { assigneeId: agents[i % 3] } });
   }
+  // The agents' phones (fictitious), shown on each task; Khadija (agent2) supervises the five homes with the next
+  // tasks (Supervision), Youssef (agent1) stays a plain agent: his own tasks, and the free ones he may take.
+  await prisma.user.update({ where: { id: "staff_agent_1" }, data: { phone: "+212600000201" } });
+  await prisma.user.update({ where: { id: "staff_agent_2" }, data: { phone: "+212600000202" } });
+  const supervised = await prisma.task.findMany({
+    where: { organizationId, listingId: { not: null }, scheduledDate: { gte: today } },
+    select: { listingId: true },
+    distinct: ["listingId"],
+    orderBy: [{ scheduledDate: "asc" }, { startsAt: "asc" }, { id: "asc" }],
+    take: 5,
+  });
+  await prisma.supervisedListing.deleteMany({ where: { organizationId, userId: "staff_agent_2" } });
+  await prisma.supervisedListing.createMany({ data: supervised.map((t) => ({ organizationId, userId: "staff_agent_2", listingId: t.listingId! })) });
 
   // Breakdown reports (Pannes): an urgent one on the first home, assigned to an agent; one waiting for a part.
   const [first, second] = listings.filter((l) => l.category === "HOME");

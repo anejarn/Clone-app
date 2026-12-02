@@ -68,8 +68,23 @@ function MemberOptions({ members, t }: { members: Member[]; t: FormTexts }) {
   );
 }
 
-export function AssignForm({ taskId, assigneeId, members, t, compact = false }: { taskId: string; assigneeId: string | null; members: Member[]; t: FormTexts; compact?: boolean }) {
-  const [state, action, pending] = useActionState(assignTaskAction.bind(null, taskId), {});
+/** `assign`: another server action with the same shape (Supervision: a supervisor's assignment, checked on their homes). */
+export function AssignForm({
+  taskId,
+  assigneeId,
+  members,
+  t,
+  compact = false,
+  assign = assignTaskAction,
+}: {
+  taskId: string;
+  assigneeId: string | null;
+  members: Member[];
+  t: FormTexts;
+  compact?: boolean;
+  assign?: (taskId: string, prev: TaskActionState, form: FormData) => Promise<TaskActionState>;
+}) {
+  const [state, action, pending] = useActionState(assign.bind(null, taskId), {});
   if (compact) {
     return (
       <form action={action} className="flex flex-wrap items-center gap-2">

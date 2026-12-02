@@ -169,6 +169,8 @@ export const errors: { [K in keyof typeof fr]: string } = {
   "Ce moment a déjà son modèle : modifiez-le.": "لهذه اللحظة نموذجها بالفعل: عدّله.",
   "Aucune photo reçue.": "لم تُستلم أي صورة.",
   "Tâche introuvable.": "المهمة غير موجودة.",
+  "Seul un agent terrain actif peut superviser des logements.": "لا يمكن إلا لعون ميداني نشط الإشراف على المساكن.",
+  "Cette tâche vient d'être prise par quelqu'un d'autre.": "أخذ شخص آخر هذه المهمة للتو.",
   "Choisissez un membre actif de l'équipe (associé ou agent).": "اختر عضوًا نشطًا في الفريق (شريك أو عون ميداني).",
   "Choisissez aujourd'hui ou un jour à venir.": "اختر اليوم أو يومًا قادمًا.",
   "Au plus deux ans à l'avance.": "سنتان مسبقًا كحد أقصى.",

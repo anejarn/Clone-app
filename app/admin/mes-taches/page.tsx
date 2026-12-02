@@ -49,6 +49,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <Link href={link(addDays(from, 2))} className="font-semibold underline underline-offset-2">
           {t.myTasks.next}
         </Link>
+        <Link href="/admin/taches-libres" className="font-semibold underline underline-offset-2" data-testid="free-tasks-link">
+          {t.supervision.seeFree}
+        </Link>
         <Link href="/admin/pannes/nouvelle" className="font-semibold underline underline-offset-2">
           {t.common.reportBreakdown}
         </Link>

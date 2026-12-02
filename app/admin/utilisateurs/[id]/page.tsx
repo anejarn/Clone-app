@@ -5,12 +5,15 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { AuditList } from "@/components/admin/users/AuditList";
 import { RoleBadge, TwoFactorBadge } from "@/components/admin/users/Badges";
 import { OwnerDocuments } from "@/components/admin/users/OwnerDocuments";
+import { SupervisionForm } from "@/components/admin/users/SupervisionForm";
 import { ActiveForm, ResetTwoFactorForm, RoleForm } from "@/components/admin/users/UserActions";
 import { isStaffRole } from "@/lib/admin/users";
 import { fill, plural, staffDate, staffDateTime, staffMessages } from "@/lib/i18n/staff";
 import { getOrgUser } from "@/lib/server/admin/users";
 import { recentAudit } from "@/lib/server/audit";
 import { requireAdminPage } from "@/lib/server/authz";
+import { supervisedListingsOf } from "@/lib/server/operations/supervision";
+import { taskListings } from "@/lib/server/operations/tasks";
 import { ID_RE } from "@/lib/server/schemas";
 import { db } from "@/lib/server/db";
 import { listOwnerDocuments, OWNER_DOCUMENT_KINDS } from "@/lib/server/owner/documents";
@@ -40,6 +43,8 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   const roles = st.audit.roles;
   const formatDate = (d: Date) => staffDate(d, locale);
   const formatDateTime = (d: Date) => staffDateTime(d, locale);
+  const agent = u.role === "AGENT" && !u.deactivatedAt;
+  const [homes, supervised] = agent ? await Promise.all([taskListings(organizationId), supervisedListingsOf(organizationId, u.id)]) : [[], []];
   const [audit, docs, ownerListings] = await Promise.all([
     recentAudit(organizationId, { targetId: u.id, take: 20 }),
     u.role === "OWNER" ? listOwnerDocuments(organizationId, u.id) : [],
@@ -117,6 +122,8 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         ) : (
           <ActiveForm userId={u.id} active={!u.deactivatedAt} t={u0.forms} />
         )}
+
+        {agent && <SupervisionForm userId={u.id} homes={homes} supervised={supervised} t={st.supervision} />}
 
         {u.role === "OWNER" && (
           <OwnerDocuments

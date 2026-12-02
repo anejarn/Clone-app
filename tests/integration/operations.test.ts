@@ -19,11 +19,15 @@ vi.mock("next/cache", async (importOriginal) => ({ ...(await importOriginal<type
 
 const ops = await import("@/app/admin/operations/actions");
 const work = await import("@/app/admin/mes-taches/actions");
+const free = await import("@/app/admin/taches-libres/actions");
+const supervision = await import("@/app/admin/supervision/actions");
+const users = await import("@/app/admin/utilisateurs/actions");
+const { supervisedListingIds } = await import("@/lib/server/operations/supervision");
 const { GET: media } = await import("@/app/media/[...key]/route");
 const { cancelStaffBooking, createStaffEntry, rescheduleStaffBooking } = await import("@/lib/server/admin/bookings");
 const { parseEntryForm } = await import("@/lib/admin/booking-form");
 const { cancelBooking, createBooking } = await import("@/lib/server/bookings");
-const { getTask, listTasks, myTasks, taskCounts } = await import("@/lib/server/operations/tasks");
+const { freeTasks, getTask, listTasks, myTasks, taskCounts } = await import("@/lib/server/operations/tasks");
 const { syncBookingTasks } = await import("@/lib/operations/sync");
 const { DEFAULT_CHECKLISTS } = await import("@/lib/operations/checklist");
 const { localInstant } = await import("@/lib/operations/schedule");
@@ -277,7 +281,7 @@ describe("assignment", () => {
     const s = await stayWithCleaning(home, 250, 252);
     expect(await getTask(agent.actor, s.cleaning.id)).toBeNull();
     expect(await ops.assignTaskAction(s.cleaning.id, {}, form({ assigneeId: agent.actor.user.id }))).toEqual({ message: "Tâche affectée." });
-    expect((await getTask(agent.actor, s.cleaning.id))?.assignee).toEqual({ id: agent.actor.user.id, name: agent.actor.user.name });
+    expect((await getTask(agent.actor, s.cleaning.id))?.assignee).toEqual({ id: agent.actor.user.id, name: agent.actor.user.name, phone: null });
     const audit = await db.auditLog.findFirst({ where: { targetId: s.cleaning.id, action: "task.assigned" } });
     expect(audit).toMatchObject({ organizationId: sigma, actorId: admin.actor.user.id, targetType: "task", details: { type: "CLEANING", from: null, to: agent.actor.user.id } });
     // Taken back.
@@ -541,5 +545,117 @@ describe("access", () => {
     expect(after.tasksUnassigned - before.tasksUnassigned).toBe(3);
     await ops.assignTaskAction(s.linen.id, {}, form({ assigneeId: agent.actor.user.id }));
     expect((await taskCounts(sigma, today)).tasksUnassigned - before.tasksUnassigned).toBe(2);
+  });
+});
+
+describe("free tasks and supervision", () => {
+  const listingIds = (f: FormData, ids: string[]) => {
+    for (const id of ids) f.append("listingId", id);
+    return f;
+  };
+
+  it("an agent takes a free task: it becomes theirs, audited; a second agent is told it is taken", async () => {
+    const s = await stayWithCleaning(home, 300, 302);
+    expect((await freeTasks(sigma, at(300), 3)).map((t) => t.id)).toEqual(expect.arrayContaining([s.linen.id, s.checkin.id, s.cleaning.id]));
+    // Not theirs yet: unreadable.
+    expect(await getTask(agent.actor, s.cleaning.id)).toBeNull();
+    as(agent.headers);
+    expect(await free.claimTaskAction(s.cleaning.id)).toEqual({ message: "Tâche ajoutée à vos tâches." });
+    expect((await db.task.findUniqueOrThrow({ where: { id: s.cleaning.id } })).assigneeId).toBe(agent.actor.user.id);
+    expect((await getTask(agent.actor, s.cleaning.id))?.assignee?.id).toBe(agent.actor.user.id);
+    expect((await freeTasks(sigma, at(300), 3)).map((t) => t.id)).not.toContain(s.cleaning.id);
+    const log = await db.auditLog.findFirstOrThrow({ where: { targetId: s.cleaning.id, action: "task.assigned" }, orderBy: { createdAt: "desc" } });
+    expect(log.actorId).toBe(agent.actor.user.id);
+    expect(log.details).toMatchObject({ to: agent.actor.user.id, self: true });
+    // Taking it again changes nothing; a colleague is refused and the task stays the first agent's.
+    expect(await free.claimTaskAction(s.cleaning.id)).toEqual({ message: "Tâche ajoutée à vos tâches." });
+    as(agent2.headers);
+    expect(await free.claimTaskAction(s.cleaning.id)).toEqual({ error: "Cette tâche vient d'être prise par quelqu'un d'autre." });
+    expect((await db.task.findUniqueOrThrow({ where: { id: s.cleaning.id } })).assigneeId).toBe(agent.actor.user.id);
+    as(admin.headers);
+  });
+
+  it("a started, cancelled or foreign task can't be taken; guests, owners and the signed-out are refused", async () => {
+    const s = await stayWithCleaning(home, 304, 306);
+    await db.task.update({ where: { id: s.linen.id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+    const foreign = await db.task.create({
+      data: { organizationId: otherOrg, listingId: otherListing, type: "OTHER", title: "x", scheduledDate: at(304), startsAt: at(304), endsAt: new Date(at(304).getTime() + 3600_000) },
+    });
+    as(agent.headers);
+    expect(await free.claimTaskAction(s.linen.id)).toEqual({ error: "Tâche introuvable." });
+    expect(await free.claimTaskAction(foreign.id)).toEqual({ error: "Tâche introuvable." });
+    expect(await free.claimTaskAction("nope")).toEqual({ error: "Tâche introuvable." });
+    for (const [name, headers] of refused) {
+      as(headers);
+      expect((await free.claimTaskAction(s.checkin.id)).error, name).toBeTruthy();
+    }
+    expect((await db.task.findUniqueOrThrow({ where: { id: s.checkin.id } })).assigneeId).toBeNull();
+    expect((await db.task.findUniqueOrThrow({ where: { id: foreign.id } })).assigneeId).toBeNull();
+    await db.task.delete({ where: { id: foreign.id } });
+    as(admin.headers);
+  });
+
+  it("an associé gives an agent a portfolio of homes: the supervisor sees every task of these homes only, with the agent's phone and progress", async () => {
+    const mine = await stayWithCleaning(villa, 308, 310);
+    const notMine = await stayWithCleaning(riad, 308, 310);
+    await db.user.update({ where: { id: agent.actor.user.id }, data: { phone: "+212 6 00 00 00 01" } });
+    as(admin.headers);
+    await ops.assignTaskAction(mine.cleaning.id, {}, form({ assigneeId: agent.actor.user.id }));
+    await ops.assignTaskAction(notMine.cleaning.id, {}, form({ assigneeId: agent.actor.user.id }));
+    expect(await supervisedListingIds(admin.actor)).toBeNull();
+    expect(await supervisedListingIds(agent2.actor)).toEqual([]);
+    expect(await getTask(agent2.actor, mine.cleaning.id)).toBeNull();
+
+    expect(await users.setSupervisionAction(agent2.actor.user.id, {}, listingIds(new FormData(), [villa]))).toEqual({ message: "Supervision enregistrée." });
+    expect(await supervisedListingIds(agent2.actor)).toEqual([villa]);
+    const audit = await db.auditLog.findFirstOrThrow({ where: { targetId: agent2.actor.user.id, action: "user.supervision_changed" }, orderBy: { createdAt: "desc" } });
+    expect(audit.details).toMatchObject({ homes: 1, added: 1, removed: 0 });
+
+    const { items } = await listTasks(sigma, { from: at(308), to: at(311), listingIds: [villa] });
+    expect(items.map((t) => t.id).sort()).toEqual([mine.linen.id, mine.checkin.id, mine.cleaning.id].sort());
+    const seen = await getTask(agent2.actor, mine.cleaning.id);
+    expect(seen?.assignee).toEqual({ id: agent.actor.user.id, name: agent.actor.user.name, phone: "+212 6 00 00 00 01" });
+    expect(seen?.startedAt).toBeNull();
+    // The other home stays out of reach, read and write.
+    expect(await getTask(agent2.actor, notMine.cleaning.id)).toBeNull();
+    as(agent2.headers);
+    expect(await supervision.assignSupervisedTaskAction(notMine.cleaning.id, {}, form({ assigneeId: agent2.actor.user.id }))).toEqual({ error: "Tâche introuvable." });
+    expect(await work.startTaskAction(notMine.cleaning.id)).toEqual({ error: "Tâche introuvable." });
+
+    // Progress: the agent starts the task, the supervisor reads the start time.
+    as(agent.headers);
+    await work.startTaskAction(mine.cleaning.id);
+    const started = await getTask(agent2.actor, mine.cleaning.id);
+    expect(started?.status).toBe("IN_PROGRESS");
+    expect(started?.startedAt).toBeTruthy();
+    expect(started?.completedAt).toBeNull();
+
+    // The supervisor assigns a task of their home; a plain agent can't hand their own task over this way.
+    as(agent2.headers);
+    expect(await supervision.assignSupervisedTaskAction(mine.linen.id, {}, form({ assigneeId: agent.actor.user.id }))).toEqual({ message: "Tâche affectée." });
+    expect((await db.task.findUniqueOrThrow({ where: { id: mine.linen.id } })).assigneeId).toBe(agent.actor.user.id);
+    as(agent.headers);
+    expect(await supervision.assignSupervisedTaskAction(notMine.cleaning.id, {}, form({ assigneeId: agent2.actor.user.id }))).toEqual({ error: "Tâche introuvable." });
+    expect((await db.task.findUniqueOrThrow({ where: { id: notMine.cleaning.id } })).assigneeId).toBe(agent.actor.user.id);
+    as(admin.headers);
+  });
+
+  it("the portfolio is set by associés only, for an agent and homes of the organization; it goes away with the role", async () => {
+    as(agent2.headers);
+    expect((await users.setSupervisionAction(agent2.actor.user.id, {}, listingIds(new FormData(), [home, villa, riad]))).error).toBeTruthy();
+    expect(await supervisedListingIds(agent2.actor)).toEqual([villa]);
+    as(admin.headers);
+    expect(await users.setSupervisionAction(agent2.actor.user.id, {}, listingIds(new FormData(), [otherListing]))).toEqual({ error: "Logement introuvable." });
+    expect(await users.setSupervisionAction(admin.actor.user.id, {}, listingIds(new FormData(), [villa]))).toEqual({ error: "Seul un agent terrain actif peut superviser des logements." });
+    expect(await users.setSupervisionAction(otherAgentId, {}, listingIds(new FormData(), [villa]))).toEqual({ error: "Seul un agent terrain actif peut superviser des logements." });
+    expect(await supervisedListingIds(agent2.actor)).toEqual([villa]);
+    // The database refuses a non-agent too.
+    await expect(db.supervisedListing.create({ data: { userId: ownerId, listingId: villa, organizationId: sigma } })).rejects.toThrow();
+    as(otherAdmin.headers);
+    expect((await users.setSupervisionAction(agent2.actor.user.id, {}, listingIds(new FormData(), []))).error).toBeTruthy();
+    expect(await supervisedListingIds(agent2.actor)).toEqual([villa]);
+    as(admin.headers);
+    expect(await users.setSupervisionAction(agent2.actor.user.id, {}, new FormData())).toEqual({ message: "Supervision enregistrée." });
+    expect(await supervisedListingIds(agent2.actor)).toEqual([]);
   });
 });

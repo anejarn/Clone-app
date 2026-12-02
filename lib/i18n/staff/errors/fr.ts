@@ -171,6 +171,8 @@ export const errors = {
   "Ce moment a déjà son modèle : modifiez-le.": "Ce moment a déjà son modèle : modifiez-le.",
   "Aucune photo reçue.": "Aucune photo reçue.",
   "Tâche introuvable.": "Tâche introuvable.",
+  "Seul un agent terrain actif peut superviser des logements.": "Seul un agent terrain actif peut superviser des logements.",
+  "Cette tâche vient d'être prise par quelqu'un d'autre.": "Cette tâche vient d'être prise par quelqu'un d'autre.",
   "Choisissez un membre actif de l'équipe (associé ou agent).": "Choisissez un membre actif de l'équipe (associé ou agent).",
   "Choisissez aujourd'hui ou un jour à venir.": "Choisissez aujourd'hui ou un jour à venir.",
   "Au plus deux ans à l'avance.": "Au plus deux ans à l'avance.",

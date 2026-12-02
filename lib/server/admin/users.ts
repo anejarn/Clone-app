@@ -210,6 +210,8 @@ export async function changeUserRole(actor: Authorized, userId: string, role: Ro
     await tx.user.update({ where: { id: target.id }, data: { role, ...(target.role === "PARTNER" && { partnerId: null }) } });
     // Field tasks are for ADMIN and AGENT only (tasks_assignee_check): an owner or guest gives theirs back.
     if (role !== "ADMIN" && role !== "AGENT") await releaseOpenTasks(tx, organizationId, target.id);
+    // Only an AGENT supervises homes (supervised_listings_role_check): another role leaves its portfolio.
+    if (role !== "AGENT") await tx.supervisedListing.deleteMany({ where: { userId: target.id, organizationId } });
     await revokeSessions(tx, target.id);
     await recordAudit(tx, {
       organizationId,

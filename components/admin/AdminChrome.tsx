@@ -1,6 +1,7 @@
 import { navFor, STAFF_ROLES } from "@/lib/admin/sections";
 import { staffMessages } from "@/lib/i18n/staff";
 import { checkAccess } from "@/lib/server/authz";
+import { supervisedListingIds } from "@/lib/server/operations/supervision";
 import { AdminNav } from "./AdminNav";
 
 /**
@@ -14,6 +15,13 @@ export async function AdminChrome() {
   const role = access.user.role as "ADMIN" | "AGENT";
   const locale = access.user.locale ?? "fr";
   const t = staffMessages(locale);
-  const items = !access.user.twoFactorEnabled ? [] : navFor(role).map(({ href, ready }) => ({ href, label: t.nav[href], ready }));
+  // « Supervision » is shown to the agents who have a portfolio of homes only (cosmetic: the page checks again).
+  const portfolio = access.user.twoFactorEnabled ? await supervisedListingIds(access) : [];
+  const supervises = portfolio === null || portfolio.length > 0;
+  const items = !access.user.twoFactorEnabled
+    ? []
+    : navFor(role)
+        .filter((s) => supervises || s.href !== "/admin/supervision")
+        .map(({ href, ready }) => ({ href, label: t.nav[href], ready }));
   return <AdminNav items={items} user={{ name: access.user.name, role }} locale={locale} t={{ ...t.chrome, role: t.roles[role], language: t.language.label }} canSwitchLanguage={access.user.twoFactorEnabled} />;
 }

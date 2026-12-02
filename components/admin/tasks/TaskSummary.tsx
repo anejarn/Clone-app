@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { SOURCE_LABEL } from "@/lib/admin/booking-sources";
 import { parseDay } from "@/lib/admin/calendar";
-import { fill, plural, staffDate, staffMessages, type StaffLocale } from "@/lib/i18n/staff";
+import { fill, plural, staffDate, staffDateTime, staffMessages, type StaffLocale } from "@/lib/i18n/staff";
 import { dayHeadingText } from "@/lib/i18n/staff/text";
 import type { TaskView } from "@/lib/server/operations/tasks";
 import { TaskStatusBadge, TaskTypeBadge, TurnoverBadge } from "./TaskBadges";
@@ -21,8 +21,24 @@ export function dayHeading(iso: string, today: string, locale: StaffLocale = "fr
   return dayHeadingText(iso, today, staffMessages(locale).tasks, locale);
 }
 
+const tel = (phone: string) => `tel:${phone.replace(/\s/g, "")}`;
+
+/** Where a task is: not started, started on (date and time), finished on (date and time). */
+export function TaskProgress({ task, locale = "fr" }: { task: Pick<TaskView, "startedAt" | "completedAt">; locale?: StaffLocale }) {
+  const s = staffMessages(locale).supervision;
+  if (!task.startedAt && !task.completedAt) return <span data-testid="task-timeline">{s.notStarted}</span>;
+  return (
+    <span data-testid="task-timeline">
+      {task.startedAt && fill(s.startedOn, { date: staffDateTime(new Date(task.startedAt), locale) })}
+      {task.startedAt && task.completedAt && " · "}
+      {task.completedAt && fill(s.finishedOn, { date: staffDateTime(new Date(task.completedAt), locale) })}
+    </span>
+  );
+}
+
 /** One task in a list: a link to `href`, the essentials, and optional controls (e.g. assignment). */
-export function TaskCard({ task, href, children, showAssignee = true, locale = "fr" }: { task: TaskView; href: string; children?: ReactNode; showAssignee?: boolean; locale?: StaffLocale }) {
+/** `href` absent: the title is plain text (a free task the member can't open yet). */
+export function TaskCard({ task, href, children, showAssignee = true, locale = "fr" }: { task: TaskView; href?: string; children?: ReactNode; showAssignee?: boolean; locale?: StaffLocale }) {
   const t = staffMessages(locale).tasks;
   return (
     <li className="p-3 md:px-4" data-testid="task-row" data-type={task.type} data-status={task.status} data-listing={task.listingId}>
@@ -32,9 +48,15 @@ export function TaskCard({ task, href, children, showAssignee = true, locale = "
             <Clock className="size-3.5" aria-hidden="true" />
             {task.startTime}–{task.endTime}
           </p>
-          <Link href={href} className="mt-0.5 block font-semibold hover:underline">
-            {task.title} · {task.listingTitle}
-          </Link>
+          {href ? (
+            <Link href={href} className="mt-0.5 block font-semibold hover:underline">
+              {task.title} · {task.listingTitle}
+            </Link>
+          ) : (
+            <p className="mt-0.5 font-semibold">
+              {task.title} · {task.listingTitle}
+            </p>
+          )}
           <p className="truncate text-caption text-ink-muted">
             {task.address} · {task.placeName}
           </p>
@@ -59,6 +81,16 @@ export function TaskCard({ task, href, children, showAssignee = true, locale = "
             <p className="flex items-center gap-1.5 text-caption md:justify-end" data-testid="task-assignee">
               <UserRound className="size-3.5" aria-hidden="true" />
               {task.assignee ? task.assignee.name : <span className="font-semibold text-error">{t.unassigned}</span>}
+              {task.assignee?.phone && (
+                <a href={tel(task.assignee.phone)} className="underline underline-offset-2" data-testid="task-assignee-phone">
+                  <bdi>{task.assignee.phone}</bdi>
+                </a>
+              )}
+            </p>
+          )}
+          {showAssignee && task.status !== "CANCELLED" && (
+            <p className="text-caption text-ink-muted">
+              <TaskProgress task={task} locale={locale} />
             </p>
           )}
           {children}
@@ -100,7 +132,27 @@ export function TaskFacts({ task, bookingHref, locale = "fr" }: { task: TaskView
       </div>
       <div>
         <dt className="text-micro font-medium text-ink-muted">{t.assignedTo}</dt>
-        <dd data-testid="task-assignee">{task.assignee?.name ?? t.nobody}</dd>
+        <dd data-testid="task-assignee">
+          {task.assignee?.name ?? t.nobody}
+          {task.assignee && (
+            <>
+              {" · "}
+              {task.assignee.phone ? (
+                <a href={tel(task.assignee.phone)} className="underline underline-offset-2" data-testid="task-assignee-phone">
+                  <bdi>{task.assignee.phone}</bdi>
+                </a>
+              ) : (
+                <span className="text-ink-muted">{m.supervision.noPhone}</span>
+              )}
+            </>
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt className="text-micro font-medium text-ink-muted">{m.supervision.progress}</dt>
+        <dd>
+          <TaskProgress task={task} locale={locale} />
+        </dd>
       </div>
       {task.resident && (
         <div className="sm:col-span-2" data-testid="task-resident">

@@ -260,6 +260,8 @@ model User {
   invitationsAccepted   Invitation[]        @relation("InvitationsAccepted")
   /// Field tasks assigned to this member (ADMIN or AGENT of the task's organization: tasks_assignee_check).
   tasksAssigned         Task[]              @relation("TaskAssignee")
+  /// The homes this agent supervises (supervised_listings): every task of these homes, whoever does it.
+  supervisedListings    SupervisedListing[]
   /// Offline « Ma journée » changes this member sent (idempotency records).
   taskSyncOperations    TaskSyncOperation[]
   /// Breakdown reports (Pannes) this member wrote, and those assigned to them (ADMIN or AGENT: tickets_assignee_check).
@@ -563,6 +565,8 @@ model Listing {
   wishlistItems        WishlistItem[]
   priceRules           PriceRuleListing[]
   tasks                Task[]
+  /// The agents who supervise this home's field tasks.
+  supervisors          SupervisedListing[]
   tickets              Ticket[]
   /// Welcome guide (Lot 4): texts, Wi-Fi, access codes (encrypted), photos and recommendations of this home.
   guide                ListingGuide?
@@ -1028,6 +1032,23 @@ model Task {
   @@index([assigneeId, scheduledDate])
   @@index([listingId, scheduledDate])
   @@map("tasks")
+}
+
+/// A supervisor's portfolio (« lot d'appartements »): an AGENT of the organization who sees every field task of these
+/// homes — assigned to anyone or to nobody — and may assign them (lib/server/operations/supervision.ts). An agent
+/// with no row here is a plain agent: their own tasks only. Managed by an associé from the member's page
+/// (Utilisateurs); same organization for the member and the home (composite foreign key, supervised_listings_role_check).
+model SupervisedListing {
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId      String
+  listing        Listing  @relation(fields: [listingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  @@id([userId, listingId])
+  @@index([organizationId, listingId])
+  @@map("supervised_listings")
 }
 
 /// The organization's default check-list of a task type, copied onto each new task (items: [{ label, requiresPhoto }]).

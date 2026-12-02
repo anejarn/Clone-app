@@ -169,6 +169,8 @@ export const errors: { [K in keyof typeof fr]: string } = {
   "Ce moment a déjà son modèle : modifiez-le.": "This moment already has its template: edit it.",
   "Aucune photo reçue.": "No photo received.",
   "Tâche introuvable.": "Task not found.",
+  "Seul un agent terrain actif peut superviser des logements.": "Only an active field agent can supervise homes.",
+  "Cette tâche vient d'être prise par quelqu'un d'autre.": "This task has just been taken by someone else.",
   "Choisissez un membre actif de l'équipe (associé ou agent).": "Choose an active team member (associé or field agent).",
   "Choisissez aujourd'hui ou un jour à venir.": "Choose today or a day to come.",
   "Au plus deux ans à l'avance.": "Two years ahead at most.",

@@ -52,6 +52,8 @@ function describe(e: Entry, t: StaffMessages, locale: StaffLocale): string {
       return say(e.action, { stay: stayOf(d) });
     case "booking.dates_changed":
       return say(e.action, { from: stayOf(d.from), to: stayOf(d.to), short });
+    case "user.supervision_changed":
+      return say(e.action, { target, homes: typeof d.homes === "number" ? d.homes : "?" });
     case "task.assigned":
       return say(d.to ? "task.assigned" : "task.unassigned");
     case "task.status_changed":

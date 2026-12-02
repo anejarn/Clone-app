@@ -19,6 +19,8 @@ const ICONS: Record<AdminPath, typeof Home> = {
   "/admin/synchronisation": CalendarSync,
   "/admin/operations": ClipboardList,
   "/admin/mes-taches": ListChecks,
+  "/admin/supervision": ClipboardCheck,
+  "/admin/taches-libres": ClipboardList,
   "/admin/ma-journee": Smartphone,
   "/admin/pannes": Wrench,
   "/admin/inspections": ClipboardCheck,

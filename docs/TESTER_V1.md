@@ -135,6 +135,16 @@ Le site voyageur existe en sept langues : français, espagnol, anglais, italien,
 **Avant la mise en ligne** : les traductions juridiques (aide, conditions, cookies, données personnelles) sont à faire
 relire par un traducteur humain, et tout l'arabe par un arabophone : liste dans `docs/I18N_VOYAGEURS.md`.
 
+### Tester les agents terrain et le superviseur
+
+Trois niveaux, chacun ne voit que ce qui le concerne :
+
+- **Agent** (`agent1@demo.sigma.test`, Youssef) : « Mes tâches » et « Ma journée » ne montrent que les tâches qui lui sont affectées. Dans « Tâches à prendre », il voit les tâches que personne n'a encore prises pour les 14 prochains jours et clique sur « Prendre cette tâche » : elle passe dans « Mes tâches ». Si deux agents cliquent en même temps, le premier l'obtient.
+- **Superviseur** (`agent2@demo.sigma.test`, Khadija) : c'est un agent à qui un associé a confié un lot de logements. Dans « Supervision », il voit toutes les tâches de ces logements, qui les fait, son téléphone, et l'avancement (« Commencée le … », « Terminée le … »). Il peut les affecter à un agent. Les tâches des autres logements lui restent invisibles.
+- **Associé** (`amine@demo.sigma.test`) : voit tout. Pour confier un lot à un agent : « Utilisateurs », ouvre la fiche de l'agent, coche les logements dans « Supervision », enregistre. Sans logement coché, l'agent redevient un simple agent.
+
+Les heures de début et de fin s'enregistrent toutes seules quand l'agent appuie sur « Commencer » puis « Terminer ». Le téléphone de l'agent est celui saisi dans son invitation.
+
 ### Tester la conciergerie (catalogue et demandes)
 
 Les partenaires et les prix de démonstration sont **fictifs** (noms « (démo) », numéros +212 600 000 1xx qui n'existent pas).

@@ -18,6 +18,7 @@ import { auth } from "@/lib/server/auth";
 import { requireAdminAction } from "@/lib/server/authz";
 import { AppError } from "@/lib/server/errors";
 import { ID_RE } from "@/lib/server/schemas";
+import { setSupervisedListings } from "@/lib/server/operations/supervision";
 import { addOwnerDocument, deleteOwnerDocument, MAX_OWNER_DOCUMENT_BYTES } from "@/lib/server/owner/documents";
 import type { OwnerDocumentKind } from "@/lib/generated/prisma/enums";
 
@@ -212,4 +213,29 @@ export async function deleteOwnerDocumentAction(id: string): Promise<ActionState
   }
   refresh();
   return { message: t.docDeleted };
+}
+
+/**
+ * The homes an agent supervises (Supervision): replaces their portfolio with the ticked homes. Only an active AGENT of
+ * the caller's organization, only its homes (lib/server/operations/supervision.ts); audited.
+ */
+export async function setSupervisionAction(userId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+  let access;
+  try {
+    access = await requireAdminAction("/admin/utilisateurs");
+  } catch (e) {
+    if (e instanceof AppError) return { error: e.message };
+    throw e;
+  }
+  const s = staffMessages(access.user.locale).supervision;
+  const ids = form.getAll("listingId").filter((v): v is string => typeof v === "string");
+  if (!ID_RE.test(userId) || ids.length > 500 || ids.some((id) => !ID_RE.test(id))) return { error: s.notFound };
+  try {
+    await setSupervisedListings(access, userId, ids);
+  } catch (e) {
+    if (e instanceof AppError) return { error: e.message };
+    throw e;
+  }
+  refresh();
+  return { message: s.userSaved };
 }

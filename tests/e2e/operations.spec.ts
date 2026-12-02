@@ -72,7 +72,9 @@ test("a phone booking creates its tasks; the cleaning is given to an agent, who 
   await page.getByLabel("Affecter à").filter({ visible: true }).selectOption({ label: "Youssef (agent)" });
   await page.getByRole("button", { name: "Enregistrer l'affectation" }).click();
   await expect(page.getByRole("status")).toContainText("Tâche affectée.");
-  await expect(page.getByTestId("task-facts").getByTestId("task-assignee")).toHaveText("Youssef");
+  // Who does it, with their phone, and where the task is.
+  await expect(page.getByTestId("task-facts").getByTestId("task-assignee")).toHaveText("Youssef · +212600000201");
+  await expect(page.getByTestId("task-facts").getByTestId("task-timeline")).toHaveText("Pas encore commencée");
   await audit(page, "task page (associé)");
 
   // The agent, on their phone (or computer): Mes tâches on the departure day.
