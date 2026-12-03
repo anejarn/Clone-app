@@ -78,6 +78,8 @@ Lot 2 terminé (octobre 2026) : moteur de prix `lib/pricing/engine.ts` utilisé 
 - [x] Affectation à un agent, statut (à faire, en cours, fait), check-list avec photos obligatoires.
 - [x] Signalement de panne avec photo, priorité et suivi jusqu'à la résolution.
 - [x] Vue « Ma journée » pour l'agent, installable sur téléphone (PWA), qui fonctionne hors connexion et se synchronise au retour du réseau.
+- [x] Tâches libres à prendre, superviseur par lot de logements, coordonnées de l'agent et avancement (début, fin) sur chaque tâche. *Décembre 2026.*
+- [x] Pointage GPS : position de l'agent relevée au début et à la fin de chaque tâche (distance au logement, « sur place » ou non, lien carte) ; jamais de suivi continu ; ne bloque pas la tâche. *Décembre 2026. À déclarer à la CNDP et à annoncer aux agents ; en mode hors ligne, la position n'est pas encore relevée.*
 
 ## Lot 4 — Guide d'accueil et conciergerie
 

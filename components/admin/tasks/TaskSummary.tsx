@@ -5,7 +5,8 @@ import { SOURCE_LABEL } from "@/lib/admin/booking-sources";
 import { parseDay } from "@/lib/admin/calendar";
 import { fill, plural, staffDate, staffDateTime, staffMessages, type StaffLocale } from "@/lib/i18n/staff";
 import { dayHeadingText } from "@/lib/i18n/staff/text";
-import type { TaskView } from "@/lib/server/operations/tasks";
+import { distanceText, isOnSite } from "@/lib/operations/geo";
+import type { PositionView, TaskView } from "@/lib/server/operations/tasks";
 import { TaskStatusBadge, TaskTypeBadge, TurnoverBadge } from "./TaskBadges";
 
 /** A booking source in the member's language: platform names as they are. */
@@ -23,15 +24,36 @@ export function dayHeading(iso: string, today: string, locale: StaffLocale = "fr
 
 const tel = (phone: string) => `tel:${phone.replace(/\s/g, "")}`;
 
-/** Where a task is: not started, started on (date and time), finished on (date and time). */
-export function TaskProgress({ task, locale = "fr" }: { task: Pick<TaskView, "startedAt" | "completedAt">; locale?: StaffLocale }) {
+/** A GPS reading next to its time: on site, how far from the home, or not sent; a map link for who supervises. */
+function Presence({ position, locale }: { position: PositionView | null; locale: StaffLocale }) {
+  const s = staffMessages(locale).supervision;
+  if (!position) return <span data-testid="task-presence" data-presence="none"> ({s.noPosition})</span>;
+  const d = position.distanceM;
+  const state = d === null ? "located" : isOnSite(d, position.accuracyM) ? "on-site" : "away";
+  return (
+    <span data-testid="task-presence" data-presence={state} className={state === "away" ? "font-semibold text-error" : undefined}>
+      {" ("}
+      {d === null ? s.located : fill(state === "on-site" ? s.onSite : s.away, { distance: distanceText(d) })}
+      {" · "}
+      <a href={`https://www.openstreetmap.org/?mlat=${position.lat}&mlon=${position.lng}#map=18/${position.lat}/${position.lng}`} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+        {s.map}
+      </a>
+      {")"}
+    </span>
+  );
+}
+
+/** Where a task is: not started, started on (date and time, GPS reading), finished on (date and time, GPS reading). */
+export function TaskProgress({ task, locale = "fr" }: { task: Pick<TaskView, "startedAt" | "completedAt" | "startPosition" | "donePosition">; locale?: StaffLocale }) {
   const s = staffMessages(locale).supervision;
   if (!task.startedAt && !task.completedAt) return <span data-testid="task-timeline">{s.notStarted}</span>;
   return (
     <span data-testid="task-timeline">
       {task.startedAt && fill(s.startedOn, { date: staffDateTime(new Date(task.startedAt), locale) })}
+      {task.startedAt && <Presence position={task.startPosition} locale={locale} />}
       {task.startedAt && task.completedAt && " · "}
       {task.completedAt && fill(s.finishedOn, { date: staffDateTime(new Date(task.completedAt), locale) })}
+      {task.completedAt && <Presence position={task.donePosition} locale={locale} />}
     </span>
   );
 }

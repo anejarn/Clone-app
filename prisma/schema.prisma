@@ -1021,6 +1021,17 @@ model Task {
   startedAt         DateTime?
   completedAt       DateTime?
   cancelledAt       DateTime?
+  /// Pointage GPS (lib/operations/geo.ts): where the agent's phone was when the task was started (arrival) and
+  /// finished (departure), its accuracy and the distance to the home, in metres. Null: no position given (refused,
+  /// no signal, offline) — the task is never blocked by it. Two readings per task, no continuous trace.
+  startLat          Float?
+  startLng          Float?
+  startAccuracyM    Int?
+  startDistanceM    Int?
+  doneLat           Float?
+  doneLng           Float?
+  doneAccuracyM     Int?
+  doneDistanceM     Int?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 

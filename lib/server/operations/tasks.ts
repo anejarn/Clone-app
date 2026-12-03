@@ -1,3 +1,4 @@
+import { distanceMeters, type TaskPosition } from "@/lib/operations/geo";
 import { checkinStatus, type CheckinStatus } from "@/lib/checkin/status";
 import "server-only";
 import { randomBytes } from "node:crypto";
@@ -68,6 +69,14 @@ const listSelect = {
   startedAt: true,
   completedAt: true,
   cancelledAt: true,
+  startLat: true,
+  startLng: true,
+  startAccuracyM: true,
+  startDistanceM: true,
+  doneLat: true,
+  doneLng: true,
+  doneAccuracyM: true,
+  doneDistanceM: true,
   assignee: { select: { id: true, name: true, phone: true } },
   listing: { select: { id: true, title: true, address: true, place: { select: { name: true, timezone: true } } } },
   // V2-6: a resident's service at their apartment (no listing): the copropriété's address and the lot.
@@ -150,6 +159,9 @@ export interface TaskView {
   missingPhotos: number;
   startedAt: string | null;
   completedAt: string | null;
+  /** Pointage GPS: the readings at start and at the end (null: none given). */
+  startPosition: PositionView | null;
+  donePosition: PositionView | null;
   cancelledAt: string | null;
 }
 
@@ -208,6 +220,8 @@ function toView(t: ListRow): TaskView {
     missingPhotos: t.items.filter((i) => i.requiresPhoto && i._count.photos === 0).length,
     startedAt: t.startedAt?.toISOString() ?? null,
     completedAt: t.completedAt?.toISOString() ?? null,
+    startPosition: t.startLat !== null && t.startLng !== null ? { lat: t.startLat, lng: t.startLng, accuracyM: t.startAccuracyM, distanceM: t.startDistanceM } : null,
+    donePosition: t.doneLat !== null && t.doneLng !== null ? { lat: t.doneLat, lng: t.doneLng, accuracyM: t.doneAccuracyM, distanceM: t.doneDistanceM } : null,
     cancelledAt: t.cancelledAt?.toISOString() ?? null,
   };
 }
@@ -367,6 +381,21 @@ export async function taskCounts(organizationId: string, today: Date): Promise<{
 }
 
 // ---------- Writing ----------
+
+/** A recorded reading: where, how precise, and how far from the home (null: a resident's task, no home). */
+export interface PositionView {
+  lat: number;
+  lng: number;
+  accuracyM: number | null;
+  distanceM: number | null;
+}
+
+/** The columns of a reading (`start…` or `done…`), with its distance to the task's home. */
+async function positionData<P extends "start" | "done">(tx: Prisma.TransactionClient, t: Locked, prefix: P, pos: TaskPosition | null | undefined) {
+  if (!pos) return {};
+  const home = t.listingId ? await tx.listing.findUnique({ where: { id: t.listingId }, select: { lat: true, lng: true } }) : null;
+  return { [`${prefix}Lat`]: pos.lat, [`${prefix}Lng`]: pos.lng, [`${prefix}AccuracyM`]: pos.accuracyM, [`${prefix}DistanceM`]: home ? distanceMeters(pos, home) : null };
+}
 
 export interface Locked {
   id: string;
@@ -573,20 +602,20 @@ export async function reopenTask(actor: Authorized, taskId: string): Promise<voi
     requireStatus(t, ["DONE", "CANCELLED"]);
     // V2-6: a resident's service done is billed and reported; it is not reopened from here.
     if (t.residentRequestId && t.status === "DONE") throw new AppError(409, "TASK_STATE", "Cette intervention chez un résident est terminée et facturée : elle ne se rouvre pas.");
-    await tx.task.update({ where: { id: t.id }, data: { status: "TODO", startedAt: null, completedAt: null, cancelledAt: null } });
+    await tx.task.update({ where: { id: t.id }, data: { status: "TODO", startedAt: null, completedAt: null, cancelledAt: null, startLat: null, startLng: null, startAccuracyM: null, startDistanceM: null, doneLat: null, doneLng: null, doneAccuracyM: null, doneDistanceM: null } });
     await statusChanged(tx, actor, t, "TODO");
   });
 }
 
 /** À faire → en cours (the agent it is assigned to, or an associé). */
-export async function startTask(actor: Authorized, taskId: string): Promise<void> {
-  await db.$transaction(async (tx) => startLocked(tx, actor, await lockTask(tx, actor, taskId)));
+export async function startTask(actor: Authorized, taskId: string, position?: TaskPosition | null): Promise<void> {
+  await db.$transaction(async (tx) => startLocked(tx, actor, await lockTask(tx, actor, taskId), false, position));
 }
 
 /** The steps below take a task already locked by the caller's transaction (also used by field-sync.ts). */
-export async function startLocked(tx: Prisma.TransactionClient, actor: Authorized, t: Locked, offline = false): Promise<void> {
+export async function startLocked(tx: Prisma.TransactionClient, actor: Authorized, t: Locked, offline = false, position?: TaskPosition | null): Promise<void> {
   requireStatus(t, ["TODO"]);
-  await tx.task.update({ where: { id: t.id }, data: { status: "IN_PROGRESS", startedAt: new Date() } });
+  await tx.task.update({ where: { id: t.id }, data: { status: "IN_PROGRESS", startedAt: new Date(), ...(await positionData(tx, t, "start", position)) } });
   await statusChanged(tx, actor, t, "IN_PROGRESS", offline);
 }
 
@@ -667,13 +696,13 @@ export async function deleteTaskPhoto(actor: Authorized, taskId: string, photoId
 }
 
 /** En cours → fait, only with every item ticked and every required photo (422 TASK_INCOMPLETE otherwise). */
-export async function completeTask(actor: Authorized, taskId: string): Promise<void> {
-  await db.$transaction(async (tx) => completeLocked(tx, actor, await lockTask(tx, actor, taskId)));
+export async function completeTask(actor: Authorized, taskId: string, position?: TaskPosition | null): Promise<void> {
+  await db.$transaction(async (tx) => completeLocked(tx, actor, await lockTask(tx, actor, taskId), false, position));
   // V2-6: the resident is told (and gets the report) once the transaction is committed.
   await notifyResidentTaskDone(actor.organizationId, taskId);
 }
 
-export async function completeLocked(tx: Prisma.TransactionClient, actor: Authorized, t: Locked, offline = false): Promise<void> {
+export async function completeLocked(tx: Prisma.TransactionClient, actor: Authorized, t: Locked, offline = false, position?: TaskPosition | null): Promise<void> {
   requireStatus(t, ["IN_PROGRESS"]);
   const items = await tx.taskChecklistItem.findMany({
     where: { taskId: t.id },
@@ -682,7 +711,7 @@ export async function completeLocked(tx: Prisma.TransactionClient, actor: Author
   });
   const blockers = completionBlockers(items.map((i) => ({ id: i.id, label: i.label, requiresPhoto: i.requiresPhoto, checked: !!i.checkedAt, photoCount: i._count.photos })));
   if (blockers.unchecked.length || blockers.missingPhotos.length) throw new AppError(422, "TASK_INCOMPLETE", blockersMessage(blockers));
-  await tx.task.update({ where: { id: t.id }, data: { status: "DONE", completedAt: new Date() } });
+  await tx.task.update({ where: { id: t.id }, data: { status: "DONE", completedAt: new Date(), ...(await positionData(tx, t, "done", position)) } });
   await statusChanged(tx, actor, t, "DONE", offline);
   // V2-6: the task of a resident's service — the request is done with it (journal posting in this transaction).
   if (t.residentRequestId) await residentTaskDone(tx, actor.organizationId, actor.user.id, t.id, t.residentRequestId);

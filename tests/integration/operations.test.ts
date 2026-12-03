@@ -549,6 +549,41 @@ describe("access", () => {
   });
 });
 
+describe("pointage GPS: the agent's position when a task is started and finished", () => {
+  it("is kept with its distance to the home; none or nonsense is no position and blocks nothing; reopening clears it", async () => {
+    const s = await stayWithCleaning(home, 420, 422);
+    await db.task.update({ where: { id: s.linen.id }, data: { assigneeId: agent.actor.user.id } });
+    const place = await db.listing.findUniqueOrThrow({ where: { id: home }, select: { lat: true, lng: true } });
+    as(agent.headers);
+    // Arrival about 55 m from the home.
+    expect(await work.startTaskAction(s.linen.id, { lat: place.lat + 0.0005, lng: place.lng, accuracyM: 14.6 })).toEqual({ message: "Tâche commencée." });
+    let view = (await getTask(agent.actor, s.linen.id))!;
+    expect(view.startPosition).toMatchObject({ accuracyM: 15 });
+    expect(view.startPosition!.distanceM).toBeGreaterThan(50);
+    expect(view.startPosition!.distanceM).toBeLessThan(60);
+    expect(view.donePosition).toBeNull();
+    for (const item of await db.taskChecklistItem.findMany({ where: { taskId: s.linen.id } })) {
+      if (item.requiresPhoto) await db.taskChecklistItem.update({ where: { id: item.id }, data: { requiresPhoto: false } });
+      expect(await work.toggleItemAction(s.linen.id, item.id, true)).toEqual({});
+    }
+    // Departure 3 km away: recorded as it is, for who supervises.
+    expect(await work.completeTaskAction(s.linen.id, { lat: place.lat + 0.027, lng: place.lng })).toEqual({ message: "Tâche terminée. Merci !" });
+    view = (await getTask(agent.actor, s.linen.id))!;
+    expect(view.status).toBe("DONE");
+    expect(view.donePosition!.accuracyM).toBeNull();
+    expect(view.donePosition!.distanceM).toBeGreaterThan(2_900);
+    as(admin.headers);
+    expect(await ops.reopenTaskAction(s.linen.id, {}, form({}))).toEqual({ message: "Tâche remise « à faire »." });
+    view = (await getTask(admin.actor, s.linen.id))!;
+    expect(view.startPosition).toBeNull();
+    expect(view.donePosition).toBeNull();
+    // No position (refused, no signal) or nonsense: the task starts all the same.
+    as(agent.headers);
+    expect(await work.startTaskAction(s.linen.id, { lat: 999, lng: "x" })).toEqual({ message: "Tâche commencée." });
+    expect((await getTask(agent.actor, s.linen.id))!.startPosition).toBeNull();
+  });
+});
+
 describe("free tasks and supervision", () => {
   const listingIds = (f: FormData, ids: string[]) => {
     for (const id of ids) f.append("listingId", id);

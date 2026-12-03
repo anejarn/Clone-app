@@ -7,6 +7,7 @@ import { AppError } from "@/lib/server/errors";
 import { addTaskPhoto, completeTask, deleteTaskPhoto, setItemChecked, startTask } from "@/lib/server/operations/tasks";
 import { revealTaskSecrets, type RevealedSecrets } from "@/lib/server/guide/admin";
 import { fill, staffMessages } from "@/lib/i18n/staff";
+import { parsePosition } from "@/lib/operations/geo";
 import { ID_RE } from "@/lib/server/schemas";
 import { MAX_PHOTO_BYTES } from "@/lib/storage/images";
 
@@ -42,12 +43,13 @@ async function run(fn: () => Promise<unknown>, message?: string): Promise<WorkRe
   return message ? { message } : {};
 }
 
-export async function startTaskAction(taskId: string): Promise<WorkResult> {
+/** `position`: the phone's reading when the button was pressed (pointage GPS), or nothing — never required. */
+export async function startTaskAction(taskId: string, position?: unknown): Promise<WorkResult> {
   const access = await requireAdminAction(MY_TASKS_PATH).catch(failure);
   if ("error" in access) return access;
   const t = texts(access);
   if (!validIds(taskId)) return { error: t.notFound };
-  return run(() => startTask(access, taskId), t.started);
+  return run(() => startTask(access, taskId, parsePosition(position)), t.started);
 }
 
 export async function toggleItemAction(taskId: string, itemId: string, checked: boolean): Promise<WorkResult> {
@@ -78,12 +80,12 @@ export async function deleteTaskPhotoAction(taskId: string, photoId: string): Pr
   return run(() => deleteTaskPhoto(access, taskId, photoId), t.photoDeleted);
 }
 
-export async function completeTaskAction(taskId: string): Promise<WorkResult> {
+export async function completeTaskAction(taskId: string, position?: unknown): Promise<WorkResult> {
   const access = await requireAdminAction(MY_TASKS_PATH).catch(failure);
   if ("error" in access) return access;
   const t = texts(access);
   if (!validIds(taskId)) return { error: t.notFound };
-  return run(() => completeTask(access, taskId), t.finished);
+  return run(() => completeTask(access, taskId, parsePosition(position)), t.finished);
 }
 
 /**

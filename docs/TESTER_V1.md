@@ -377,6 +377,15 @@ Lot V2-1, construit avec un prestataire **SIMULÉ** : aucune banque, aucune cart
 
 Limites : prestataire simulé seulement ; la taxe de séjour n'est pas encaissée en ligne ; le reçu PDF d'un voyageur arabophone est en français (police) ; un seul prestataire à la fois (pas encore de choix selon la carte).
 
+### Pointage GPS (arrivée et départ)
+
+Quand un agent appuie sur **Commencer la tâche** puis sur **Terminer**, son téléphone demande l'autorisation de
+localisation (une seule fois) et la position est enregistrée à ces deux moments — jamais entre les deux. Le superviseur
+et l'associé voient à côté de l'heure : « sur place (35 m) », « à 1,2 km du logement » (en rouge) ou « position non
+transmise », avec un lien vers la carte. Sans GPS (refus, pas de réseau), la tâche n'est pas bloquée. Sur PC, le
+navigateur donne une position approximative : testez de préférence sur téléphone. À déclarer à la CNDP (loi 09-08)
+et à annoncer aux agents avant la mise en service.
+
 ## 5. Valeurs provisoires à confirmer avant la vraie mise en service
 
 - Délai de conservation des pièces d'identité (365 jours provisoire) — avocat / CNDP.

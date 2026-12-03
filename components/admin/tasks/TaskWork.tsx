@@ -28,6 +28,21 @@ const ACCEPT = ["image/jpeg", "image/png", "image/webp"];
  * the page re-renders from the server after each one. "Terminer" is refused by the server while an item is unticked
  * or a required photo is missing, whatever this page shows.
  */
+/**
+ * Pointage GPS: the phone's position at the moment the agent starts or finishes (asked by the browser the first
+ * time). Refused, unavailable or too slow: no position, and the task goes on all the same.
+ */
+function readPosition(): Promise<{ lat: number; lng: number; accuracyM: number } | null> {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracyM: p.coords.accuracy }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30_000 },
+    );
+  });
+}
+
 export function TaskWork({ taskId, status, items, t = fr.work, locale = "fr" }: { taskId: string; status: TaskStatus; items: WorkItem[]; t?: StaffMessages["work"]; locale?: StaffLocale }) {
   const [pending, start] = useTransition();
   const [feedback, setFeedback] = useState<WorkResult>({});
@@ -88,10 +103,15 @@ export function TaskWork({ taskId, status, items, t = fr.work, locale = "fr" }: 
       </div>
 
       {status === "TODO" && (
-        <Button type="button" variant="primary" className="w-full sm:w-auto" disabled={pending} onClick={() => run(() => startTaskAction(taskId))}>
+        <Button type="button" variant="primary" className="w-full sm:w-auto" disabled={pending} onClick={() => run(async () => startTaskAction(taskId, await readPosition()))}>
           <Play className="size-4" aria-hidden="true" />
           {t.start}
         </Button>
+      )}
+      {(status === "TODO" || active) && (
+        <p className="text-caption text-ink-muted" data-testid="gps-notice">
+          {t.gpsNotice}
+        </p>
       )}
 
       <div className="rounded-lg border border-line bg-white">
@@ -166,7 +186,7 @@ export function TaskWork({ taskId, status, items, t = fr.work, locale = "fr" }: 
       {active && (
         <div className="space-y-2">
           <p className="text-caption text-ink-muted">{missing === 0 ? t.allReady : plural(t.missing, missing, locale)}</p>
-          <Button type="button" variant="dark" className="w-full sm:w-auto" disabled={pending} onClick={() => run(() => completeTaskAction(taskId))}>
+          <Button type="button" variant="dark" className="w-full sm:w-auto" disabled={pending} onClick={() => run(async () => completeTaskAction(taskId, await readPosition()))}>
             <CheckCircle2 className="size-4" aria-hidden="true" />
             {t.finish}
           </Button>
