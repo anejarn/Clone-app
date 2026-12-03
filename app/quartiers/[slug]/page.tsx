@@ -12,6 +12,7 @@ import { fill } from "@/lib/i18n/format";
 import { siteMessages } from "@/lib/i18n/site";
 import { placeName, placeTagline } from "@/lib/i18n/site/places";
 import { paragraphs } from "@/lib/site/neighbourhood";
+import { editorialText } from "@/lib/site/neighbourhood-editorial";
 import { searchHome } from "./search";
 import { searchHref } from "@/lib/server/cards";
 import { guestLocale } from "@/lib/server/guest-locale";
@@ -36,7 +37,7 @@ export async function generateMetadata({ params }: PageProps<"/quartiers/[slug]"
   if (!page) return { title: siteMessages(await guestLocale()).pages.notFound.title };
   return publicMetadata(`/quartiers/${page.place.slug}`, (m, locale) => {
     const place = placeName(page.place, locale);
-    const own = page.texts[locale]?.intro;
+    const own = (page.texts[locale] ?? editorialText(page.place.slug, locale))?.intro;
     return { title: fill(m.pages.neighbourhood.title, { place }), description: (own || fill(m.pages.neighbourhood.description, { place })).slice(0, 160) };
   });
 }
@@ -49,7 +50,8 @@ export default async function Page({ params }: PageProps<"/quartiers/[slug]">) {
   const m = siteMessages(locale);
   const t = m.pages.neighbourhood;
   const place = placeName(page.place, locale);
-  const own = page.texts[locale];
+  // The team's own text for this language, else Sigma's editorial text (lib/site/neighbourhood-editorial.ts).
+  const own = page.texts[locale] ?? editorialText(page.place.slug, locale);
   const orgId = await publicOrgId();
   const [cards, others] = await Promise.all([searchHome(orgId, page.place.slug, locale), neighbourhoods(orgId)]);
   return (
