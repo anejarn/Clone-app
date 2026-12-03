@@ -169,7 +169,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
           </section>
 
           <section aria-labelledby="about">
-            <h2 id="about" className="mb-4 font-display text-title font-semibold">
+            <h2 id="about" className="title-rule mb-4 font-display text-title font-semibold">
               {t.about}
             </h2>
             <p className="whitespace-pre-line leading-relaxed" data-testid="listing-description" lang={x.description.locale} dir={LOCALE_INFO[x.description.locale].dir}>
@@ -184,7 +184,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
 
           {l.amenities.length > 0 && (
             <section aria-labelledby="amenities">
-              <h2 id="amenities" className="mb-5 font-display text-title font-semibold">
+              <h2 id="amenities" className="title-rule mb-5 font-display text-title font-semibold">
                 {t.amenities}
               </h2>
               <div className="grid gap-6 sm:grid-cols-2">
@@ -207,7 +207,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
 
           {catalogue.length > 0 && (
             <section aria-labelledby="during-stay" data-testid="listing-services">
-              <h2 id="during-stay" className="mb-2 font-display text-title font-semibold">
+              <h2 id="during-stay" className="title-rule mb-2 font-display text-title font-semibold">
                 {t.duringStay}
               </h2>
               <p className="mb-5 text-ink-muted">{t.duringStayLead}</p>
@@ -234,7 +234,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
           )}
 
           <section aria-labelledby="rules">
-            <h2 id="rules" className="mb-4 font-display text-title font-semibold">
+            <h2 id="rules" className="title-rule mb-4 font-display text-title font-semibold">
               {t.rules}
             </h2>
             <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
@@ -257,7 +257,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
           </section>
 
           <section aria-labelledby="where">
-            <h2 id="where" className="mb-4 font-display text-title font-semibold">
+            <h2 id="where" className="title-rule mb-4 font-display text-title font-semibold">
               {fill(t.neighbourhood, { place })}
             </h2>
             {tagline && <p className="mb-4 text-ink-muted">{tagline}</p>}
@@ -271,7 +271,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
         </div>
 
         <section aria-labelledby="availability" className="mt-14 rounded-xl bg-sand p-5 md:p-8" id="disponibilites">
-          <h2 id="availability" className="mb-5 font-display text-title font-semibold">
+          <h2 id="availability" className="title-rule mb-5 font-display text-title font-semibold">
             {t.availability}
           </h2>
           <StayPlanner
@@ -316,7 +316,7 @@ function Term({ label, children }: { label: string; children: ReactNode }) {
 function Reviews({ l, hasRating, locale, t }: { l: ListingPage; hasRating: boolean; locale: GuestLocale; t: SiteMessages["pages"]["listing"] }) {
   return (
     <section aria-labelledby="reviews" data-testid="listing-reviews">
-      <h2 id="reviews" className="mb-5 font-display text-title font-semibold">
+      <h2 id="reviews" className="title-rule mb-5 font-display text-title font-semibold">
         {hasRating ? fill(t.reviewsWithRating, { rating: guestRating(l.ratingAvg!, locale) }) : t.reviews}
       </h2>
       {l.reviews.length === 0 ? (

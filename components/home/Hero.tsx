@@ -23,7 +23,7 @@ export function Hero({ m, services, locale }: { m: SiteMessages; services: Publi
     .slice(0, 3);
   return (
     <section className="relative mb-12 overflow-hidden rounded-xl bg-brand-deep shadow-card text-white md:mb-12" data-testid="home-hero">
-      <div aria-hidden className="sigma-pattern pointer-events-none absolute inset-0 opacity-[0.09]" />
+      <div aria-hidden className="sigma-pattern pointer-events-none absolute inset-0 opacity-[0.28]" />
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0"

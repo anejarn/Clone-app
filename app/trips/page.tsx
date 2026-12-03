@@ -87,7 +87,7 @@ function TripList({ title, bookings, today, locale, m, pay, online }: { title: s
   const t = m.pages.trips;
   return (
     <section>
-      <h2 className="mb-5 font-display text-title font-semibold">{title}</h2>
+      <h2 className="title-rule mb-5 font-display text-title font-semibold">{title}</h2>
       <ul className="grid gap-4 md:grid-cols-2">
         {bookings.map((b) => {
           const l = b.listing;

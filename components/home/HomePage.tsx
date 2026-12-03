@@ -32,7 +32,7 @@ export async function HomePage({ category }: { category: HomeCategory }) {
         {sections.map((s, i) => (
           <Fragment key={s.title}>
             <CarouselSection title={s.title} href={s.kind === "listings" ? s.href : undefined} density={s.kind === "listings" ? "cards" : "tiles"}>
-              {s.kind === "destinations" && s.places.map((p) => <DestinationTile key={p.slug} place={p} />)}
+              {s.kind === "destinations" && s.places.map((p, k) => <DestinationTile key={p.slug} place={p} index={k} />)}
               {s.kind === "services" && services(locale).map((sv) => <ServiceTile key={sv.slug} service={sv} />)}
               {s.kind === "listings" &&
                 s.cards.map((c, j) => (

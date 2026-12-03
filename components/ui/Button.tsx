@@ -13,8 +13,8 @@ export const buttonVariants = cva(
         link: "underline underline-offset-2 hover:text-black",
       },
       size: {
-        md: "h-12 rounded-sm px-6 text-body-l",
-        sm: "h-10 rounded-sm px-4 text-body",
+        md: "h-12 rounded-pill px-6 text-body-l",
+        sm: "h-10 rounded-pill px-4 text-body",
         none: "",
       },
     },

@@ -35,7 +35,8 @@ export function ListingCard({
           sizes={grid ? "(max-width: 743px) calc(100vw - 48px), (max-width: 1127px) 50vw, 25vw" : "(max-width: 743px) 46vw, (max-width: 1127px) 20vw, 200px"}
         />
         {card.badge && (
-          <span className="pointer-events-none absolute start-3 top-3 z-[2] max-w-[calc(100%-64px)] rounded-[14px] bg-white px-2.5 py-1 text-micro font-semibold leading-[14px] shadow-e1">
+          <span className="pointer-events-none absolute start-3 top-3 z-[2] max-w-[calc(100%-64px)] rounded-[14px] bg-white ps-2 pe-2.5 py-1 text-micro font-semibold leading-[14px] text-brand-deep shadow-e1">
+            <span aria-hidden className="me-1.5 inline-block size-1.5 rounded-full bg-gold align-middle" />
             {card.badge}
           </span>
         )}

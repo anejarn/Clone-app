@@ -1,5 +1,4 @@
 import { Camera, Car, ChefHat, Mountain, Plane, ShoppingBasket, Sparkles, SprayCan, type LucideIcon } from "lucide-react";
-import Image from "next/image";
 import { LocaleLink as Link } from "@/components/i18n/SiteI18n";
 import type { Place, Service } from "@/lib/types";
 
@@ -15,12 +14,24 @@ const SERVICE_TILE: Record<string, { Icon: LucideIcon; tone: string }> = {
   photographe: { Icon: Camera, tone: "bg-brand-tint text-terracotta" },
 };
 
-export function DestinationTile({ place }: { place: Place }) {
+/** Three tones that alternate along the row of neighbourhoods. */
+const PLACE_TONES = ["bg-brand-deep text-white", "bg-sand text-brand-deep", "bg-terracotta text-white"];
+
+/**
+ * A neighbourhood tile: its name set in the display face on a tinted square with the Sigma pattern. Drawn, not
+ * photographed: until the team has its own photos of each quarter, a stock image would say nothing about the place.
+ */
+export function DestinationTile({ place, index = 0 }: { place: Place; index?: number }) {
+  const tone = PLACE_TONES[index % PLACE_TONES.length];
   return (
     <Link href={`/s/${place.slug}/homes`} className="group block">
-      <div className="relative aspect-square overflow-hidden rounded-lg bg-line-soft shadow-e1 transition-shadow duration-300 group-hover:shadow-card">
-        <Image src={place.image} alt="" fill sizes="(max-width: 743px) 36vw, 160px" className="object-cover transition-transform duration-500 ease-standard group-hover:scale-105" />
-        <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/25 to-transparent" />
+      <div className={`relative aspect-square overflow-hidden rounded-lg shadow-e1 transition duration-300 ease-standard group-hover:-translate-y-0.5 group-hover:shadow-card ${tone}`}>
+        <span aria-hidden className={`sigma-pattern absolute inset-0 transition-opacity duration-500 ${tone.includes("bg-sand") ? "opacity-[0.0]" : "opacity-[0.35] group-hover:opacity-55"}`} />
+        {tone.includes("bg-sand") && <span aria-hidden className="sigma-pattern-ink absolute inset-0 opacity-[0.22] transition-opacity duration-500 group-hover:opacity-40" />}
+        <span aria-hidden className="absolute start-3 top-3 h-0.5 w-5 rounded-full bg-gold" />
+        <span aria-hidden className="absolute inset-x-3 bottom-3 font-display text-[17px] font-semibold leading-5 tracking-[-0.01em] [overflow-wrap:anywhere]">
+          {place.name}
+        </span>
       </div>
       <p className="mt-2 truncate text-caption font-medium">{place.name}</p>
       <p className="truncate text-micro text-ink-muted">{place.tagline}</p>

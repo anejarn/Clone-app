@@ -171,7 +171,7 @@ function GuideView({ guide: g, token, preselect }: { guide: GuestGuide; token: s
     <div lang={g.locale} dir={g.dir} className={`min-h-dvh bg-sand ${hasContactBar ? "pb-28" : "pb-10"}`} data-testid="guest-guide" data-state={g.access.state}>
       <DocumentLang lang={g.locale} dir={g.dir} />
       <header className="relative overflow-hidden bg-brand-deep text-white">
-        <div aria-hidden className="sigma-pattern pointer-events-none absolute inset-0 opacity-[0.09]" />
+        <div aria-hidden className="sigma-pattern pointer-events-none absolute inset-0 opacity-[0.26]" />
         <div aria-hidden className="pointer-events-none absolute -end-24 -top-24 size-80 rounded-full bg-gold/30 blur-3xl" />
         <div className="relative mx-auto max-w-[680px] px-4 pb-8 pt-4 md:px-6">
           <div className="flex items-center justify-between gap-3">

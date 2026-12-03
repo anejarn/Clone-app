@@ -81,7 +81,7 @@ export default async function Page({ params }: PageProps<"/quartiers/[slug]">) {
         </div>
         </div>
         <section aria-labelledby="homes" className="mt-10">
-          <h2 id="homes" className="mb-5 font-display text-title font-semibold">
+          <h2 id="homes" className="title-rule mb-5 font-display text-title font-semibold">
             {fill(t.homes, { place })}
           </h2>
           {cards.length === 0 ? (

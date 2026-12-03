@@ -12,7 +12,7 @@ export function Promise({ t }: { t: SiteMessages["pages"]["promise"] }) {
   const items = [t.items.a, t.items.b, t.items.c, t.items.d];
   return (
     <section aria-labelledby="promise-title" className="relative my-14 overflow-hidden rounded-xl bg-brand-deep text-white md:my-20" data-testid="home-promise">
-      <div aria-hidden className="sigma-pattern pointer-events-none absolute inset-0 opacity-[0.08]" />
+      <div aria-hidden className="sigma-pattern pointer-events-none absolute inset-0 opacity-[0.26]" />
       <div aria-hidden className="pointer-events-none absolute -start-32 -top-32 size-96 rounded-full bg-terracotta/40 blur-3xl" />
       <div aria-hidden className="pointer-events-none absolute -bottom-40 -end-24 size-96 rounded-full bg-gold/30 blur-3xl" />
       <div className="relative grid gap-10 px-6 py-12 md:px-12 md:py-16 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">

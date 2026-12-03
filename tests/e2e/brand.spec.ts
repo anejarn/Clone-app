@@ -151,7 +151,7 @@ test("the 404 page shows the mark", async ({ page }) => {
   await page.goto("/cette-page-n-existe-pas");
   const mark = page.locator("main > svg").first();
   await expect(mark).toBeVisible();
-  await expect(mark.locator("path")).toHaveAttribute("d", /^M6\.5 4h19/);
+  await expect(mark.locator("path")).toHaveAttribute("d", /^M7 4h18\.6/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page introuvable");
   await expect(mark).toHaveCSS("color", SIGMA_BRAND_RGB);
 });
@@ -168,7 +168,9 @@ test("the favicon is the Sigma mark", async ({ page, request }) => {
   // The square is the brand colour, Majorelle blue.
   expect(svg).toContain('<rect width="32" height="32" rx="7" fill="#3550A8"/>');
   for (const hex of OLD_PINK_HEX) expect(svg.toLowerCase()).not.toContain(hex);
-  expect(svg).toMatch(/<path d="M8 6h16v4h-7\.68l4\.8 6-4\.8 6H24v4H8l8-10Z" fill="#fff"\/>/);
+  // The white sigma over a thin gold eight-pointed star (the zellige of the guest pages).
+  expect(svg).toMatch(/<path d="M7 4h18\.6[^"]*Z" transform="[^"]*" fill="#fff"\/>/);
+  expect(svg).toMatch(/stroke="#D9A441"/);
   expect(svg).not.toMatch(/nidou|<text/i);
 });
 

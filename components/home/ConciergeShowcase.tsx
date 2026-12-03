@@ -38,7 +38,7 @@ export function ConciergeShowcase({ services, t, locale, more = true }: { servic
       <div aria-hidden className="sigma-pattern-ink pointer-events-none absolute -end-20 -top-20 size-96 rounded-full opacity-[0.18]" />
       <div className="relative px-6 py-10 md:px-12 md:py-14">
         <div className="max-w-[720px]">
-          <h2 id="concierge-showcase" className="font-display text-title-l font-semibold text-brand-deep md:text-[40px] md:leading-[46px]">
+          <h2 id="concierge-showcase" className="title-rule font-display text-title-l font-semibold text-brand-deep md:text-[40px] md:leading-[46px]">
             {t.title}
           </h2>
           <p className="mt-3 text-body-l leading-6 text-ink">{t.lead}</p>

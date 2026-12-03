@@ -11,9 +11,9 @@ Reference mockup: [`design/mockups/home.html`](../design/mockups/home.html) (ope
 
 ## 1. Brand
 
-- **Name / wordmark:** `sigma`, lowercase, Inter 700, 24px, letter-spacing −0.5px, colour `brand`. Shown next to the mark from `lg` (1128px) up; below `lg` the header shows the mark alone; on phones (below `md`) the mark sits left of the search pill (airbnb.fr shows no logo there; Sigma keeps its mark).
-- **Mark** (`LogoMark` in `components/layout/Logo.tsx`): a solid capital sigma (Σ) drawn as one path on a 32-unit grid (4.5-unit bars, diagonals of the same weight), filled with `currentColor` so it takes `brand` from its parent; no font or image. 30px in the header, 40px on the 404 page. The header link (`aria-label` "Sigma, page d'accueil") is only as wide as mark + wordmark.
-- **Favicon** (`app/icon.svg`): the same letter, slightly heavier, in white on a `#3550A8` (Majorelle blue) square with 7-unit rounded corners, so it stays legible at 16px.
+- **Name / wordmark:** `sigma`, lowercase, Fraunces 600 (`font-display`), 27px, letter-spacing −0.02em, colour `brand`. Shown next to the mark from `lg` (1128px) up; below `lg` the header shows the mark alone; on phones (below `md`) the mark sits left of the search pill (airbnb.fr shows no logo there; Sigma keeps its mark).
+- **Mark** (`LogoMark` in `components/layout/Logo.tsx`): a capital sigma (Σ) with slab serifs, in the spirit of the display face, drawn as one path on a 32-unit grid (3.4-unit bars), filled with `currentColor` so it takes `brand` from its parent; no font or image. 30px in the header, 40px on the 404 page. The header link (`aria-label` "Sigma, page d'accueil") is only as wide as mark + wordmark.
+- **Favicon** (`app/icon.svg`): the same letter in white on a `#3550A8` (Majorelle blue) square with 7-unit rounded corners, over a thin gold (`#D9A441`) eight-pointed star; legible at 16px.
 - **Voice:** French first, tutoiement avoided (use *vous*), short labels ("Quand ?", "Ajouter des voyageurs").
 - **Imagery:** real photos (Unsplash) at radius 12–16px; no 3D illustrations (Airbnb IP). Category icons: emoji in the mockup, **Lucide** icons (or our own illustrations) in production.
 
