@@ -245,6 +245,10 @@ model User {
   /// V2: the language this account last chose in its portal (owner, partner, copropriétaire: fr, ar, en or es —
   /// users_portal_locale_check); the e-mails and PDFs sent to it are written in it. Null: French.
   portalLocale     String?
+  /// The language this account last chose on the guest site (fr, es, en, it, nl, de or ar: users_guest_locale_check):
+  /// the private guest pages open in it on a new device, and the account's direct bookings take it when the booking
+  /// request names none. Null: the browser's language.
+  guestLocale      String?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 

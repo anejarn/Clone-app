@@ -38,7 +38,8 @@ Portail propriétaire : français, arabe, anglais, espagnol. Espace équipe : in
   langue à la page par un en-tête de requête (`x-sigma-locale`), lu par `lib/server/guest-locale.ts`. Un en-tête
   envoyé par le visiteur est ignoré.
 - Une adresse publique **sans préfixe** (anciens liens, `x-default`) est redirigée (307) vers la langue du visiteur :
-  son choix (cookie), sinon son navigateur (`Accept-Language`), sinon le français.
+  son choix (cookie ; à défaut, la langue enregistrée sur son compte s'il est connecté), sinon son navigateur
+  (`Accept-Language`), sinon le français.
 - Chaque page publique annonce ses versions : `<link rel="alternate" hreflang="…">` pour les sept langues,
   `x-default` sur l'adresse sans préfixe, une adresse canonique par langue (`lib/server/guest-metadata.ts`), et
   l'en-tête `Content-Language`.

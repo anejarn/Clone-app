@@ -226,13 +226,18 @@ export async function bookStayInTx(tx: Prisma.TransactionClient, orgId: string, 
   }
   const totalCents = snapshot ? snapshot.totalCents : q.totalCents - (promo?.discountCents ?? 0);
   if (totalCents <= 0) throw new AppError(422, "PROMO_FREE_STAY", "Ce code promo ne peut pas s'appliquer à ce séjour.");
+  // The stay's language: the one of the booking request, else the one the account last chose on the site; an account
+  // that had none takes the request's.
+  const account = await tx.user.findUnique({ where: { id: guestId }, select: { guestLocale: true } });
+  const stayLocale = input.locale ?? account?.guestLocale ?? null;
+  if (input.locale && account && !account.guestLocale) await tx.user.update({ where: { id: guestId }, data: { guestLocale: input.locale } });
   const booking = await tx.booking.create({
     data: {
       organizationId: orgId,
       listingId: input.listingId,
       source: "DIRECT",
       guestId,
-      ...(input.locale && { guestLocale: input.locale }),
+      ...(stayLocale && { guestLocale: stayLocale }),
       checkIn: fromISODate(input.checkIn),
       checkOut: fromISODate(input.checkOut),
       adults: input.adults,

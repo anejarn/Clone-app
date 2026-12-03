@@ -185,19 +185,38 @@ describe("the catalogue in the visitor's language", () => {
   });
 });
 
+describe("the language selector", () => {
+  it("sets the cookie and goes back; an unknown language changes nothing", async () => {
+    const { GET } = await import("@/app/langue/route");
+    const ok = await GET(new Request("http://localhost:3100/langue?l=de&retour=/trips"));
+    expect(ok.status).toBe(303);
+    expect(ok.headers.get("set-cookie")).toContain("sigma_lang=de");
+    const bad = await GET(new Request("http://localhost:3100/langue?l=ja&retour=/trips"));
+    expect(bad.status).toBe(303);
+    expect(bad.headers.get("set-cookie")).toBeNull();
+  });
+});
+
 describe("a direct booking keeps the language of the page it was made from", () => {
   it("as the booking's guest language (guide and messages), unknown codes ignored", async () => {
     const guest = await makeUser("I18nGuest");
     const base = { listingId: listing, adults: 2, children: 0, infants: 0, pets: 0 };
-    const a = await createBooking(sigma, guest.id, { ...base, checkIn: day(310), checkOut: day(312), locale: "nl" });
+    // No language on the request nor on the account: none on the stay.
     const b = await createBooking(sigma, guest.id, { ...base, checkIn: day(320), checkOut: day(322) });
+    const a = await createBooking(sigma, guest.id, { ...base, checkIn: day(310), checkOut: day(312), locale: "nl" });
+    // The account kept the language of its first booking: the next request without one takes it, another one wins.
+    const c = await createBooking(sigma, guest.id, { ...base, checkIn: day(330), checkOut: day(332) });
+    const d = await createBooking(sigma, guest.id, { ...base, checkIn: day(340), checkOut: day(342), locale: "de" });
     try {
       expect((await db.booking.findUniqueOrThrow({ where: { id: a.id } })).guestLocale).toBe("nl");
       expect((await db.booking.findUniqueOrThrow({ where: { id: b.id } })).guestLocale).toBeNull();
+      expect((await db.booking.findUniqueOrThrow({ where: { id: c.id } })).guestLocale).toBe("nl");
+      expect((await db.booking.findUniqueOrThrow({ where: { id: d.id } })).guestLocale).toBe("de");
+      expect((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).guestLocale).toBe("nl");
+      await expect(db.user.update({ where: { id: guest.id }, data: { guestLocale: "ja" } })).rejects.toThrow(/users_guest_locale_check/);
     } finally {
-      await cancelBooking(sigma, guest.id, a.id);
-      await cancelBooking(sigma, guest.id, b.id);
-      await db.booking.deleteMany({ where: { id: { in: [a.id, b.id] } } });
+      for (const x of [a, b, c, d]) await cancelBooking(sigma, guest.id, x.id);
+      await db.booking.deleteMany({ where: { id: { in: [a.id, b.id, c.id, d.id] } } });
     }
   });
 });
