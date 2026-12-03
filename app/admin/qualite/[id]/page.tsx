@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { ActionForm, fieldClass, labelClass } from "@/components/quality/ActionForm";
 import { fill, staffDate, staffMad, staffMessages, staffNumber } from "@/lib/i18n/staff";
+import { staffComputedText } from "@/lib/i18n/staff/computed";
 import { ID_RE } from "@/lib/ids";
 import { bpsToPercent } from "@/lib/money";
 import { MANDATE_TYPES } from "@/lib/quality/mandate";
@@ -154,7 +155,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           <ul className="space-y-1">
             {compliance?.checks.map((c) => (
               <li key={c.key}>
-                <strong>{q.check[c.key]}</strong> — {q.checkStatus[c.status]} : {c.detail}
+                <strong>{q.check[c.key]}</strong> — {q.checkStatus[c.status]} : {staffComputedText(c.detail, locale)}
               </li>
             ))}
           </ul>

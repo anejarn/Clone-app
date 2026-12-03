@@ -4,6 +4,7 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { PriceReminderDone } from "@/components/admin/channels/EmailForms";
 import { SyncTabs } from "@/components/admin/channels/SyncTabs";
 import { fill, staffDateTime, staffMessages } from "@/lib/i18n/staff";
+import { staffComputedText } from "@/lib/i18n/staff/computed";
 import { isolate } from "@/lib/i18n/staff/text";
 import { requireAdminPage } from "@/lib/server/authz";
 import { syncAlerts } from "@/lib/server/channels/conflicts";
@@ -32,6 +33,8 @@ async function Content() {
   const x = s.prices;
   const src = st.bookings.source;
   const dt = (d: Date) => staffDateTime(d, locale);
+  // A rule's name is what the team typed: never translated.
+  const value = (label: string, v: string) => (label === "Nom" ? v : staffComputedText(v, locale));
   // The reminders' labels are stored in French (lib/channels/price-reminders.ts): shown in the member's language; values stay as stored.
   const lineLabel = (label: string) => {
     const night = /^Nuit du (\d{2}\/\d{2}\/\d{4})$/.exec(label);
@@ -72,7 +75,7 @@ async function Content() {
                         {r.changes.map((c) => (
                           <li key={c.label}>
                             <span className="text-ink-muted">{lineLabel(c.label)} : </span>
-                            <span className="line-through decoration-ink-faint">{c.before ?? "—"}</span> → <strong>{c.after ?? x.deleted}</strong>
+                            <span className="line-through decoration-ink-faint">{c.before === null ? "—" : value(c.label, c.before)}</span> → <strong>{c.after === null ? x.deleted : value(c.label, c.after)}</strong>
                           </li>
                         ))}
                       </ul>

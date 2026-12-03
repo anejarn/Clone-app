@@ -5,6 +5,7 @@ import { AdminPage, AdminPageFallback } from "@/components/admin/AdminPage";
 import { ActionForm, fieldClass, labelClass } from "@/components/quality/ActionForm";
 import { JournalList } from "@/components/revenue/JournalList";
 import { SuggestionsForm } from "@/components/revenue/SuggestionsForm";
+import { staffComputedText } from "@/lib/i18n/staff/computed";
 import { fill, plural, staffMad, staffMessages, staffNumber, type StaffLocale } from "@/lib/i18n/staff";
 import { isolate } from "@/lib/i18n/staff/text";
 import { bpsToPercent, centimesToDirhams } from "@/lib/money";
@@ -132,7 +133,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             ) : managed.mode === "AUTO" ? (
               <p className="text-ink-muted">{fill(x.autoMode, { rate: staffNumber(bpsToPercent(managed.maxDailyChangeBps), locale) })}</p>
             ) : (
-              <SuggestionsForm action={decideSuggestionsAction.bind(null, id)} rows={suggestions} t={rv.suggestions} nights={rv.nights} locale={locale} />
+              <SuggestionsForm action={decideSuggestionsAction.bind(null, id)} rows={suggestions.map((r) => ({ ...r, reasons: r.reasons.map((x) => ({ ...x, label: staffComputedText(x.label, locale) })) }))} t={rv.suggestions} nights={rv.nights} locale={locale} />
             )}
           </div>
         </section>

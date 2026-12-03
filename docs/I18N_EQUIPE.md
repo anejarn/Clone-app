@@ -61,13 +61,16 @@ Paramètres (bureau) et Ma journée, Signaler une panne (téléphone), avec axe.
 
 ## Reste à traduire
 
-Restent en français, parce qu'ils sont calculés ou enregistrés en français côté serveur (à traduire en structurant ces
-données, codes et valeurs au lieu de phrases) :
-- les raisons des suggestions de prix (`lib/revenue/rules.ts`, enregistrées avec la suggestion) ;
-- le détail de chaque contrôle de conformité (`lib/quality/compliance.ts`, aussi imprimé sur le certificat) ;
-- les valeurs des rappels de prix (« du 12/02 au 15/02 (nuits incluses) », « +10 % sur le prix de base ») ; les
-  libellés et l'objet sont traduits à l'affichage ;
-- les libellés des écritures du journal financier et le message d'invitation envoyé à la personne invitée.
+Les textes calculés en français par les modules purs sont traduits à l'affichage, par modèles
+(`lib/i18n/staff/computed.ts`, même méthode que les erreurs : le modèle français et ses valeurs, jamais de texte à
+moitié traduit ; `tests/unit/staff-computed.test.ts` vérifie que tout ce que les modules produisent est couvert) :
+- les raisons des suggestions de prix (`lib/revenue/rules.ts`) ;
+- le détail de chaque contrôle de conformité (`lib/quality/compliance.ts` ; le certificat PDF reste en français) ;
+- les valeurs des rappels de prix (« du 12/02 au 15/02 (nuits incluses) », « +10 % sur le prix de base »).
+Le message d'invitation part dans la langue du membre qui invite (`lib/admin/users.ts invitationText`).
+
+Restent en français, volontairement : les libellés des écritures du journal financier (`lib/finance/post.ts`) — c'est
+la pièce comptable, transmise à l'expert-comptable ; et le motif recopié dans le journal des prix.
 La page de connexion, commune avec les voyageurs et les propriétaires, suit la langue du site voyageur (sept langues,
 `docs/I18N_VOYAGEURS.md`) : la langue du membre n'est pas connue avant la connexion. Pour ajouter une page : `const t = staffMessages(access.user.locale)`, ses clés
 dans `fr.ts` puis `ar.ts` et `en.ts`, `locale` à `AdminPage`, les textes en propriétés aux composants client.

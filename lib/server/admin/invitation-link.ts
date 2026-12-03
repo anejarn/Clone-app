@@ -32,6 +32,7 @@ export async function shareInvitation(access: Authorized, inv: IssuedInvitation)
     role: inv.role,
     link,
     inviterName: access.user.name,
+    locale: access.user.locale,
   });
   const result = await notifier().send({
     kind: "invitation",

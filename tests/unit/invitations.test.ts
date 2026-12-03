@@ -96,6 +96,18 @@ describe("WhatsApp share link", () => {
     expect(text).toContain("https://x.test/invitation/abc");
     expect(text).toContain("7 jours");
   });
+
+  it("in the language of the member who invites: English, Arabic; French by default", () => {
+    const base = { organizationName: "Atlas Conciergerie", role: "OWNER" as const, link: "https://x.test/invitation/abc", inviterName: "Amine" };
+    const en = invitationText({ ...base, locale: "en" });
+    expect(en.subject).toBe("Invitation to join Atlas Conciergerie");
+    expect(en.text).toBe("Hello, Amine invites you to join Atlas Conciergerie as owner. Create your access with this personal link (valid 7 days, once only): https://x.test/invitation/abc");
+    const ar = invitationText({ ...base, inviterName: null, locale: "ar" });
+    expect(ar.subject).toBe("دعوة للانضمام إلى Atlas Conciergerie");
+    expect(ar.text).toContain("أنتم مدعوون للانضمام إلى Atlas Conciergerie بصفة مالك");
+    expect(ar.text).toContain("https://x.test/invitation/abc");
+    expect(invitationText({ ...base, locale: "fr" })).toEqual(invitationText(base));
+  });
 });
 
 describe("forms", () => {

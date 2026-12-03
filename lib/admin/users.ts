@@ -65,16 +65,41 @@ export function whatsappShareLink(text: string, phone?: string | null): string {
   return `https://wa.me/${n ?? ""}?text=${encodeURIComponent(text)}`;
 }
 
-/** The text of an invitation (WhatsApp share, and later e-mail/WhatsApp providers through lib/notifications). */
-export function invitationText(opts: { organizationName: string; role: Role; link: string; inviterName?: string | null }): {
+type InvitationLocale = "fr" | "ar" | "en";
+const INVITATION_ROLE: Record<Exclude<InvitationLocale, "fr">, Record<Role, string>> = {
+  en: { ADMIN: "partner (admin)", AGENT: "field agent", OWNER: "owner", GUEST: "guest", PARTNER: "partner", COOWNER: "co-owner" },
+  ar: { ADMIN: "شريك (مدير)", AGENT: "عون ميداني", OWNER: "مالك", GUEST: "مسافر", PARTNER: "شريك خدمات", COOWNER: "مالك مشترك" },
+};
+
+/**
+ * The text of an invitation (WhatsApp share, and later e-mail/WhatsApp providers through lib/notifications), in the
+ * language of the member who invites (their back-office language: French, Arabic, English) — the invited person's is
+ * not known yet. Arabic: « à relire par un arabophone ».
+ */
+export function invitationText(opts: { organizationName: string; role: Role; link: string; inviterName?: string | null; locale?: InvitationLocale }): {
   subject: string;
   text: string;
 } {
+  const org = opts.organizationName;
+  if (opts.locale === "en") {
+    const who = opts.inviterName ? `${opts.inviterName} invites you` : "You are invited";
+    return {
+      subject: `Invitation to join ${org}`,
+      text: `Hello, ${who} to join ${org} as ${INVITATION_ROLE.en[opts.role]}. Create your access with this personal link (valid ${INVITATION_DAYS} days, once only): ${opts.link}`,
+    };
+  }
+  if (opts.locale === "ar") {
+    const who = opts.inviterName ? `يدعوكم ${opts.inviterName}` : "أنتم مدعوون";
+    return {
+      subject: `دعوة للانضمام إلى ${org}`,
+      text: `مرحبًا، ${who} للانضمام إلى ${org} بصفة ${INVITATION_ROLE.ar[opts.role]}. أنشئوا ولوجكم بهذا الرابط الشخصي (صالح ${INVITATION_DAYS} أيام، مرة واحدة فقط): ${opts.link}`,
+    };
+  }
   const who = opts.inviterName ? `${opts.inviterName} vous invite` : "Vous êtes invité·e";
   const role = ROLE_LABEL[opts.role].toLowerCase();
   return {
-    subject: `Invitation à rejoindre ${opts.organizationName}`,
-    text: `Bonjour, ${who} à rejoindre ${opts.organizationName} en tant que ${role}. Créez votre accès avec ce lien personnel (valable ${INVITATION_DAYS} jours, une seule fois) : ${opts.link}`,
+    subject: `Invitation à rejoindre ${org}`,
+    text: `Bonjour, ${who} à rejoindre ${org} en tant que ${role}. Créez votre accès avec ce lien personnel (valable ${INVITATION_DAYS} jours, une seule fois) : ${opts.link}`,
   };
 }
 
