@@ -405,4 +405,6 @@ export const errors = {
   "Date de la vente : aujourd'hui ou une date passée.": "Date de la vente : aujourd'hui ou une date passée.",
   "Corrigez d'abord les propriétaires actuels du lot : leurs quotes-parts ne font pas 100 %.": "Corrigez d'abord les propriétaires actuels du lot : leurs quotes-parts ne font pas 100 %.",
   "La date de la vente doit suivre le dernier changement de propriétaire du lot.": "La date de la vente doit suivre le dernier changement de propriétaire du lot.",
+  "Point de passage introuvable.": "Point de passage introuvable.",
+  "Ce point de passage n'est plus utilisé.": "Ce point de passage n'est plus utilisé.",
 } as const;

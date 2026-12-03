@@ -266,6 +266,7 @@ model User {
   tasksAssigned         Task[]              @relation("TaskAssignee")
   /// The homes this agent supervises (supervised_listings): every task of these homes, whoever does it.
   supervisedListings    SupervisedListing[]
+  patrolScans           PatrolScan[]
   /// Offline « Ma journée » changes this member sent (idempotency records).
   taskSyncOperations    TaskSyncOperation[]
   /// Breakdown reports (Pannes) this member wrote, and those assigned to them (ADMIN or AGENT: tickets_assignee_check).
@@ -3627,6 +3628,7 @@ model Copropriete {
   reminders        CoproReminder[]
   invoices         CoproInvoice[]
   tickets          CoproTicket[]
+  patrolPoints     PatrolPoint[]
   assemblies       CoproAssembly[]
   files            CoproFile[]
   proxies          CoproProxy[]
@@ -4723,4 +4725,46 @@ model PaymentEvent {
   @@index([organizationId, receivedAt])
   @@index([paymentId])
   @@map("payment_events")
+}
+
+/// Rondes de sécurité (syndic): a checkpoint of a residence the guards pass by — a name, and a secret token printed
+/// as a QR code at the spot. Its position is the one of the first precise passage (lib/server/syndic/patrols.ts).
+model PatrolPoint {
+  id             String       @id @default(cuid())
+  organizationId String
+  coproprieteId  String
+  copropriete    Copropriete  @relation(fields: [coproprieteId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  name           String
+  position       Int          @default(0)
+  /// In the QR code's address (/admin/rondes/<token>): scanning it is the proof of passage. Unguessable.
+  token          String       @unique
+  lat            Float?
+  lng            Float?
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  scans          PatrolScan[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, coproprieteId])
+  @@map("patrol_points")
+}
+
+/// A guard's passage at a checkpoint: who, when, and the phone's position if it gave one (distance to the point).
+model PatrolScan {
+  id             String      @id @default(cuid())
+  organizationId String
+  pointId        String
+  point          PatrolPoint @relation(fields: [pointId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  userId         String
+  user           User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  scannedAt      DateTime    @default(now())
+  lat            Float?
+  lng            Float?
+  accuracyM      Int?
+  distanceM      Int?
+  note           String?
+
+  @@index([organizationId, scannedAt])
+  @@index([pointId, scannedAt])
+  @@map("patrol_scans")
 }

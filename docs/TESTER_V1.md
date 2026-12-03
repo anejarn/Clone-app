@@ -386,6 +386,18 @@ transmise », avec un lien vers la carte. Sans GPS (refus, pas de réseau), la t
 navigateur donne une position approximative : testez de préférence sur téléphone. À déclarer à la CNDP (loi 09-08)
 et à annoncer aux agents avant la mise en service.
 
+### Rondes de sécurité d'une résidence
+
+1. Associé : **Syndic** → la résidence → onglet **Rondes** → ajoutez un point (« Entrée principale »). Sa carte montre
+   un **QR code à imprimer** et un lien « Ouvrir la page de passage » (pratique pour tester sans imprimer).
+2. Agent de sécurité (un compte agent, par exemple `agent1@demo.sigma.test`) : sur son téléphone, il scanne le QR code
+   (ou ouvre le lien), puis appuie sur **Enregistrer mon passage** — avec une remarque s'il y a une anomalie.
+3. Associé : le **journal des passages** de l'onglet Rondes montre l'heure, le point, l'agent et son téléphone, la
+   position (« sur place » ou « à 3,0 km du point » en rouge, lien carte) et la remarque. L'agent voit les siens dans
+   **Rondes** (menu).
+La position d'un point est celle du premier passage précis ; si le QR code est déplacé, « Le QR code a été déplacé ».
+Pour l'installation sur téléphone et les magasins d'applications : `docs/APPLICATION_MOBILE.md`.
+
 ## 5. Valeurs provisoires à confirmer avant la vraie mise en service
 
 - Délai de conservation des pièces d'identité (365 jours provisoire) — avocat / CNDP.

@@ -12,6 +12,7 @@ const PATHS: Record<SyndicTab, string> = {
   payments: "/encaissements",
   invoices: "/factures",
   tickets: "/tickets",
+  rounds: "/rondes",
   assemblies: "/assemblees",
   settings: "/parametres",
 };

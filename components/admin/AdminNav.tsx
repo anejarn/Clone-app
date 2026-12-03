@@ -41,6 +41,7 @@ const ICONS: Record<AdminPath, typeof Home> = {
   "/admin/finances": Banknote,
   "/admin/syndic": Building2,
   "/admin/syndic/tickets": Hammer,
+  "/admin/rondes": ShieldCheck,
   "/admin/services-residents": HandPlatter,
   "/admin/utilisateurs": Users,
   "/admin/parametres": Settings,

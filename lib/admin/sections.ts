@@ -50,6 +50,7 @@ export type AdminPath =
   | "/admin/paiements"
   | "/admin/syndic"
   | "/admin/syndic/tickets"
+  | "/admin/rondes"
   | "/admin/services-residents"
   | "/admin/utilisateurs"
   | "/admin/parametres"
@@ -120,6 +121,9 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   // all, an agent those assigned to them.
   { href: "/admin/syndic", label: "Syndic", roles: ["ADMIN"], ready: true, nav: true },
   { href: "/admin/syndic/tickets", label: "Parties communes", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
+  // Rondes de sécurité: the guards (agents) scan the checkpoints of the residences; associés manage the points and
+  // read the journal from each copropriété's « Rondes » tab.
+  { href: "/admin/rondes", label: "Rondes", roles: ["ADMIN", "AGENT"], ready: true, nav: true },
   // V2-6, services aux résidents: requests of the copropriétés' residents (maintenance on devis, gas, cleaning, remote
   // monitoring), devis, scheduling (an agent's task or a partner), payments, the catalogue and its parameters, the
   // monitoring plans. Associés only (amounts and margins); agents do the jobs from their tasks (Mes tâches).
@@ -174,6 +178,8 @@ export const SYNC_PATH: AdminPath = "/admin/synchronisation";
 /** V2-5: the syndic (associés) and the common-area tickets (associés and the agents they are assigned to). */
 export const SYNDIC_PATH: AdminPath = "/admin/syndic";
 export const SYNDIC_TICKETS_PATH: AdminPath = "/admin/syndic/tickets";
+/** Security rounds: the guards' page (associés and agents). */
+export const ROUNDS_PATH: AdminPath = "/admin/rondes";
 
 /** V2-6: the residents' services (associés). */
 export const RESIDENT_SERVICES_PATH: AdminPath = "/admin/services-residents";

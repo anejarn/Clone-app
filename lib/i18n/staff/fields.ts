@@ -53,6 +53,7 @@ const LABELS: Record<string, T> = {
   "Montant total": { ar: "المبلغ الإجمالي", en: "Total amount" },
   Motif: { ar: "السبب", en: "Reason" },
   Nom: { ar: "الاسم", en: "Name" },
+  "Nom du point": { ar: "اسم النقطة", en: "Name of the point" },
   "Nom du voyageur": { ar: "اسم المسافر", en: "Guest's name" },
   Note: { ar: "الملاحظة", en: "Note" },
   "Numéro d'autorisation": { ar: "رقم الترخيص", en: "Authorisation number" },

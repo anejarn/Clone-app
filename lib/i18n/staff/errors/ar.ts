@@ -403,4 +403,6 @@ export const errors: { [K in keyof typeof fr]: string } = {
   "Date de la vente : aujourd'hui ou une date passée.": "تاريخ البيع: اليوم أو تاريخ سابق.",
   "Corrigez d'abord les propriétaires actuels du lot : leurs quotes-parts ne font pas 100 %.": "صحّح أولًا ملاك القسمة الحاليين: أنصبتهم لا تساوي 100 %.",
   "La date de la vente doit suivre le dernier changement de propriétaire du lot.": "يجب أن يكون تاريخ البيع بعد آخر تغيير لمالك القسمة.",
+  "Point de passage introuvable.": "نقطة المرور غير موجودة.",
+  "Ce point de passage n'est plus utilisé.": "نقطة المرور هذه لم تعد مستعملة.",
 };

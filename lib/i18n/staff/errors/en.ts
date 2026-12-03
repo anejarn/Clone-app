@@ -403,4 +403,6 @@ export const errors: { [K in keyof typeof fr]: string } = {
   "Date de la vente : aujourd'hui ou une date passée.": "Date of the sale: today or a past date.",
   "Corrigez d'abord les propriétaires actuels du lot : leurs quotes-parts ne font pas 100 %.": "First correct the lot's current owners: their shares do not add up to 100%.",
   "La date de la vente doit suivre le dernier changement de propriétaire du lot.": "The date of the sale must follow the lot's last change of owner.",
+  "Point de passage introuvable.": "Checkpoint not found.",
+  "Ce point de passage n'est plus utilisé.": "This checkpoint is no longer used.",
 };
