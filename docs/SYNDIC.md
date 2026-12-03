@@ -165,9 +165,9 @@ l'organisation n'y figure, et inversement. Chaque export est journalisé.
 
 Convocation, avis d'appel de charges, relance (e-mail et lettre PDF), accès à l'espace : dans la **langue du
 copropriétaire** — celle qu'il a choisie dans son espace (retenue sur son compte), sinon la « langue des documents »
-saisie sur sa fiche (onglet Copropriétaires), sinon le français. Français, anglais, espagnol ; en **arabe**, l'e-mail est
-en arabe mais le **PDF reste en français** : les polices standard des PDF n'ont pas de caractères arabes ni d'écriture
-de droite à gauche (il faudrait embarquer une police arabe et un moteur de mise en forme — `docs/architecture.md`).
+saisie sur sa fiche (onglet Copropriétaires), sinon le français. Français, arabe, anglais, espagnol ; en **arabe**, le
+PDF est lui aussi en arabe, mis en page de droite à gauche (police Cairo embarquée — `docs/architecture.md` ; textes à
+faire relire par un arabophone).
 Le procès-verbal téléchargé depuis l'espace copropriétaire suit la langue de l'espace. Ce que les personnes ont saisi
 (titres de résolutions, libellés) n'est jamais traduit. Les messages de validation des formulaires du syndic suivent la
 langue du membre de l'équipe (arabe, anglais).

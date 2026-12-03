@@ -1,12 +1,13 @@
-import { PDFDocument, StandardFonts } from "pdf-lib";
-import { BRAND, FR_DATE, formatAmount, formatStatementMad, INK, isoToFr, M, MUTED, pdfSafe, W, Writer, type Col } from "../finance/statement-pdf";
+import { PDFDocument } from "pdf-lib";
+import { BRAND, FR_DATE, formatAmount, formatStatementMad, INK, isoToFr, M, MUTED, W, type Col } from "../finance/statement-pdf";
 import { fill, pdfLanguageTag, pdfMessages, pdfMonthLabel, type DocLocale } from "../i18n/documents";
+import { pdfWriter } from "../pdf/fonts";
 import { formatTimeOfDay } from "../operations/schedule";
 import type { PartnerStatement } from "./statement";
 
 /**
  * The PDF of a partner's monthly statement (V2-2), drawn with the owner statements' writer (lib/finance/statement-pdf.ts:
- * A4, Helvetica, « 1 234,50 MAD », JJ/MM/AAAA), in the partner's language (French, English, Spanish; Arabic: French —
+ * A4, Helvetica, « 1 234,50 MAD », JJ/MM/AAAA), in the partner's language (French, Arabic, English, Spanish —
  * lib/i18n/documents). One line per service carried out in the month — the conciergerie's requests and the jobs done at
  * residents' — with the partner's price and whether it is paid, then the total, the part paid and the part still due.
  * Pure.
@@ -34,7 +35,7 @@ export async function renderPartnerStatementPdf(d: PartnerStatementPdfInput, gen
   doc.setLanguage(pdfLanguageTag(locale));
   doc.setCreationDate(generatedAt);
   doc.setModificationDate(generatedAt);
-  const w = new Writer(doc, await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold));
+  const w = await pdfWriter(doc, locale);
   w.y -= 4;
   w.text(org, M, 14, { bold: true, color: BRAND, w: W });
   for (const l of [d.organization.legalAddress, d.organization.ice && fill(p.ice, { ice: d.organization.ice })].filter(Boolean) as string[]) {
@@ -63,9 +64,6 @@ export async function renderPartnerStatementPdf(d: PartnerStatementPdfInput, gen
   w.y -= 14;
   w.para(fill(t.legal, { org }), 7.5, { color: MUTED });
   const label = fill(t.footer, { month: s.month });
-  w.pages.forEach((page, i) => {
-    const foot = pdfSafe(w.font, fill(p.footer, { org, label, date: FR_DATE.format(generatedAt), page: i + 1, pages: w.pages.length }));
-    page.drawText(foot.slice(0, 140), { x: M, y: M - 10, size: 7, font: w.font, color: MUTED });
-  });
+  w.footers((page, pages) => fill(p.footer, { org, label, date: FR_DATE.format(generatedAt), page, pages }));
   return doc.save({ useObjectStreams: false });
 }

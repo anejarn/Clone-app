@@ -127,6 +127,8 @@ describe("partner statement", () => {
     const es = pdfText(await renderPartnerStatementPdf(input, at, "es"));
     expect(es).toContain("Extracto de servicios - octubre de 2026");
     expect(es).toContain("Pendiente");
-    expect(pdfText(await renderPartnerStatementPdf(input, at, "ar"))).toBe(fr);
+    const ar = pdfText(await renderPartnerStatementPdf(input, at, "ar"));
+    expect(ar).not.toMatch(/Relevé|Partenaire/);
+    expect(ar).toContain(input.partnerName);
   });
 });

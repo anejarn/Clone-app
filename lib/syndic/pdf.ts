@@ -1,6 +1,7 @@
-import { PDFDocument, StandardFonts } from "pdf-lib";
-import { BRAND, FR_DATE, formatAmount, formatStatementMad, INK, isoToFr, M, MUTED, pdfSafe, W, Writer, type Col } from "../finance/statement-pdf";
+import { PDFDocument } from "pdf-lib";
+import { BRAND, FR_DATE, formatAmount, formatStatementMad, INK, isoToFr, M, MUTED, W, type Writer, type Col } from "../finance/statement-pdf";
 import { fill, pdfLanguageTag, pdfMessages, pdfPercent, type DocLocale } from "../i18n/documents";
+import { pdfWriter } from "../pdf/fonts";
 import { bpsText, type Majority, type TallyResult } from "./votes";
 
 /**
@@ -49,7 +50,7 @@ async function start(title: string, author: string, at: Date, locale: DocLocale)
   doc.setLanguage(pdfLanguageTag(locale));
   doc.setCreationDate(at);
   doc.setModificationDate(at);
-  const w = new Writer(doc, await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold));
+  const w = await pdfWriter(doc, locale);
   return { doc, w };
 }
 
@@ -68,10 +69,7 @@ function header(w: Writer, org: OrgHeader, copro: string, locale: DocLocale) {
 function footer(w: Writer, org: OrgHeader, label: string, at: Date, locale: DocLocale) {
   const t = pdfMessages(locale);
   const name = org.legalName || org.name;
-  w.pages.forEach((p, i) => {
-    const foot = pdfSafe(w.font, fill(t.footer, { org: name, label, date: FR_DATE.format(at), page: i + 1, pages: w.pages.length }));
-    p.drawText(foot.slice(0, 150), { x: M, y: M - 10, size: 7, font: w.font, color: MUTED });
-  });
+  w.footers((page, pages) => fill(t.footer, { org: name, label, date: FR_DATE.format(at), page, pages }), 150);
 }
 
 export interface AssemblyPdfInput {

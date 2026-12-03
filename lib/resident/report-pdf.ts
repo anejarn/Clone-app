@@ -1,6 +1,7 @@
-import { PDFDocument, StandardFonts } from "pdf-lib";
-import { FR_DATE, formatStatementMad, M, MUTED, pdfSafe, W, Writer } from "../finance/statement-pdf";
+import { PDFDocument } from "pdf-lib";
+import { FR_DATE, formatStatementMad, M, MUTED, W } from "../finance/statement-pdf";
 import { fill, pdfLanguageTag, pdfMessages, type DocLocale } from "../i18n/documents";
+import { pdfWriter } from "../pdf/fonts";
 
 /**
  * Services aux résidents (V2-6): the report of a job done at a resident's apartment or an owner's home — the
@@ -54,7 +55,7 @@ export async function renderResidentReportPdf(d: ResidentReportInput, at: Date, 
   doc.setLanguage(pdfLanguageTag(locale));
   doc.setCreationDate(at);
   doc.setModificationDate(at);
-  const w = new Writer(doc, await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold));
+  const w = await pdfWriter(doc, locale);
   w.y -= 4;
   w.text(author, M, 14, { bold: true, w: W });
   for (const l of [d.organization.legalAddress, d.organization.ice && fill(p.ice, { ice: d.organization.ice })].filter(Boolean) as string[]) {
@@ -102,16 +103,14 @@ export async function renderResidentReportPdf(d: ResidentReportInput, at: Date, 
         w.y -= size + 8;
       }
       const scale = Math.min(size / img.width, size / img.height);
-      w.page.drawImage(img, { x: M + col * (size + 10), y: w.y, width: img.width * scale, height: img.height * scale });
+      const iw = img.width * scale;
+      w.page.drawImage(img, { x: w.rtl ? M + W - col * (size + 10) - iw : M + col * (size + 10), y: w.y, width: img.width * scale, height: img.height * scale });
       col = (col + 1) % 3;
     }
     if (skipped) w.line(fill(t.skipped, { n: skipped }), 8.5, { color: MUTED });
   }
   w.y -= 14;
   w.para(t.legal, 7.5, { color: MUTED });
-  w.pages.forEach((page, i) => {
-    const foot = pdfSafe(w.font, fill(p.footer, { org: author, label: d.reference, date: FR_DATE.format(at), page: i + 1, pages: w.pages.length }));
-    page.drawText(foot.slice(0, 150), { x: M, y: M - 10, size: 7, font: w.font, color: MUTED });
-  });
+  w.footers((page, pages) => fill(p.footer, { org: author, label: d.reference, date: FR_DATE.format(at), page, pages }), 150);
   return doc.save({ useObjectStreams: false });
 }

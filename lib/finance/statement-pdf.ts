@@ -1,4 +1,5 @@
 import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { rtlRuns } from "../pdf/bidi";
 import { SOURCE_LABEL } from "../admin/booking-sources";
 import type { BookingSource } from "../generated/prisma/enums";
 import { bpsToPercent } from "../money";
@@ -84,12 +85,22 @@ export class Writer {
   page!: PDFPage;
   y = 0;
   private cache = new Map<string, string>();
+  private boldCache = new Map<string, string>();
+  /**
+   * `arabic`: the fonts of an Arabic document (lib/pdf/fonts.ts). The page is then laid out right to left: every
+   * text box is mirrored on the page's axis, a line starts at the right, and a line that mixes Arabic with numbers
+   * or Latin names is drawn run by run (lib/pdf/bidi.ts).
+   */
   constructor(
     readonly doc: PDFDocument,
     readonly font: PDFFont,
     readonly bold: PDFFont,
+    readonly arabic?: { font: PDFFont; bold: PDFFont },
   ) {
     this.newPage();
+  }
+  get rtl() {
+    return !!this.arabic;
   }
   newPage() {
     this.page = this.doc.addPage(A4);
@@ -100,19 +111,45 @@ export class Writer {
     if (this.y - h < M + 24) this.newPage();
   }
   safe(t: string, f: PDFFont = this.font) {
-    return pdfSafe(f, t, f === this.font ? this.cache : new Map());
+    return pdfSafe(f, t, f === this.font ? this.cache : f === this.bold ? this.boldCache : new Map());
+  }
+  /** What is drawn for a text, from the left: one piece, or the runs of a right-to-left line. */
+  private parts(t: string, f: PDFFont): { text: string; font: PDFFont }[] {
+    if (!this.arabic) return [{ text: this.safe(t, f), font: f }];
+    const ar = f === this.bold ? this.arabic.bold : this.arabic.font;
+    return rtlRuns(t.replace(/[\u2066-\u2069\u200e\u200f]/g, "")).map((r) => (r.rtl ? { text: r.text.replace(/[\u00a0\u202f]/g, " "), font: ar } : { text: this.safe(r.text, f), font: f }));
+  }
+  width(t: string, size: number, f: PDFFont = this.font): number {
+    return this.parts(t, f).reduce((sum, p) => sum + p.font.widthOfTextAtSize(p.text, size), 0);
   }
   fit(t: string, size: number, w: number, f: PDFFont = this.font): string {
-    let s = this.safe(t, f);
-    if (f.widthOfTextAtSize(s, size) <= w) return s;
-    while (s.length > 1 && f.widthOfTextAtSize(`${s}...`, size) > w) s = s.slice(0, -1);
+    let s = this.arabic ? t : this.safe(t, f);
+    if (this.width(s, size, f) <= w) return s;
+    while (s.length > 1 && this.width(`${s}...`, size, f) > w) s = s.slice(0, -1);
     return `${s.trimEnd()}...`;
+  }
+  /** Draws a text from `x` rightwards on a page (no mirroring); returns its width. */
+  draw(page: PDFPage, t: string, x: number, y: number, size: number, f: PDFFont, color: ReturnType<typeof rgb>): number {
+    let at = x;
+    for (const p of this.parts(t, f)) {
+      if (p.text) page.drawText(p.text, { x: at, y, size, font: p.font, color });
+      at += p.font.widthOfTextAtSize(p.text, size);
+    }
+    return at - x;
   }
   text(t: string, x: number, size = 9, opts: { bold?: boolean; color?: ReturnType<typeof rgb>; w?: number; align?: "right" } = {}) {
     const f = opts.bold ? this.bold : this.font;
-    const s = opts.w ? this.fit(t, size, opts.w, f) : this.safe(t, f);
-    const dx = opts.align === "right" && opts.w ? opts.w - f.widthOfTextAtSize(s, size) : 0;
-    this.page.drawText(s, { x: x + dx, y: this.y, size, font: f, color: opts.color ?? INK });
+    const s = opts.w ? this.fit(t, size, opts.w, f) : this.arabic ? t : this.safe(t, f);
+    const color = opts.color ?? INK;
+    if (!this.arabic) {
+      const dx = opts.align === "right" && opts.w ? opts.w - f.widthOfTextAtSize(s, size) : 0;
+      this.page.drawText(s, { x: x + dx, y: this.y, size, font: f, color });
+      return;
+    }
+    // The box [x, x + w] mirrored on the page's axis; a line starts at its right edge, "right" (the end) is its left.
+    const box = opts.w ?? M + W - x;
+    const left = 2 * M + W - x - box;
+    this.draw(this.page, s, opts.align === "right" ? left : left + box - this.width(s, size, f), this.y, size, f, color);
   }
   line(t: string, size = 9, opts: { bold?: boolean; color?: ReturnType<typeof rgb>; gap?: number } = {}) {
     this.ensure(size + 4);
@@ -124,15 +161,27 @@ export class Writer {
     const f = opts.bold ? this.bold : this.font;
     let cur = "";
     const lines: string[] = [];
-    for (const word of this.safe(t, f).split(/\s+/)) {
+    for (const word of (this.arabic ? t : this.safe(t, f)).split(/\s+/)) {
       const next = cur ? `${cur} ${word}` : word;
-      if (cur && f.widthOfTextAtSize(next, size) > W) {
+      if (cur && this.width(next, size, f) > W) {
         lines.push(cur);
         cur = word;
       } else cur = next;
     }
     if (cur) lines.push(cur);
     lines.forEach((l, i) => this.line(l, size, { ...opts, gap: i ? 2 : opts.gap }));
+  }
+  /** The foot of every page: one small grey line (cut at `max` characters), at the side the document starts from. */
+  footers(text: (page: number, pages: number) => string, max = 140) {
+    this.pages.forEach((p, i) => {
+      const raw = text(i + 1, this.pages.length);
+      if (!this.arabic) {
+        p.drawText(this.safe(raw).slice(0, max), { x: M, y: M - 10, size: 7, font: this.font, color: MUTED });
+        return;
+      }
+      const s = this.fit(raw, 7, W);
+      this.draw(p, s, M + W - this.width(s, 7), M - 10, 7, this.font, MUTED);
+    });
   }
   rule(color = LINE) {
     this.page.drawLine({ start: { x: M, y: this.y - 3 }, end: { x: M + W, y: this.y - 3 }, thickness: 0.5, color });

@@ -32,11 +32,12 @@ describe("documents' catalogs", () => {
     }
   });
 
-  it("e-mails are written in Arabic; Arabic PDFs fall back to French (no Arabic font in the PDFs)", () => {
+  it("e-mails and PDF labels are written in Arabic; each language has its own PDF labels", () => {
     for (const [k, v] of entries(docMessages("ar").mail)) if (!k.endsWith(".file")) expect(/[؀-ۿ]/.test(v), k).toBe(true);
-    expect(pdfLocale("ar")).toBe("fr");
+    for (const [k, v] of entries(pdfMessages("ar"))) expect(/[؀-ۿ]/.test(v), k).toBe(true);
+    expect(pdfLocale("ar")).toBe("ar");
     expect(pdfLocale("es")).toBe("es");
-    expect(pdfMessages("ar")).toBe(pdfMessages("fr"));
+    expect(pdfMonthLabel("2026-10", "ar")).toBe("أكتوبر 2026");
     expect(pdfMessages("en")).not.toBe(pdfMessages("fr"));
     // English and Spanish translate the PDF labels: only a few words are the same in both languages (« Photos », « Date »…).
     const fr = new Map(entries(pdfMessages("fr")));
@@ -59,7 +60,6 @@ describe("documents' catalogs", () => {
     expect(pdfMonthLabel("2026-10", "fr")).toBe("octobre 2026");
     expect(pdfMonthLabel("2026-10", "en")).toBe("October 2026");
     expect(pdfMonthLabel("2026-10", "es")).toBe("octubre de 2026");
-    expect(pdfMonthLabel("2026-10", "ar")).toBe("octobre 2026");
     expect(pdfPercent(6667, "en")).toBe("66.67%");
     expect(pdfPercent(5000, "es")).toBe("50 %");
   });
@@ -88,7 +88,7 @@ const assembly: AssemblyPdfInput = {
 const at = new Date("2027-03-16T10:00:00Z");
 
 describe("the syndic's PDFs in the recipient's language", () => {
-  it("convocation: French by default (with the proxy mention and its limit), English, Spanish; Arabic = French", async () => {
+  it("convocation: French by default (with the proxy mention and its limit), English, Spanish, Arabic", async () => {
     const fr = pdfText(await renderConvocationPdf({ ...assembly, addressee: { name: "Mme Alami", lots: ["A1", "A2"] } }, at));
     expect(fr).toContain("Convocation à l'assemblée générale ordinaire");
     expect(fr).toContain("Destinataire : Mme Alami (lots A1, A2)");
@@ -108,7 +108,11 @@ describe("the syndic's PDFs in the recipient's language", () => {
     const es = pdfText(await renderConvocationPdf(assembly, at, "es"));
     expect(es).toContain("Convocatoria a la junta general ordinaria");
     expect(es).toContain("Orden del día");
-    expect(pdfText(await renderConvocationPdf({ ...assembly, addressee: { name: "Mme Alami", lots: ["A1", "A2"] } }, at, "ar"))).toBe(fr);
+    // Arabic: Arabic labels in their own font; the names and dates typed in Latin letters are still there.
+    const ar = pdfText(await renderConvocationPdf({ ...assembly, addressee: { name: "Mme Alami", lots: ["A1", "A2"] } }, at, "ar"));
+    expect(ar).not.toMatch(/Convocation|Ordre du jour/);
+    expect(ar).toContain("Mme Alami");
+    expect(ar).toContain("A1, A2");
     // Without a limit given (older callers), no proxy mention.
     expect(pdfText(await renderConvocationPdf({ ...assembly, maxProxiesPerHolder: null }, at))).not.toMatch(/Pouvoir :/);
   });
@@ -151,7 +155,15 @@ describe("the syndic's PDFs in the recipient's language", () => {
     expect(en).toContain("31/01/2027");
     expect(en).toContain("2 450,50 MAD");
     expect(pdfText(await renderReminderPdf(d, at, "es"))).toContain("Total pendiente");
-    expect(pdfText(await renderReminderPdf(d, at, "ar"))).toBe(fr);
+    // Arabic: its own font for the Arabic text; names, dates and amounts stay readable left to right, as typed.
+    const arBytes = await renderReminderPdf(d, at, "ar");
+    const ar = pdfText(arBytes);
+    expect(ar).not.toMatch(/Relance|Total/);
+    expect(ar).toContain("Mr Smith");
+    expect(ar).toContain("31/01/2027");
+    expect(ar).toContain("2 450,50 MAD");
+    expect(Buffer.from(arBytes).toString("latin1")).toMatch(/\/FontName \/[A-Z]{6}\+Cairo|Cairo-(Regular|Bold)/);
+    expect(Buffer.from(await renderReminderPdf(d, at)).toString("latin1")).not.toContain("Cairo");
   });
 });
 

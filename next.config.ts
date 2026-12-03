@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
   // the node_modules it uses. Local `pnpm build && pnpm start` (and the e2e suite) keep the default output.
   ...(process.env.NEXT_OUTPUT === "standalone" && { output: "standalone" as const }),
   cacheComponents: true,
+  // The Arabic PDFs read their font from the disk (lib/pdf/fonts.ts): shipped with the standalone server too.
+  outputFileTracingIncludes: { "/*": ["./lib/pdf/fonts/*.ttf"] },
   ...(process.env.NODE_ENV !== "production" && { allowedDevOrigins: DEV_ORIGINS }),
   // `pnpm dev` only: Next's floating badge sits in the bottom-left corner, over the back-office's language switch and
   // the phone's bottom bar. Build and runtime errors still open their overlay.

@@ -10,10 +10,9 @@ import { fr } from "./fr";
  * in its portal (users.portalLocale), else the one the team typed for a copropriétaire (copro_owners.locale), else the
  * request's (resident_requests.locale), else French. E-mails to the team stay French.
  *
- * PDFs: pdf-lib's standard fonts (Helvetica, WinAnsi) cannot print Arabic nor shape it right to left, so an Arabic
- * recipient gets the French PDF (pdfLocale) with an Arabic e-mail; embedding an Arabic font with a shaping engine is
- * documented as future work (docs/architecture.md). Amounts stay « 1 234,50 MAD » and dates JJ/MM/AAAA in every
- * language (the project's formats).
+ * PDFs: French, English and Spanish are drawn with pdf-lib's standard fonts; Arabic with an embedded Arabic font,
+ * the page laid out right to left (lib/pdf/fonts.ts, lib/pdf/bidi.ts). Amounts stay « 1 234,50 MAD » and dates
+ * JJ/MM/AAAA in every language (the project's formats).
  */
 
 export const DOC_LOCALES = ["fr", "ar", "en", "es"] as const;
@@ -34,22 +33,23 @@ export function docLocale(...candidates: unknown[]): DocLocale {
   return "fr";
 }
 
-/** The language a PDF is printed in for a recipient: theirs, except Arabic → French (no Arabic font in the PDFs). */
-export function pdfLocale(locale: DocLocale): Exclude<DocLocale, "ar"> {
-  return locale === "ar" ? "fr" : locale;
+/** The language a PDF is printed in for a recipient: theirs (Arabic PDFs were French until an Arabic font was embedded). */
+export function pdfLocale(locale: DocLocale): DocLocale {
+  return isDocLocale(locale) ? locale : "fr";
 }
 
 export function docMessages(locale: DocLocale): DocMessages {
   return CATALOGS[locale] ?? CATALOGS.fr;
 }
 
-/** The PDF labels for a recipient's language (Arabic: the French ones). */
+/** The PDF labels for a recipient's language. */
 export function pdfMessages(locale: DocLocale): DocMessages["pdf"] {
   return CATALOGS[pdfLocale(locale)].pdf;
 }
 
-const BCP47: Record<Exclude<DocLocale, "ar">, string> = { fr: "fr-FR", en: "en-GB", es: "es-ES" };
-export const pdfLanguageTag = (locale: DocLocale) => BCP47[pdfLocale(locale)];
+// Arabic: Morocco's month names (« أكتوبر »), Latin digits like the rest of the document.
+const BCP47: Record<DocLocale, string> = { fr: "fr-FR", ar: "ar-MA-u-nu-latn", en: "en-GB", es: "es-ES" };
+export const pdfLanguageTag = (locale: DocLocale) => (pdfLocale(locale) === "ar" ? "ar-MA" : BCP47[pdfLocale(locale)]);
 
 /** « octobre 2026 », « October 2026 », « octubre de 2026 » (a PDF's month). */
 export function pdfMonthLabel(month: string, locale: DocLocale): string {

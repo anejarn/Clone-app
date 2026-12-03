@@ -287,7 +287,7 @@ Premier lot de la V2 (V2-2). Le partenaire (loueur de voitures, guide, chef, tra
 7. Avec Amine, **Conciergerie → Partenaires et services → Hammam des Jardins (démo)**, cadre **Espace partenaire** : les accès (dernière connexion, « Retirer l'accès »), **Inviter un accès** (e-mail : lien personnel valable 7 jours, à copier ou partager sur WhatsApp ; c'est le même parcours que les invitations d'Utilisateurs, mais avec le rôle partenaire), les invitations en cours (Renvoyer, Révoquer), et **Prestations réalisées et montants dus** par mois avec « **Marquer le mois payé** » (le partenaire voit alors « Payé le … »). Sur une demande réalisée, « Marquer payé au partenaire » fait la même chose pour une seule demande.
 8. Isolation : un partenaire n'ouvre ni /admin ni /proprietaire (« Page introuvable ») ; l'adresse d'une demande d'un autre partenaire affiche « Demande introuvable ». La double authentification est facultative (Espace partenaire → Sécurité), comme pour les propriétaires.
 
-Langues : les e-mails envoyés aux accès d'un partenaire (nouvelle demande, intervention confiée) et le PDF de son relevé suivent la langue qu'il a choisie dans son espace (français, anglais, espagnol ; en arabe l'e-mail est en arabe, le PDF reste en français).
+Langues : les e-mails envoyés aux accès d'un partenaire (nouvelle demande, intervention confiée) et le PDF de son relevé suivent la langue qu'il a choisie dans son espace (français, arabe, anglais, espagnol ; le PDF arabe se lit de droite à gauche).
 
 Limites de ce lot : le règlement des partenaires est seulement **marqué** payé (qui, quand) ; il n'y a pas de registre de virements aux partenaires ni d'écriture de décaissement au journal (le coût partenaire y est déjà depuis la réalisation). Le message WhatsApp / e-mail prérempli de la V1 contient toujours le téléphone du voyageur (envoi manuel par l'associé) ; seul l'espace partenaire le masque par défaut. Les e-mails aux partenaires sont en français.
 
@@ -313,7 +313,7 @@ Lot V2-5. Règles de calcul et paramètres à faire valider : `docs/SYNDIC.md`. 
 15. **Export comptable** — Budget → **Export comptable AAAA (CSV)** : appels (par lot, copropriétaire et clé), encaissements, factures de l'exercice ; s'ouvre dans Excel. C'est la comptabilité de la copropriété seulement (rien du journal de Sigma, et inversement).
 16. **Langues des documents** — onglet Copropriétaires → Modifier → **Langue des documents** (français, arabe, anglais, espagnol) : convocation, avis d'appel et relance partent dans cette langue (ou dans celle que le copropriétaire a choisie dans son espace). En arabe, l'e-mail est en arabe et le PDF reste en français.
 
-Limites de ce lot : pas de paiement en ligne des charges ; les PDF en arabe restent en français (police) ; la règle de prorata en cas de vente et la limite des pouvoirs sont des conventions à faire valider par un juriste ; **un compte = un rôle** : un copropriétaire qui est aussi propriétaire d'un logement géré (ou membre de l'équipe) utilise une autre adresse e-mail pour son espace copropriétaire.
+Limites de ce lot : pas de paiement en ligne des charges ; les textes arabes des PDF sont à faire relire par un arabophone ; la règle de prorata en cas de vente et la limite des pouvoirs sont des conventions à faire valider par un juriste ; **un compte = un rôle** : un copropriétaire qui est aussi propriétaire d'un logement géré (ou membre de l'équipe) utilise une autre adresse e-mail pour son espace copropriétaire.
 
 ### Tester les services aux résidents (V2)
 
