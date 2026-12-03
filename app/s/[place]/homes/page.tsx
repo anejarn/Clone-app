@@ -83,8 +83,8 @@ async function Results({ params, searchParams, locale }: PageProps<"/s/[place]/h
             .join(" · ")}
         </p>
         {n === 0 ? (
-          <div className="max-w-md py-12">
-            <p className="text-title-s font-semibold">{t.emptyTitle}</p>
+          <div className="max-w-md rounded-xl bg-sand p-8">
+            <p className="font-display text-title font-semibold">{t.emptyTitle}</p>
             <p className="mt-2 text-ink-muted">{result.place ? t.emptyInPlace : t.emptyElsewhere}</p>
           </div>
         ) : (
@@ -116,7 +116,7 @@ function Pagination({ segment, q, page, pageCount, label }: { segment: string; q
           key={p}
           href={href(p)}
           aria-current={p === page ? "page" : undefined}
-          className={cn("grid size-8 place-items-center rounded-full font-medium", p === page ? "bg-ink text-white" : "hover:bg-surface-3")}
+          className={cn("grid size-8 place-items-center rounded-full font-medium", p === page ? "bg-brand text-white" : "hover:bg-surface-3")}
         >
           {p}
         </Link>

@@ -75,7 +75,7 @@ export default async function Page() {
           {h.support}
         </p>
 
-        <nav aria-label={h.toc} className="mt-8 rounded-lg bg-surface-2 p-6">
+        <nav aria-label={h.toc} className="mt-8 rounded-xl bg-sand p-6 md:p-8">
           <ul className="grid gap-3 sm:grid-cols-2">
             {SECTIONS.map((id) => (
               <li key={id}>
@@ -159,7 +159,7 @@ export default async function Page() {
           <p>
             <Rich text={fill(h.owners.intro, { commission: OWNER_COMMISSION })} />
           </p>
-          <h3 id="gestion" className="scroll-mt-28 pt-2 text-title-s font-semibold">
+          <h3 id="gestion" className="scroll-mt-28 pt-2 font-display text-title font-semibold">
             {h.owners.managementTitle}
           </h3>
           <ul className="list-disc space-y-1 ps-6">
@@ -168,7 +168,7 @@ export default async function Page() {
             ))}
           </ul>
           <p>{h.owners.decoration}</p>
-          <h3 id="autorisation" className="scroll-mt-28 pt-2 text-title-s font-semibold">
+          <h3 id="autorisation" className="scroll-mt-28 pt-2 font-display text-title font-semibold">
             {h.owners.licenseTitle}
           </h3>
           <p>{h.owners.license}</p>
@@ -186,7 +186,7 @@ export default async function Page() {
 function Section({ id, h, children }: { id: SectionId; h: HelpMessages; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="mt-12 scroll-mt-28 space-y-3 text-body-l leading-6">
-      <h2 id={`${id}-title`} className="mb-4 text-title font-semibold">
+      <h2 id={`${id}-title`} className="mb-4 font-display text-title-l font-semibold text-brand-deep">
         {h.sections[id]}
       </h2>
       {children}

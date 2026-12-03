@@ -234,6 +234,18 @@ export const fr = {
       points: { a: "Logements gérés par notre équipe", b: "Services commandés en quelques clics", c: "Un guide d'accueil pour chaque séjour" },
       teaser: "À vivre pendant votre séjour",
     },
+    promise: {
+      eyebrow: "L'esprit Sigma",
+      title: "Un séjour sans souci, du premier message au départ",
+      lead: "Nous gérons nos logements nous-mêmes et nous sommes à Marrakech. Voici ce que cela change pour vous.",
+      items: {
+        a: { title: "Accueil en personne", text: "Un membre de l'équipe vous remet les clés, vous présente le logement et reste joignable pendant tout le séjour." },
+        b: { title: "Conciergerie 7 j/7", text: "Voiture à l'arrivée, chef à domicile, hammam, excursion dans l'Atlas : un message suffit, nous organisons." },
+        c: { title: "Logements vérifiés", text: "Chaque logement est inspecté avant votre arrivée : linge, ménage, équipements et Wi-Fi." },
+        d: { title: "Prix clairs, en dirhams", text: "Le prix affiché est le prix payé : pas de frais cachés, conditions d'annulation indiquées avant de réserver." },
+      },
+      cta: "Voir les logements",
+    },
     concierge: {
       title: "Bien plus qu'un logement",
       lead: "Réservez chez Sigma et composez votre séjour : chaque service se commande depuis votre guide d'accueil, sans appel ni recherche.",
@@ -352,6 +364,8 @@ export const fr = {
       pagination: "Pagination",
     },
     listing: {
+      duringStay: "Pendant votre séjour",
+      duringStayLead: "Voiture, transferts, chef à domicile, hammam, excursions : tout se commande depuis votre guide d'accueil, en quelques mots.",
       notFound: "Logement introuvable",
       breadcrumb: "Fil d'Ariane",
       homes: "Logements",

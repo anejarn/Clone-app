@@ -56,6 +56,9 @@ export default async function Page({ params }: PageProps<"/quartiers/[slug]">) {
     <GuestShell locale={locale}>
       <Header variant="compact" />
       <main className="gutter mx-auto max-w-[1180px] pb-24 pt-6" data-testid="neighbourhood-page">
+        <div className="relative -mx-6 overflow-hidden bg-sand px-6 py-10 md:mx-0 md:rounded-xl md:px-12 md:py-14">
+        <div aria-hidden className="sigma-pattern-ink pointer-events-none absolute -end-20 -top-20 size-96 rounded-full opacity-[0.18]" />
+        <div className="relative">
         <nav aria-label={t.breadcrumb} className="mb-3 text-caption text-ink-muted">
           <Link href="/homes" className="underline-offset-2 hover:underline">
             {m.pages.listing.homes}
@@ -73,8 +76,10 @@ export default async function Page({ params }: PageProps<"/quartiers/[slug]">) {
           <p className="text-body-l">{own?.intro || fill(t.intro, { place })}</p>
           {own?.body && paragraphs(own.body).map((p, i) => <p key={i}>{p}</p>)}
         </div>
+        </div>
+        </div>
         <section aria-labelledby="homes" className="mt-10">
-          <h2 id="homes" className="mb-4 text-title-s font-semibold">
+          <h2 id="homes" className="mb-5 font-display text-title font-semibold">
             {fill(t.homes, { place })}
           </h2>
           {cards.length === 0 ? (
@@ -86,13 +91,13 @@ export default async function Page({ params }: PageProps<"/quartiers/[slug]">) {
               ))}
             </div>
           )}
-          <Link href={searchHref(page.place.slug, {})} className="mt-6 inline-flex h-11 items-center rounded-sm border border-ink px-5 font-semibold">
+          <Link href={searchHref(page.place.slug, {})} className="mt-8 inline-flex h-12 items-center rounded-pill bg-brand px-7 font-semibold text-white shadow-e3 transition hover:bg-brand-strong">
             {fill(t.seeAll, { place })}
           </Link>
         </section>
         {others.length > 1 && (
           <section aria-labelledby="others" className="mt-12">
-            <h2 id="others" className="mb-3 text-title-s font-semibold">
+            <h2 id="others" className="mb-4 font-display text-title font-semibold">
               {t.others}
             </h2>
             <ul className="flex flex-wrap gap-2">
@@ -100,7 +105,7 @@ export default async function Page({ params }: PageProps<"/quartiers/[slug]">) {
                 .filter((n) => n.slug !== page.place.slug)
                 .map((n) => (
                   <li key={n.slug}>
-                    <Link href={`/quartiers/${n.slug}`} className="inline-flex h-9 items-center rounded-pill border border-line px-4 hover:border-ink">
+                    <Link href={`/quartiers/${n.slug}`} className="inline-flex h-10 items-center rounded-pill bg-sand px-4 font-medium transition-colors hover:bg-sand-deep">
                       {placeName(n, locale)}
                     </Link>
                   </li>

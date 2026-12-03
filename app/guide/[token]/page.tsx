@@ -104,8 +104,8 @@ const REQUEST_BADGE: Record<ServiceRequestStatus, string> = {
 
 function Section({ id, icon: Icon, title, children }: { id: string; icon: LucideIcon; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 rounded-lg border border-line bg-white p-5 shadow-e1 md:p-6">
-      <h2 id={`${id}-title`} className="mb-4 flex items-center gap-2.5 text-title font-semibold">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 rounded-xl border border-line-soft bg-white p-5 shadow-card md:p-6">
+      <h2 id={`${id}-title`} className="mb-4 flex items-center gap-2.5 font-display text-title font-semibold">
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-tint text-brand">
           <Icon className="size-5" aria-hidden="true" />
         </span>
@@ -168,10 +168,12 @@ function GuideView({ guide: g, token, preselect }: { guide: GuestGuide; token: s
   for (const r of g.recommendations) byCategory.set(r.category, [...(byCategory.get(r.category) ?? []), r]);
 
   return (
-    <div lang={g.locale} dir={g.dir} className={`min-h-dvh bg-surface-2 ${hasContactBar ? "pb-28" : "pb-10"}`} data-testid="guest-guide" data-state={g.access.state}>
+    <div lang={g.locale} dir={g.dir} className={`min-h-dvh bg-sand ${hasContactBar ? "pb-28" : "pb-10"}`} data-testid="guest-guide" data-state={g.access.state}>
       <DocumentLang lang={g.locale} dir={g.dir} />
-      <header className="bg-brand text-white">
-        <div className="mx-auto max-w-[680px] px-4 pb-8 pt-4 md:px-6">
+      <header className="relative overflow-hidden bg-brand-deep text-white">
+        <div aria-hidden className="sigma-pattern pointer-events-none absolute inset-0 opacity-[0.09]" />
+        <div aria-hidden className="pointer-events-none absolute -end-24 -top-24 size-80 rounded-full bg-gold/30 blur-3xl" />
+        <div className="relative mx-auto max-w-[680px] px-4 pb-8 pt-4 md:px-6">
           <div className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-1.5">
               <LogoMark className="size-7 text-white" />
@@ -179,11 +181,11 @@ function GuideView({ guide: g, token, preselect }: { guide: GuestGuide; token: s
             </span>
             <LanguageSwitcher locale={g.locale} token={token} m={m} />
           </div>
-          <p className="mt-8 text-body-l text-white/85">{m.meta.title}</p>
+          <p className="mt-8 text-caption font-semibold uppercase tracking-[0.14em] text-gold">{m.meta.title}</p>
           <h1 className="mt-1 font-display text-display md:text-[40px] md:leading-[46px] font-semibold">{g.guestFirstName ? fill(m.welcomeName, { name: g.guestFirstName }) : m.welcome}</h1>
           <p className="mt-2 text-title-s font-medium">{g.listing.title}</p>
           <p className="text-white/85">{g.listing.placeName}, {g.listing.city}</p>
-          <div className="mt-5 grid gap-2 rounded-md bg-white/10 p-3 sm:grid-cols-3">
+          <div className="mt-5 grid gap-2 rounded-lg bg-white/10 p-4 ring-1 ring-white/15 sm:grid-cols-3">
             <p className="flex items-center gap-2 sm:col-span-3">
               <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
               <span data-testid="guide-dates">{fill(m.stayDates, { from: g.stay.checkIn, to: g.stay.checkOut })}</span>

@@ -226,6 +226,18 @@ export const de: SiteMessages = {
       points: { a: "Unterkünfte, betreut von unserem Team", b: "Services mit wenigen Klicks bestellt", c: "Ein Willkommensguide für jeden Aufenthalt" },
       teaser: "Für Ihren Aufenthalt",
     },
+    promise: {
+      eyebrow: "Die Sigma-Art",
+      title: "Ein sorgenfreier Aufenthalt, von der ersten Nachricht bis zur Abreise",
+      lead: "Wir betreuen unsere Unterkünfte selbst und sind in Marrakesch. Das bedeutet es für Sie.",
+      items: {
+        a: { title: "Persönlicher Empfang", text: "Ein Teammitglied übergibt Ihnen die Schlüssel, zeigt Ihnen die Unterkunft und bleibt während des gesamten Aufenthalts erreichbar." },
+        b: { title: "Concierge an 7 Tagen", text: "Auto bei Ankunft, Koch im Haus, Hammam, Ausflug in den Atlas: eine Nachricht genügt, wir organisieren es." },
+        c: { title: "Geprüfte Unterkünfte", text: "Jede Unterkunft wird vor Ihrer Ankunft geprüft: Wäsche, Reinigung, Ausstattung und WLAN." },
+        d: { title: "Klare Preise, in Dirham", text: "Der angezeigte Preis ist der gezahlte Preis: keine versteckten Gebühren, Stornobedingungen vor der Buchung genannt." },
+      },
+      cta: "Unterkünfte ansehen",
+    },
     concierge: {
       title: "Viel mehr als eine Unterkunft",
       lead: "Buchen Sie bei Sigma und gestalten Sie Ihren Aufenthalt: Jeden Service bestellen Sie über Ihren Willkommensguide, ohne Anrufe und ohne Suche.",
@@ -344,6 +356,8 @@ export const de: SiteMessages = {
       pagination: "Seitennavigation",
     },
     listing: {
+      duringStay: "Während Ihres Aufenthalts",
+      duringStayLead: "Auto, Transfers, Koch im Haus, Hammam, Ausflüge: alles bestellen Sie aus Ihrem Willkommensguide, mit wenigen Worten.",
       notFound: "Unterkunft nicht gefunden",
       breadcrumb: "Brotkrumennavigation",
       homes: "Unterkünfte",

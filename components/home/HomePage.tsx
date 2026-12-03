@@ -12,6 +12,7 @@ import { CarouselSection } from "./CarouselSection";
 import { ConciergeShowcase } from "./ConciergeShowcase";
 import { Hero } from "./Hero";
 import { InspirationGrid } from "./InspirationGrid";
+import { Promise as SigmaPromise } from "./Promise";
 import { DestinationTile, ServiceTile } from "./Tiles";
 
 /** The home page and its category tabs, in the address's language (/fr, /es/homes, /ar/services…). */
@@ -42,6 +43,7 @@ export async function HomePage({ category }: { category: HomeCategory }) {
             {showcase && i === showcaseAfter && <ConciergeShowcase services={catalogue} t={m.pages.concierge} locale={locale} more={category === "all"} />}
           </Fragment>
         ))}
+        {category === "all" && <SigmaPromise t={m.pages.promise} />}
       </main>
       <InspirationGrid tabs={inspiration(locale)} />
       <Footer />

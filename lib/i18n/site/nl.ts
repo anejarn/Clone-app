@@ -226,6 +226,18 @@ export const nl: SiteMessages = {
       points: { a: "Verblijven beheerd door ons team", b: "Diensten besteld in een paar klikken", c: "Een welkomstgids bij elk verblijf" },
       teaser: "Om te beleven tijdens je verblijf",
     },
+    promise: {
+      eyebrow: "De Sigma-aanpak",
+      title: "Een zorgeloos verblijf, van het eerste bericht tot het vertrek",
+      lead: "Wij beheren onze verblijven zelf en zijn in Marrakech. Dit betekent het voor u.",
+      items: {
+        a: { title: "Persoonlijk ontvangen", text: "Een teamlid overhandigt de sleutels, laat het verblijf zien en blijft bereikbaar tijdens uw hele verblijf." },
+        b: { title: "Conciërge 7 dagen per week", text: "Een auto bij aankomst, een chef aan huis, een hammam, een dag in de Atlas: één bericht volstaat, wij regelen het." },
+        c: { title: "Gecontroleerde verblijven", text: "Elk verblijf wordt vóór uw aankomst gecontroleerd: linnengoed, schoonmaak, voorzieningen en wifi." },
+        d: { title: "Duidelijke prijzen, in dirham", text: "De getoonde prijs is de betaalde prijs: geen verborgen kosten, annuleringsvoorwaarden vermeld vóór het boeken." },
+      },
+      cta: "Bekijk de verblijven",
+    },
     concierge: {
       title: "Veel meer dan een verblijf",
       lead: "Boek bij Sigma en stel je verblijf samen: elke dienst bestel je vanuit je welkomstgids, zonder bellen of zoeken.",
@@ -344,6 +356,8 @@ export const nl: SiteMessages = {
       pagination: "Paginering",
     },
     listing: {
+      duringStay: "Tijdens uw verblijf",
+      duringStayLead: "Auto, transfers, chef aan huis, hammam, excursies: alles bestelt u vanuit uw welkomstgids, in een paar woorden.",
       notFound: "Verblijf niet gevonden",
       breadcrumb: "Kruimelpad",
       homes: "Verblijven",

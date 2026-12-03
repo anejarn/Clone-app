@@ -11,6 +11,8 @@ import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { NeighbourhoodMap } from "@/components/listing/NeighbourhoodMap";
 import { PhotoGallery } from "@/components/listing/PhotoGallery";
 import { SaveButton } from "@/components/listing/SaveButton";
+import { SERVICE_ICON, servicePrice } from "@/components/home/ConciergeShowcase";
+import { getPublicServices } from "@/lib/data/repo";
 import { StayPlanner } from "@/components/listing/StayPlanner";
 import { indicativeRates } from "@/lib/i18n/currency";
 import { fill, guestDate, guestRating, guestTime, plural } from "@/lib/i18n/format";
@@ -71,7 +73,7 @@ export async function generateMetadata({ params }: PageProps<"/logements/[id]">)
 export default async function Page({ params, searchParams }: PageProps<"/logements/[id]">) {
   await connection();
   const [{ id }, raw, locale] = await Promise.all([params, searchParams, guestLocale()]);
-  const l = await load(id);
+  const [l, catalogue] = await Promise.all([load(id), getPublicServices(locale)]);
   if (!l) notFound();
   const q = parseSearchQuery(raw);
   const m = siteMessages(locale);
@@ -200,6 +202,34 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
                   </div>
                 ))}
               </div>
+            </section>
+          )}
+
+          {catalogue.length > 0 && (
+            <section aria-labelledby="during-stay" data-testid="listing-services">
+              <h2 id="during-stay" className="mb-2 font-display text-title font-semibold">
+                {t.duringStay}
+              </h2>
+              <p className="mb-5 text-ink-muted">{t.duringStayLead}</p>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {catalogue.slice(0, 4).map((s) => {
+                  const Icon = SERVICE_ICON[s.category];
+                  return (
+                    <li key={s.id} className="flex items-center gap-4 rounded-lg border border-line-soft bg-white p-4 shadow-e1">
+                      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-terracotta-tint text-terracotta">
+                        <Icon className="size-5" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{s.title}</p>
+                        <p className="text-caption text-ink-muted">{servicePrice(s, m.pages.concierge, locale)}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <Link href="/services" className="mt-4 inline-block font-semibold text-brand-deep underline underline-offset-4">
+                {m.pages.concierge.all}
+              </Link>
             </section>
           )}
 

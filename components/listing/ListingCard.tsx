@@ -25,9 +25,9 @@ export function ListingCard({
   const titleId = `title_${card.id}`;
   const grid = variant === "grid";
   return (
-    <div role="group" aria-labelledby={titleId} data-testid="card-container" className="relative">
+    <div role="group" aria-labelledby={titleId} data-testid="card-container" className="group relative">
       <Link href={card.href} aria-labelledby={titleId} className="absolute inset-0 z-[1] rounded-lg" />
-      <div className={cn("relative overflow-hidden rounded-lg bg-line-soft", grid ? "aspect-[20/19]" : "aspect-[1/0.95]")}>
+      <div className={cn("relative overflow-hidden rounded-lg bg-line-soft transition-shadow duration-300 ease-standard group-hover:shadow-card", grid ? "aspect-[20/19]" : "aspect-[1/0.95]")}>
         <ImageCarousel
           photos={card.photos}
           href={card.href}

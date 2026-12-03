@@ -226,6 +226,18 @@ export const it: SiteMessages = {
       points: { a: "Alloggi gestiti dal nostro team", b: "Servizi ordinati in pochi clic", c: "Una guida di benvenuto per ogni soggiorno" },
       teaser: "Da vivere durante il soggiorno",
     },
+    promise: {
+      eyebrow: "Lo spirito Sigma",
+      title: "Un soggiorno senza pensieri, dal primo messaggio alla partenza",
+      lead: "Gestiamo noi stessi i nostri alloggi e siamo a Marrakech. Ecco cosa cambia per voi.",
+      items: {
+        a: { title: "Accoglienza di persona", text: "Un membro del team vi consegna le chiavi, vi presenta l'alloggio e resta raggiungibile per tutto il soggiorno." },
+        b: { title: "Concierge 7 giorni su 7", text: "Auto all'arrivo, chef a domicilio, hammam, escursione nell'Atlante: basta un messaggio, organizziamo noi." },
+        c: { title: "Alloggi verificati", text: "Ogni alloggio è ispezionato prima del vostro arrivo: biancheria, pulizie, dotazioni e Wi-Fi." },
+        d: { title: "Prezzi chiari, in dirham", text: "Il prezzo indicato è il prezzo pagato: nessun costo nascosto, condizioni di cancellazione indicate prima di prenotare." },
+      },
+      cta: "Vedi gli alloggi",
+    },
     concierge: {
       title: "Molto più di un alloggio",
       lead: "Prenota con Sigma e componi il tuo soggiorno: ogni servizio si ordina dalla guida di benvenuto, senza telefonate né ricerche.",
@@ -344,6 +356,8 @@ export const it: SiteMessages = {
       pagination: "Paginazione",
     },
     listing: {
+      duringStay: "Durante il soggiorno",
+      duringStayLead: "Auto, trasferimenti, chef a domicilio, hammam, escursioni: tutto si ordina dalla guida di benvenuto, in poche parole.",
       notFound: "Alloggio non trovato",
       breadcrumb: "Percorso di navigazione",
       homes: "Alloggi",

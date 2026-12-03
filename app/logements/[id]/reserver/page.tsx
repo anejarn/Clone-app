@@ -131,10 +131,10 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
         <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_340px]">
           <div>
             {problem || !quote || !parsed.success ? (
-              <div role="alert" className="rounded-lg border border-error/40 bg-surface-2 p-5">
+              <div role="alert" className="rounded-xl border border-error/40 bg-sand p-6">
                 <p className="font-semibold">{t.cannotSend}</p>
                 <p className="mt-1 text-ink-muted">{problem}</p>
-                <Link href={back} className="mt-4 inline-flex h-11 items-center rounded-sm border border-ink px-5 font-semibold">
+                <Link href={back} className="mt-4 inline-flex h-11 items-center rounded-pill border border-ink px-5 font-semibold">
                   {t.otherDates}
                 </Link>
               </div>
@@ -142,14 +142,14 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
               <Request l={l} quote={quote} input={parsed.data} locale={locale} m={m} promo={promo} promoProblem={promoProblem} promoRaw={promoRaw} sp={sp} promoAction={await guestHref(`/logements/${encodeURIComponent(id)}/reserver`)} payment={payment} />
             )}
           </div>
-          <aside className="h-fit overflow-hidden rounded-lg border border-line">
+          <aside className="h-fit overflow-hidden rounded-xl border border-line-soft bg-white shadow-card md:sticky md:top-28">
             {l.photos[0] && (
               <div className="relative aspect-[4/3] bg-line-soft">
                 <Image src={l.photos[0].url} alt="" fill sizes="340px" className="object-cover" />
               </div>
             )}
-            <div className="p-4">
-              <p className="font-semibold">{title}</p>
+            <div className="p-5">
+              <p className="font-display text-title-s font-semibold">{title}</p>
               <p className="text-caption text-ink-muted">{fill(t.place, { place: placeName(l.place, locale) })}</p>
             </div>
           </aside>
@@ -218,7 +218,7 @@ function Request({
   return (
     <div className="space-y-8">
       <section aria-labelledby="trip">
-        <h2 id="trip" className="mb-3 text-title-s font-semibold">
+        <h2 id="trip" className="mb-3 font-display text-title font-semibold">
           {t.yourStay}
         </h2>
         <dl className="grid grid-cols-2 gap-4">
@@ -233,7 +233,7 @@ function Request({
         </dl>
       </section>
       <section aria-labelledby="price">
-        <h2 id="price" className="mb-3 text-title-s font-semibold">
+        <h2 id="price" className="mb-3 font-display text-title font-semibold">
           {t.priceDetail}
         </h2>
         <dl className="space-y-2" data-testid="request-breakdown">
@@ -282,7 +282,7 @@ function Request({
         )}
       </form>
       <section aria-labelledby="terms" className="space-y-2 text-ink-muted">
-        <h2 id="terms" className="text-title-s font-semibold text-ink">
+        <h2 id="terms" className="font-display text-title font-semibold text-ink">
           {t.before}
         </h2>
         {payment ? (
@@ -299,7 +299,7 @@ function Request({
       </section>
       {payment && (
         <section aria-labelledby="payment" className="space-y-1" data-testid="payment-step">
-          <h2 id="payment" className="text-title-s font-semibold">
+          <h2 id="payment" className="font-display text-title font-semibold">
             {pt.stepTitle}
           </h2>
           {payment.plan.mode === "DEPOSIT" ? (

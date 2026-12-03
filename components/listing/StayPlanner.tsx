@@ -133,8 +133,8 @@ export function StayPlanner(p: StayPlannerProps) {
         <p className="mt-4 text-caption text-ink-muted">{x.legend}</p>
       </div>
 
-      <aside aria-labelledby="booking-card-title" className="h-fit rounded-lg border border-line p-6 shadow-e1 lg:sticky lg:top-28" data-testid="booking-card">
-        <h3 id="booking-card-title" className="text-title-s font-semibold">
+      <aside aria-labelledby="booking-card-title" className="h-fit rounded-xl border border-line-soft bg-white p-6 shadow-card lg:sticky lg:top-28" data-testid="booking-card">
+        <h3 id="booking-card-title" className="font-display text-title font-semibold">
           {summary ? (
             <>
               {price(summary.totalCents)} <span className="text-body font-normal text-ink-muted">{fill(x.totalFor, { nights: nightsText(summary.nights) })}</span>
@@ -206,12 +206,12 @@ export function StayPlanner(p: StayPlannerProps) {
         {request ? (
           <Link
             href={request}
-            className="mt-6 flex h-12 w-full items-center justify-center rounded-sm bg-brand font-semibold text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-deep"
+            className="mt-6 flex h-12 w-full items-center justify-center rounded-pill bg-brand font-semibold text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-deep"
           >
             {x.request}
           </Link>
         ) : (
-          <button type="button" disabled className="mt-6 h-12 w-full cursor-not-allowed rounded-sm bg-brand/40 font-semibold text-white">
+          <button type="button" disabled className="mt-6 h-12 w-full cursor-not-allowed rounded-pill bg-brand/40 font-semibold text-white">
             {x.request}
           </button>
         )}
