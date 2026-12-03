@@ -34,10 +34,11 @@ const STEP_ICONS = [CalendarCheck, BookOpenCheck, ConciergeBell];
 export function ConciergeShowcase({ services, t, locale, more = true }: { services: PublicService[]; t: Texts; locale: GuestLocale; more?: boolean }) {
   if (services.length === 0) return null;
   return (
-    <section aria-labelledby="concierge-showcase" className="my-10 overflow-hidden rounded-lg bg-brand-tint md:my-14" data-testid="concierge-showcase">
-      <div className="px-5 py-8 md:px-10 md:py-12">
+    <section aria-labelledby="concierge-showcase" className="relative my-12 overflow-hidden rounded-xl bg-sand md:my-16" data-testid="concierge-showcase">
+      <div aria-hidden className="sigma-pattern-ink pointer-events-none absolute -end-20 -top-20 size-96 rounded-full opacity-[0.18]" />
+      <div className="relative px-6 py-10 md:px-12 md:py-14">
         <div className="max-w-[720px]">
-          <h2 id="concierge-showcase" className="text-title-l font-semibold text-brand-deep md:text-display">
+          <h2 id="concierge-showcase" className="font-display text-title-l font-semibold text-brand-deep md:text-[40px] md:leading-[46px]">
             {t.title}
           </h2>
           <p className="mt-3 text-body-l leading-6 text-ink">{t.lead}</p>
@@ -47,12 +48,12 @@ export function ConciergeShowcase({ services, t, locale, more = true }: { servic
           {services.slice(0, 6).map((s) => {
             const Icon = SERVICE_ICON[s.category];
             return (
-              <li key={s.id} className="flex gap-4 rounded-md bg-white p-4 shadow-e1 transition-shadow duration-300 ease-standard hover:shadow-e3" data-testid="showcase-service">
+              <li key={s.id} className="flex gap-4 rounded-lg bg-white p-5 shadow-e1 transition duration-300 ease-standard hover:-translate-y-0.5 hover:shadow-card" data-testid="showcase-service">
                 <span className="grid size-12 shrink-0 place-items-center rounded-md bg-brand text-white">
                   <Icon className="size-6" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-micro font-semibold uppercase tracking-wide text-brand">{t.category[s.category]}</p>
+                  <p className="text-micro font-semibold uppercase tracking-wide text-terracotta">{t.category[s.category]}</p>
                   <h3 className="mt-0.5 font-semibold leading-5">{s.title}</h3>
                   {s.description && <p className="mt-1 line-clamp-2 text-caption text-ink-muted">{s.description}</p>}
                   <p className="mt-2 text-caption font-semibold text-brand-deep">{servicePrice(s, t, locale)}</p>
@@ -62,7 +63,7 @@ export function ConciergeShowcase({ services, t, locale, more = true }: { servic
           })}
         </ul>
 
-        <h3 className="mt-10 text-title-s font-semibold text-brand-deep">{t.how}</h3>
+        <h3 className="mt-12 font-display text-title font-semibold text-brand-deep">{t.how}</h3>
         <ol className="mt-4 grid gap-5 md:grid-cols-3">
           {[t.steps.a, t.steps.b, t.steps.c].map((step, i) => {
             const Icon = STEP_ICONS[i] ?? ConciergeBell;
@@ -83,7 +84,7 @@ export function ConciergeShowcase({ services, t, locale, more = true }: { servic
         </ol>
 
         <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <Link href="/homes" className="inline-flex h-12 items-center gap-2 rounded-sm bg-brand px-6 font-semibold text-white transition-colors hover:bg-brand-strong">
+          <Link href="/homes" className="inline-flex h-12 items-center gap-2 rounded-pill bg-brand px-7 font-semibold text-white shadow-e3 transition hover:-translate-y-0.5 hover:bg-brand-strong">
             {t.cta}
             <ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" />
           </Link>

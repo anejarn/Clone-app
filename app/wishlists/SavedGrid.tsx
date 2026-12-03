@@ -1,5 +1,6 @@
 "use client";
 
+import { Heart } from "lucide-react";
 import { useEffect, useState } from "react";
 import { LocaleLink as Link, useSiteI18n } from "@/components/i18n/SiteI18n";
 import { ListingCard } from "@/components/listing/ListingCard";
@@ -26,10 +27,13 @@ export function SavedGrid() {
   if (!cards) return <p className="text-ink-muted">{w.loading}</p>;
   if (cards.cards.length === 0) {
     return (
-      <div className="max-w-md">
-        <p className="text-title-s font-semibold">{w.emptyTitle}</p>
+      <div className="max-w-md rounded-xl bg-sand p-8">
+        <span aria-hidden className="mb-5 grid size-14 place-items-center rounded-full bg-white text-terracotta shadow-e1">
+          <Heart className="size-6" />
+        </span>
+        <p className="font-display text-title font-semibold">{w.emptyTitle}</p>
         <p className="mt-2 text-ink-muted">{w.emptyBody}</p>
-        <Link href="/homes" className="mt-6 inline-flex h-12 items-center rounded-sm bg-ink px-6 font-semibold text-white">
+        <Link href="/homes" className="mt-6 inline-flex h-12 items-center rounded-pill bg-brand px-7 font-semibold text-white shadow-e3 transition hover:bg-brand-strong">
           {w.seeHomes}
         </Link>
       </div>

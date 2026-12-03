@@ -49,9 +49,9 @@ export function CarouselSection({
   };
 
   return (
-    <section aria-label={title} aria-roledescription="carousel" className="mb-10">
+    <section aria-label={title} aria-roledescription="carousel" className="mb-12">
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 className="text-title font-semibold tracking-[-0.2px] max-md:text-title-s">
+        <h2 className="font-display text-title font-semibold tracking-[-0.01em] max-md:text-title-s">
           {href ? (
             <Link href={href} className="hover:underline">
               {title}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { Check, Star } from "lucide-react";
 import { cache, type ReactNode } from "react";
 import { GuestShell } from "@/components/i18n/GuestShell";
 import { LocaleLink as Link } from "@/components/i18n/SiteI18n";
@@ -129,10 +130,10 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
         </nav>
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-display font-semibold" data-testid="listing-title" lang={x.title.locale} dir={LOCALE_INFO[x.title.locale].dir}>
+            <h1 className="font-display text-title-l font-semibold md:text-[40px] md:leading-[46px]" data-testid="listing-title" lang={x.title.locale} dir={LOCALE_INFO[x.title.locale].dir}>
               {x.title.text}
             </h1>
-            <p className="mt-1 text-ink-muted">
+            <p className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-2 text-ink-muted">
               {fill(t.subtitle, { type, place })} ·{" "}
               {hasRating ? (
                 <>
@@ -142,17 +143,17 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
               ) : (
                 t.ratingSoon
               )}
-              {l.isGuestFavorite && <span className="ms-2 rounded-full bg-brand-tint px-2.5 py-0.5 text-caption font-semibold text-brand-deep">{m.pages.card.featured}</span>}
+              {l.isGuestFavorite && <span className="ms-2 inline-flex items-center gap-1 rounded-full bg-terracotta-tint px-3 py-1 text-caption font-semibold text-terracotta">{m.pages.card.featured}</span>}
             </p>
           </div>
-          <div className="relative size-14 shrink-0 rounded-full bg-surface-2">
+          <div className="relative size-14 shrink-0 rounded-full bg-surface-2 shadow-e1">
             <SaveButton id={l.id} label={x.title.text} />
           </div>
         </div>
 
         <PhotoGallery photos={l.photos} title={x.title.text} />
 
-        <div className="mt-10 max-w-[760px] space-y-10">
+        <div className="mt-10 max-w-[760px] space-y-12 [&>section+section]:border-t [&>section+section]:border-line-soft [&>section+section]:pt-12">
           <section aria-labelledby="facts">
             <h2 id="facts" className="sr-only">
               {t.facts}
@@ -166,7 +167,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
           </section>
 
           <section aria-labelledby="about">
-            <h2 id="about" className="mb-3 text-title-s font-semibold">
+            <h2 id="about" className="mb-4 font-display text-title font-semibold">
               {t.about}
             </h2>
             <p className="whitespace-pre-line leading-relaxed" data-testid="listing-description" lang={x.description.locale} dir={LOCALE_INFO[x.description.locale].dir}>
@@ -181,17 +182,17 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
 
           {l.amenities.length > 0 && (
             <section aria-labelledby="amenities">
-              <h2 id="amenities" className="mb-4 text-title-s font-semibold">
+              <h2 id="amenities" className="mb-5 font-display text-title font-semibold">
                 {t.amenities}
               </h2>
               <div className="grid gap-6 sm:grid-cols-2">
                 {[...groups].map(([group, items]) => (
                   <div key={group}>
                     <h3 className="mb-2 font-semibold">{groupLabels[group] ?? group}</h3>
-                    <ul className="space-y-1.5">
+                    <ul className="space-y-2.5">
                       {items.map((a) => (
                         <li key={a.id} className="flex items-center gap-2">
-                          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-brand" />
+                          <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-tint text-brand"><Check className="size-3.5" strokeWidth={2.5} /></span>
                           {locale === "fr" ? a.label : (amenityLabels[a.id] ?? a.label)}
                         </li>
                       ))}
@@ -203,7 +204,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
           )}
 
           <section aria-labelledby="rules">
-            <h2 id="rules" className="mb-3 text-title-s font-semibold">
+            <h2 id="rules" className="mb-4 font-display text-title font-semibold">
               {t.rules}
             </h2>
             <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
@@ -226,7 +227,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
           </section>
 
           <section aria-labelledby="where">
-            <h2 id="where" className="mb-3 text-title-s font-semibold">
+            <h2 id="where" className="mb-4 font-display text-title font-semibold">
               {fill(t.neighbourhood, { place })}
             </h2>
             {tagline && <p className="mb-4 text-ink-muted">{tagline}</p>}
@@ -239,8 +240,8 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
           <Reviews l={l} hasRating={hasRating} locale={locale} t={t} />
         </div>
 
-        <section aria-labelledby="availability" className="mt-12 border-t border-line pt-10" id="disponibilites">
-          <h2 id="availability" className="mb-4 text-title-s font-semibold">
+        <section aria-labelledby="availability" className="mt-14 rounded-xl bg-sand p-5 md:p-8" id="disponibilites">
+          <h2 id="availability" className="mb-5 font-display text-title font-semibold">
             {t.availability}
           </h2>
           <StayPlanner
@@ -266,8 +267,8 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
 
 function Fact({ value, label }: { value: number; label: string }) {
   return (
-    <li className="rounded-lg border border-line px-4 py-3">
-      <span className="block text-title-s font-semibold text-brand-deep">{value}</span>
+    <li className="rounded-lg bg-sand px-4 py-4">
+      <span className="block font-display text-title-l font-semibold text-brand-deep">{value}</span>
       <span className="text-caption text-ink-muted">{label}</span>
     </li>
   );
@@ -285,19 +286,25 @@ function Term({ label, children }: { label: string; children: ReactNode }) {
 function Reviews({ l, hasRating, locale, t }: { l: ListingPage; hasRating: boolean; locale: GuestLocale; t: SiteMessages["pages"]["listing"] }) {
   return (
     <section aria-labelledby="reviews" data-testid="listing-reviews">
-      <h2 id="reviews" className="mb-4 text-title-s font-semibold">
+      <h2 id="reviews" className="mb-5 font-display text-title font-semibold">
         {hasRating ? fill(t.reviewsWithRating, { rating: guestRating(l.ratingAvg!, locale) }) : t.reviews}
       </h2>
       {l.reviews.length === 0 ? (
         <p className="text-ink-muted">{t.noReviews}</p>
       ) : (
-        <ul className="grid gap-6 sm:grid-cols-2">
+        <ul className="grid gap-4 sm:grid-cols-2">
           {l.reviews.map((r) => (
-            <li key={r.id} className="rounded-lg bg-surface-2 p-4">
-              <p className="font-semibold">
-                {r.author?.name.split(" ")[0] ?? t.reviewer} <span className="font-normal text-ink-muted">· {guestDate(r.createdAt, locale)}</span>
-              </p>
-              <p className="text-caption text-brand-deep">
+            <li key={r.id} className="rounded-lg border border-line-soft bg-white p-5 shadow-e1">
+              <div className="flex items-center gap-3">
+                <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-body-l font-semibold text-white">
+                  {(r.author?.name ?? t.reviewer).charAt(0).toUpperCase()}
+                </span>
+                <p className="font-semibold">
+                  {r.author?.name.split(" ")[0] ?? t.reviewer} <span className="font-normal text-ink-muted">· {guestDate(r.createdAt, locale)}</span>
+                </p>
+              </div>
+              <p className="mt-3 flex items-center gap-1 text-caption font-semibold text-brand-deep">
+                <Star aria-hidden className="size-3.5 fill-gold text-gold" />
                 <span className="sr-only">{t.reviewRatingLabel}</span>
                 {r.rating} / 5
               </p>

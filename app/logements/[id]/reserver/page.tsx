@@ -127,7 +127,7 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
         <Link href={back} className="text-caption font-semibold underline underline-offset-2">
           {t.back}
         </Link>
-        <h1 className="mb-8 mt-3 text-display font-semibold">{t.title}</h1>
+        <h1 className="mb-8 mt-3 font-display text-display md:text-[40px] md:leading-[46px] font-semibold">{t.title}</h1>
         <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_340px]">
           <div>
             {problem || !quote || !parsed.success ? (

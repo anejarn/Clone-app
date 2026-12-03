@@ -65,7 +65,7 @@ export default async function Page({ params }: PageProps<"/quartiers/[slug]">) {
           </span>
           <span>{place}</span>
         </nav>
-        <h1 className="text-display font-semibold" data-testid="neighbourhood-title">
+        <h1 className="font-display text-display md:text-[40px] md:leading-[46px] font-semibold" data-testid="neighbourhood-title">
           {fill(t.heading, { place })}
         </h1>
         <p className="mt-1 text-ink-muted">{placeTagline(page.place, locale)}</p>

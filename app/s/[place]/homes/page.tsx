@@ -71,7 +71,7 @@ async function Results({ params, searchParams, locale }: PageProps<"/s/[place]/h
         }}
       />
       <main className="gutter mx-auto max-w-[1760px] pb-16 pt-6">
-        <h1 className="mb-1 text-title-s font-semibold">{n === 0 ? t.none : [countLabel(n, t, locale), result.label].filter(Boolean).join(" · ")}</h1>
+        <h1 className="mb-1 font-display text-title font-semibold">{n === 0 ? t.none : [countLabel(n, t, locale), result.label].filter(Boolean).join(" · ")}</h1>
         <p className="mb-6 text-ink-muted">
           {[
             result.nights ? plural(m.ui.counts.nights, result.nights, locale) : t.noDates,

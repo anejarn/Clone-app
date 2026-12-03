@@ -1,5 +1,6 @@
 import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
 import { LocaleLink as Link } from "@/components/i18n/SiteI18n";
+import { LogoMark } from "@/components/layout/Logo";
 import { siteMessages, type SiteMessages } from "@/lib/i18n/site";
 import { guestLocale } from "@/lib/server/guest-locale";
 
@@ -47,17 +48,22 @@ export async function Footer() {
       <div className="gutter mx-auto max-w-[1760px]">
         <h2 className="sr-only">{f.heading}</h2>
         {/* The languages the team answers in, on every guest page. */}
-        <p className="border-t border-line pt-8 text-ink-muted" data-testid="support-languages">
-          {f.support}
-        </p>
+        <div className="flex items-center gap-4 border-t border-line pt-10">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white">
+            <LogoMark className="size-6" />
+          </span>
+          <p className="text-ink-muted" data-testid="support-languages">
+            {f.support}
+          </p>
+        </div>
         <div className="grid gap-6 py-10 md:grid-cols-3">
           {COLUMNS.map((col) => (
             <section key={col.title} className="max-md:border-b max-md:border-line max-md:pb-6 max-md:last:border-0">
-              <h3 className="mb-4 font-semibold">{f[col.title]}</h3>
+              <h3 className="mb-4 font-display text-title-s font-semibold text-brand-deep">{f[col.title]}</h3>
               <ul className="space-y-4">
                 {col.links.map((l) => (
                   <li key={l.href}>
-                    <Link href={l.href} className="hover:underline">
+                    <Link href={l.href} className="text-ink/80 transition-colors hover:text-brand hover:underline">
                       {f[l.label]}
                     </Link>
                   </li>

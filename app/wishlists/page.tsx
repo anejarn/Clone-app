@@ -21,7 +21,7 @@ export default async function Page() {
     <GuestShell locale={locale}>
       <Header variant="compact" />
       <main className="gutter mx-auto min-h-[60vh] max-w-[1760px] pb-16 pt-8">
-        <h1 className="mb-8 text-display font-semibold">{siteMessages(locale).pages.wishlists.title}</h1>
+        <h1 className="mb-8 font-display text-display md:text-[40px] md:leading-[46px] font-semibold">{siteMessages(locale).pages.wishlists.title}</h1>
         <SavedGrid />
       </main>
       <Footer />

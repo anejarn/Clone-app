@@ -182,7 +182,7 @@ export function LoginForm() {
   return (
     // POST, never GET: even a submit without JavaScript can't put the e-mail and password in the address.
     <form method="post" onSubmit={onSubmit} className="space-y-3 text-left" noValidate={false}>
-      <h1 className="mb-6 text-center text-title-l font-semibold">{mode === "signin" ? x.signInTitle : x.signUpTitle}</h1>
+      <h1 className="mb-6 text-center font-display text-title-l font-semibold">{mode === "signin" ? x.signInTitle : x.signUpTitle}</h1>
       {mode === "signup" && (
         <label className="block">
           <span className="mb-1 block text-micro font-medium">{x.firstName}</span>

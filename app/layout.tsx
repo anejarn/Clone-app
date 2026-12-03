@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Fraunces, Inter } from "next/font/google";
 import { CookieConsent } from "@/components/layout/CookieConsent";
 import { TitleFallback } from "@/components/layout/TitleFallback";
 import { WishlistSync } from "@/components/layout/WishlistSync";
@@ -8,6 +8,8 @@ import { siteMessages } from "@/lib/i18n/site";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+/** Headings of the guest pages (font-display): a warm serif next to Inter. */
+const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
   title: {
@@ -36,7 +38,7 @@ export const viewport: Viewport = { themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className={inter.variable} suppressHydrationWarning>
+    <html lang="fr" className={`${inter.variable} ${fraunces.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: DOCUMENT_LANG_SCRIPT }} />
       </head>

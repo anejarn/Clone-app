@@ -1,3 +1,4 @@
+import { Luggage } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
@@ -37,7 +38,7 @@ export default async function Page() {
     <GuestShell locale={locale}>
       <Header variant="compact" />
       <main className="gutter mx-auto min-h-[60vh] max-w-[1120px] pb-16 pt-8">
-        <h1 className="mb-8 text-display font-semibold">{m.pages.trips.title}</h1>
+        <h1 className="mb-8 font-display text-display md:text-[40px] md:leading-[46px] font-semibold">{m.pages.trips.title}</h1>
         <Suspense fallback={<p className="text-ink-muted">{m.pages.trips.loading}</p>}>
           <Trips locale={locale} m={m} />
         </Suspense>
@@ -62,10 +63,13 @@ async function Trips({ locale, m }: { locale: GuestLocale; m: SiteMessages }) {
 
   if (bookings.length === 0) {
     return (
-      <div className="max-w-md border-t border-line pt-8">
-        <p className="text-title-s font-semibold">{t.emptyTitle}</p>
+      <div className="max-w-md rounded-xl bg-sand p-8">
+        <span aria-hidden className="mb-5 grid size-14 place-items-center rounded-full bg-white text-brand shadow-e1">
+          <Luggage className="size-6" />
+        </span>
+        <p className="font-display text-title font-semibold">{t.emptyTitle}</p>
         <p className="mt-2 text-ink-muted">{t.emptyBody}</p>
-        <Link href="/homes" className="mt-6 inline-flex h-12 items-center rounded-sm border border-ink px-6 font-semibold">
+        <Link href="/homes" className="mt-6 inline-flex h-12 items-center rounded-pill bg-brand px-7 font-semibold text-white shadow-e3 transition hover:bg-brand-strong">
           {t.seeHomes}
         </Link>
       </div>
@@ -83,14 +87,14 @@ function TripList({ title, bookings, today, locale, m, pay, online }: { title: s
   const t = m.pages.trips;
   return (
     <section>
-      <h2 className="mb-4 text-title font-semibold">{title}</h2>
+      <h2 className="mb-5 font-display text-title font-semibold">{title}</h2>
       <ul className="grid gap-4 md:grid-cols-2">
         {bookings.map((b) => {
           const l = b.listing;
           const type = l.propertyType ? m.pages.propertyTypes[l.propertyType] : l.title;
           return (
-            <li key={b.id} data-testid="trip" className="flex gap-4 rounded-lg border border-line p-4">
-              <div className="relative size-24 shrink-0 overflow-hidden rounded-md bg-line-soft">
+            <li key={b.id} data-testid="trip" className="flex gap-4 rounded-xl border border-line-soft bg-white p-4 shadow-e1 transition hover:shadow-card">
+              <div className="relative size-28 shrink-0 overflow-hidden rounded-lg bg-line-soft">
                 {l.photos[0] && <Image src={l.photos[0].url} alt="" fill sizes="96px" className="object-cover" />}
               </div>
               <div className="min-w-0 flex-1 space-y-1">

@@ -180,7 +180,7 @@ function GuideView({ guide: g, token, preselect }: { guide: GuestGuide; token: s
             <LanguageSwitcher locale={g.locale} token={token} m={m} />
           </div>
           <p className="mt-8 text-body-l text-white/85">{m.meta.title}</p>
-          <h1 className="mt-1 text-display font-semibold">{g.guestFirstName ? fill(m.welcomeName, { name: g.guestFirstName }) : m.welcome}</h1>
+          <h1 className="mt-1 font-display text-display md:text-[40px] md:leading-[46px] font-semibold">{g.guestFirstName ? fill(m.welcomeName, { name: g.guestFirstName }) : m.welcome}</h1>
           <p className="mt-2 text-title-s font-medium">{g.listing.title}</p>
           <p className="text-white/85">{g.listing.placeName}, {g.listing.city}</p>
           <div className="mt-5 grid gap-2 rounded-md bg-white/10 p-3 sm:grid-cols-3">
