@@ -4,7 +4,8 @@ import { recordAudit } from "../audit";
 import type { Authorized } from "../authz";
 import { db } from "../db";
 import { AppError } from "../errors";
-import { assignTask } from "./tasks";
+import { addDays } from "@/lib/admin/calendar";
+import { assignTask, tasksToday } from "./tasks";
 
 /**
  * Supervisors (« superviseur »): an agent with a portfolio of homes (supervised_listings, « lot d'appartements »).
@@ -69,4 +70,31 @@ export async function assignSupervisedTask(actor: Authorized, taskId: string, as
     if (!ok) throw new AppError(404, "NOT_FOUND", "Tâche introuvable.");
   }
   await assignTask(actor, taskId, assigneeId);
+}
+
+/** How far back and ahead an agent's own tasks open a home's calendar and bookings to them. */
+export const AGENT_HOME_WINDOW = { pastDays: 7, futureDays: 60 } as const;
+
+/**
+ * The homes whose calendar and bookings the caller may read: `null` = every home (associés). An agent: the homes they
+ * supervise, and those where a task is assigned to them (not cancelled) from a week ago to two months ahead — what
+ * they need to prepare their work, nothing else. Each user type sees only what concerns them.
+ */
+export async function staffHomeScope(actor: Authorized, today: Date = tasksToday()): Promise<string[] | null> {
+  if (canSeeAllTasks(actor.user.role)) return null;
+  const [supervised, mine] = await Promise.all([
+    db.supervisedListing.findMany({ where: { organizationId: actor.organizationId, userId: actor.user.id }, select: { listingId: true } }),
+    db.task.findMany({
+      where: {
+        organizationId: actor.organizationId,
+        assigneeId: actor.user.id,
+        listingId: { not: null },
+        status: { not: "CANCELLED" },
+        scheduledDate: { gte: addDays(today, -AGENT_HOME_WINDOW.pastDays), lt: addDays(today, AGENT_HOME_WINDOW.futureDays) },
+      },
+      select: { listingId: true },
+      distinct: ["listingId"],
+    }),
+  ]);
+  return [...new Set([...supervised.map((r) => r.listingId), ...mine.map((r) => r.listingId!)])];
 }

@@ -10,6 +10,7 @@ import { canSeeBookingAmounts, canWriteBookings } from "@/lib/admin/sections";
 import { fill, plural, staffDate, staffMessages } from "@/lib/i18n/staff";
 import { calendarData, calendarPlaces, staffToday } from "@/lib/server/admin/bookings";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffHomeScope } from "@/lib/server/operations/supervision";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Calendrier");
@@ -26,17 +27,20 @@ export default function Page({ searchParams }: PageProps<"/admin/calendrier">) {
 }
 
 async function Content({ searchParams }: { searchParams: Promise<Search> }) {
-  const { user, organizationId } = await requireAdminPage("/admin/calendrier");
+  const access = await requireAdminPage("/admin/calendrier");
+  const { user, organizationId } = access;
   const locale = user.locale ?? "fr";
   const t = staffMessages(locale);
   const c = t.calendar;
   const sp = await searchParams;
   const today = staffToday();
+  // An agent: the homes of their tasks and of their portfolio only.
+  const scope = await staffHomeScope(access);
   const win = calendarWindow(today, one(sp.du), one(sp.jours));
   const places = await calendarPlaces(organizationId);
   const place = places.some((p) => p.slug === one(sp.quartier)) ? one(sp.quartier) : "";
   const q = one(sp.q).trim().slice(0, 100);
-  const { listings, entries } = await calendarData(organizationId, win.start, win.end, { place: place || undefined, q: q || undefined }, canSeeBookingAmounts(user.role));
+  const { listings, entries } = await calendarData(organizationId, win.start, win.end, { place: place || undefined, q: q || undefined }, canSeeBookingAmounts(user.role), scope);
   const nav = calendarNav(win, today);
   const keep = Object.fromEntries(Object.entries({ jours: win.span === DEFAULT_SPAN ? "" : String(win.span), quartier: place, q }).filter(([, v]) => v));
   const href = (start: Date) => `/admin/calendrier?${new URLSearchParams({ ...keep, du: isoDay(start) })}`;

@@ -10,6 +10,7 @@ import { fill, plural, staffDate, staffMessages, staffPrice, type StaffLocale } 
 import type { BookingSource } from "@/lib/generated/prisma/enums";
 import { entryListings, listStaffBookings, staffToday, type StaffBookingFilters } from "@/lib/server/admin/bookings";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffHomeScope } from "@/lib/server/operations/supervision";
 import { staffTitle } from "@/lib/server/staff-metadata";
 
 export const generateMetadata = staffTitle("Réservations");
@@ -41,13 +42,16 @@ export default function Page({ searchParams }: PageProps<"/admin/reservations">)
 }
 
 async function Content({ searchParams }: { searchParams: Promise<Search> }) {
-  const { user, organizationId } = await requireAdminPage("/admin/reservations");
+  const access = await requireAdminPage("/admin/reservations");
+  const { user, organizationId } = access;
   const locale = user.locale ?? "fr";
   const t = staffMessages(locale);
   const l = t.bookings.list;
   const sp = await searchParams;
   const today = staffToday();
-  const listings = await entryListings(organizationId);
+  // An agent: the bookings of the homes of their tasks and of their portfolio only.
+  const scope = await staffHomeScope(access);
+  const listings = (await entryListings(organizationId)).filter((l) => !scope || scope.includes(l.id));
   // No "du" in the URL: from today (stays not over yet). An empty "du": no lower bound.
   const raw = {
     source: one(sp.source),
@@ -65,7 +69,7 @@ async function Content({ searchParams }: { searchParams: Promise<Search> }) {
     page: Math.min(1000, Math.max(1, Number.parseInt(one(sp.page), 10) || 1)),
   };
   const showAmounts = canSeeBookingAmounts(user.role);
-  const { items, total, page, pageCount } = await listStaffBookings(organizationId, filters, showAmounts);
+  const { items, total, page, pageCount } = await listStaffBookings(organizationId, filters, showAmounts, scope);
   const pageHref = (p: number) => `/admin/reservations?${new URLSearchParams({ ...raw, page: String(p) })}`;
   const field = "h-11 w-full rounded-sm border border-ink-faint bg-white px-3 outline-none focus:border-ink focus:ring-1 focus:ring-ink";
 

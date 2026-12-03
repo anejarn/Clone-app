@@ -161,11 +161,15 @@ export interface CalendarFilters {
  * the platforms before the site), and the confirmed bookings and owner blocks having a night in the window.
  * Cancelled bookings are left out.
  */
-export async function calendarData(organizationId: string, start: Date, end: Date, filters: CalendarFilters, showAmounts: boolean) {
+/** `scope`: the only homes the caller may see (an agent's: lib/server/operations/supervision.ts staffHomeScope); null or absent = all. */
+export type HomeScope = readonly string[] | null | undefined;
+
+export async function calendarData(organizationId: string, start: Date, end: Date, filters: CalendarFilters, showAmounts: boolean, scope?: HomeScope) {
   const q = filters.q?.trim();
   const listingWhere: Prisma.ListingWhereInput = {
     organizationId,
     category: "HOME",
+    ...(scope && { id: { in: [...scope] } }),
     ...(filters.place && { place: { slug: filters.place } }),
     ...(q && { OR: [{ title: { contains: q, mode: "insensitive" } }, { address: { contains: q, mode: "insensitive" } }] }),
   };
@@ -200,9 +204,10 @@ export interface StaffBookingFilters {
 }
 
 /** The organization's bookings, filtered, by arrival date. */
-export async function listStaffBookings(organizationId: string, filters: StaffBookingFilters, showAmounts: boolean) {
+export async function listStaffBookings(organizationId: string, filters: StaffBookingFilters, showAmounts: boolean, scope?: HomeScope) {
   const where: Prisma.BookingWhereInput = {
     organizationId,
+    ...(scope && { AND: [{ listingId: { in: [...scope] } }] }),
     ...(filters.source && { source: filters.source }),
     ...(filters.listingId && { listingId: filters.listingId }),
     ...(filters.from && { checkOut: { gt: filters.from } }),
@@ -224,8 +229,8 @@ export async function listStaffBookings(organizationId: string, filters: StaffBo
 }
 
 /** One booking of the organization, or null (unknown, or another organization's). */
-export async function getStaffBooking(organizationId: string, id: string, showAmounts: boolean): Promise<StaffBookingView | null> {
-  const row = await db.booking.findFirst({ where: { id, organizationId }, select: staffSelect });
+export async function getStaffBooking(organizationId: string, id: string, showAmounts: boolean, scope?: HomeScope): Promise<StaffBookingView | null> {
+  const row = await db.booking.findFirst({ where: { id, organizationId, ...(scope && { listingId: { in: [...scope] } }) }, select: staffSelect });
   return row ? toView(row, showAmounts) : null;
 }
 

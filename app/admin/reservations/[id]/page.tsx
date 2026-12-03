@@ -21,6 +21,7 @@ import { matchesForBooking } from "@/lib/server/admin/guest-flags";
 import { getStaffBooking, staffToday } from "@/lib/server/admin/bookings";
 import { recentAudit } from "@/lib/server/audit";
 import { requireAdminPage } from "@/lib/server/authz";
+import { staffHomeScope } from "@/lib/server/operations/supervision";
 import { getStaffGuideLink } from "@/lib/server/guide/admin";
 import { checkinSummary } from "@/lib/server/checkin/team";
 import { getBookingTax } from "@/lib/server/declarations/tax";
@@ -49,7 +50,8 @@ async function Content({ params, searchParams }: { params: Promise<{ id: string 
   const p = t.bookings.page;
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   // Another organization's booking is "not found", as an unknown one.
-  const b = ID_RE.test(id) ? await getStaffBooking(organizationId, id, canSeeBookingAmounts(user.role)) : null;
+  // …and so is, for an agent, a booking of a home that is not one of theirs (their tasks, their portfolio).
+  const b = ID_RE.test(id) ? await getStaffBooking(organizationId, id, canSeeBookingAmounts(user.role), await staffHomeScope(access)) : null;
   if (!b) notFound();
   const canWrite = canWriteBookings(user.role);
   const created = typeof sp.cree === "string" && (ENTRY_KINDS as readonly string[]).includes(sp.cree) ? (sp.cree as EntryKind) : null;

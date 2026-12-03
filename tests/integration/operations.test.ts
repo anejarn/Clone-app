@@ -22,7 +22,8 @@ const work = await import("@/app/admin/mes-taches/actions");
 const free = await import("@/app/admin/taches-libres/actions");
 const supervision = await import("@/app/admin/supervision/actions");
 const users = await import("@/app/admin/utilisateurs/actions");
-const { supervisedListingIds } = await import("@/lib/server/operations/supervision");
+const { staffHomeScope, supervisedListingIds } = await import("@/lib/server/operations/supervision");
+const { calendarData, getStaffBooking, listStaffBookings } = await import("@/lib/server/admin/bookings");
 const { GET: media } = await import("@/app/media/[...key]/route");
 const { cancelStaffBooking, createStaffEntry, rescheduleStaffBooking } = await import("@/lib/server/admin/bookings");
 const { parseEntryForm } = await import("@/lib/admin/booking-form");
@@ -657,5 +658,40 @@ describe("free tasks and supervision", () => {
     as(admin.headers);
     expect(await users.setSupervisionAction(agent2.actor.user.id, {}, new FormData())).toEqual({ message: "Supervision enregistrée." });
     expect(await supervisedListingIds(agent2.actor)).toEqual([]);
+  });
+
+  it("an agent's calendar and bookings are those of the homes of their tasks and of their portfolio; associés see every home", async () => {
+    const theirs = await stayWithCleaning(villa, 320, 322);
+    const notTheirs = await stayWithCleaning(home, 320, 322);
+    const today = at(310);
+    expect(await staffHomeScope(admin.actor, today)).toBeNull();
+    expect(await staffHomeScope(agent2.actor, today)).toEqual([]);
+    // Nothing of theirs: an empty calendar, no booking.
+    expect((await calendarData(sigma, at(318), at(325), { q: TOKEN }, false, [])).listings).toEqual([]);
+    expect((await listStaffBookings(sigma, { from: at(318), to: at(325) }, false, [])).items).toEqual([]);
+
+    as(admin.headers);
+    await ops.assignTaskAction(theirs.cleaning.id, {}, form({ assigneeId: agent2.actor.user.id }));
+    const scope = await staffHomeScope(agent2.actor, today);
+    expect(scope).toEqual([villa]);
+    const cal = await calendarData(sigma, at(318), at(325), { q: TOKEN }, false, scope);
+    expect(cal.listings.map((l) => l.id)).toEqual([villa]);
+    expect(cal.entries.map((e) => e.id)).toEqual([theirs.bookingId]);
+    expect(JSON.stringify(cal)).not.toMatch(/Cents/);
+    expect((await listStaffBookings(sigma, { from: at(318), to: at(325) }, false, scope)).items.map((b) => b.id)).toEqual([theirs.bookingId]);
+    expect((await getStaffBooking(sigma, theirs.bookingId, false, scope))?.id).toBe(theirs.bookingId);
+    expect(await getStaffBooking(sigma, notTheirs.bookingId, false, scope)).toBeNull();
+    // Associés: both.
+    expect((await calendarData(sigma, at(318), at(325), { q: TOKEN }, true, null)).entries.map((e) => e.id).sort()).toEqual([theirs.bookingId, notTheirs.bookingId].sort());
+
+    // A task too far ahead, or cancelled, opens nothing; a supervised home does.
+    expect(await staffHomeScope(agent2.actor, at(100))).toEqual([]);
+    await db.task.update({ where: { id: theirs.cleaning.id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+    expect(await staffHomeScope(agent2.actor, today)).toEqual([]);
+    const f = new FormData();
+    f.append("listingId", home);
+    await users.setSupervisionAction(agent2.actor.user.id, {}, f);
+    expect(await staffHomeScope(agent2.actor, today)).toEqual([home]);
+    await users.setSupervisionAction(agent2.actor.user.id, {}, new FormData());
   });
 });

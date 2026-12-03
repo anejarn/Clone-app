@@ -143,6 +143,8 @@ Trois niveaux, chacun ne voit que ce qui le concerne :
 - **Superviseur** (`agent2@demo.sigma.test`, Khadija) : c'est un agent à qui un associé a confié un lot de logements. Dans « Supervision », il voit toutes les tâches de ces logements, qui les fait, son téléphone, et l'avancement (« Commencée le … », « Terminée le … »). Il peut les affecter à un agent. Les tâches des autres logements lui restent invisibles.
 - **Associé** (`amine@demo.sigma.test`) : voit tout. Pour confier un lot à un agent : « Utilisateurs », ouvre la fiche de l'agent, coche les logements dans « Supervision », enregistre. Sans logement coché, l'agent redevient un simple agent.
 
+Le calendrier et les réservations d'un agent ne montrent que les logements où il a une tâche (d'il y a une semaine à dans deux mois) et ceux de son lot s'il est superviseur ; l'associé voit tout.
+
 Les heures de début et de fin s'enregistrent toutes seules quand l'agent appuie sur « Commencer » puis « Terminer ». Le téléphone de l'agent est celui saisi dans son invitation.
 
 ### Tester la conciergerie (catalogue et demandes)
