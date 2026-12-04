@@ -16,7 +16,7 @@ export function InspirationGrid({ tabs }: { tabs: InspirationTab[] }) {
   const visible = expanded ? links : links.slice(0, COLLAPSED);
 
   return (
-    <section className="bg-surface-2 pb-6 pt-12">
+    <section className="bg-sand pb-6 pt-12">
       <div className="gutter mx-auto max-w-[1760px]">
         <h2 className="title-rule mb-3 font-display text-title font-semibold tracking-[-0.01em]">{t.inspiration.title}</h2>
         <div role="tablist" className="no-scrollbar mb-7 flex gap-8 overflow-x-auto whitespace-nowrap border-b border-line">

@@ -10,6 +10,7 @@ import { Header } from "@/components/layout/Header";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { NeighbourhoodMap } from "@/components/listing/NeighbourhoodMap";
 import { PhotoGallery } from "@/components/listing/PhotoGallery";
+import { BAND_TITLE, PageBand } from "@/components/layout/PageBand";
 import { SaveButton } from "@/components/listing/SaveButton";
 import { SERVICE_ICON, servicePrice } from "@/components/home/ConciergeShowcase";
 import { getPublicServices } from "@/lib/data/repo";
@@ -117,25 +118,27 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
   return (
     <GuestShell locale={locale}>
       <Header variant="compact" />
-      <main className="gutter mx-auto max-w-[1180px] pb-24 pt-6" data-testid="listing-page">
-        <script type="application/ld+json" data-testid="listing-jsonld" dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }} />
-        <nav aria-label={t.breadcrumb} className="mb-3 text-caption text-ink-muted">
-          <Link href="/homes" className="underline-offset-2 hover:underline">
-            {t.homes}
-          </Link>
-          <span aria-hidden className="mx-1.5">
-            /
-          </span>
-          <Link href={searchHref(l.place.slug, {})} className="underline-offset-2 hover:underline">
-            {place}
-          </Link>
-        </nav>
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <div>
-            <h1 className="font-display text-title-l font-semibold md:text-[40px] md:leading-[46px]" data-testid="listing-title" lang={x.title.locale} dir={LOCALE_INFO[x.title.locale].dir}>
+      <PageBand
+        width="page"
+        eyebrow={
+          <nav aria-label={t.breadcrumb} className="normal-case tracking-normal">
+            <Link href="/homes" className="underline-offset-2 hover:underline">
+              {t.homes}
+            </Link>
+            <span aria-hidden className="mx-1.5">
+              /
+            </span>
+            <Link href={searchHref(l.place.slug, {})} className="underline-offset-2 hover:underline">
+              {place}
+            </Link>
+          </nav>
+        }
+        title={
+          <>
+            <h1 className={BAND_TITLE} data-testid="listing-title" lang={x.title.locale} dir={LOCALE_INFO[x.title.locale].dir}>
               {x.title.text}
             </h1>
-            <p className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-2 text-ink-muted">
+            <p className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-2 text-ink-muted">
               {fill(t.subtitle, { type, place })} ·{" "}
               {hasRating ? (
                 <>
@@ -147,11 +150,16 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
               )}
               {l.isGuestFavorite && <span className="ms-2 inline-flex items-center gap-1 rounded-full bg-terracotta-tint px-3 py-1 text-caption font-semibold text-terracotta">{m.pages.card.featured}</span>}
             </p>
-          </div>
-          <div className="relative size-14 shrink-0 rounded-full bg-surface-2 shadow-e1">
+          </>
+        }
+        aside={
+          <div className="relative size-14 shrink-0 rounded-full bg-white shadow-e1">
             <SaveButton id={l.id} label={x.title.text} />
           </div>
-        </div>
+        }
+      />
+      <main className="gutter mx-auto max-w-[1180px] pb-24 pt-8" data-testid="listing-page">
+        <script type="application/ld+json" data-testid="listing-jsonld" dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }} />
 
         <PhotoGallery photos={l.photos} title={x.title.text} />
 

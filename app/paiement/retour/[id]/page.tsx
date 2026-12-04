@@ -44,10 +44,10 @@ export default async function Page({ params, searchParams }: PageProps<"/paiemen
       <main className="gutter mx-auto min-h-[60vh] max-w-[720px] pb-16 pt-8" data-testid="payment-return" data-status={p?.status ?? "NOT_FOUND"}>
         {p?.status === "PENDING" && <meta httpEquiv="refresh" content="3" />}
         {!p ? (
-          <h1 className="text-display font-semibold">{t.notFound}</h1>
+          <h1 className="title-rule font-display text-display font-semibold">{t.notFound}</h1>
         ) : (
           <>
-            <h1 className="text-display font-semibold" data-testid="payment-return-title">
+            <h1 className="title-rule font-display text-display font-semibold" data-testid="payment-return-title">
               {p.status === "SUCCEEDED" ? t.succeeded : p.status === "FAILED" ? t.failed : p.status === "PENDING" ? t.pending : t.cancelled}
             </h1>
             <p className="mt-2 text-ink-muted">{fill(t.amount, { amount: guestMad(p.amountCents, locale) })}</p>

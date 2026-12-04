@@ -3,6 +3,7 @@ import { GuestShell } from "@/components/i18n/GuestShell";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
+import { BAND_TITLE, PageBand } from "@/components/layout/PageBand";
 import { ListingCard } from "@/components/listing/ListingCard";
 import { inspiration, services } from "@/lib/content";
 import { getHomeSections, getPublicServices, type HomeCategory } from "@/lib/data/repo";
@@ -27,8 +28,9 @@ export async function HomePage({ category }: { category: HomeCategory }) {
   return (
     <GuestShell locale={locale}>
       <Header variant="home" />
+      {category !== "all" && <PageBand eyebrow={m.pages.hero.eyebrow} title={<h1 className={BAND_TITLE}>{m.ui.categories[category]}</h1>} lead={m.pages.hero.lead} />}
       <main className="gutter mx-auto max-w-[1760px] pb-12 pt-8">
-        {category === "all" ? <Hero m={m} services={catalogue} locale={locale} /> : <h1 className="sr-only">{m.pages.meta.homeHeading}</h1>}
+        {category === "all" && <Hero m={m} services={catalogue} locale={locale} />}
         {sections.map((s, i) => (
           <Fragment key={s.title}>
             <CarouselSection title={s.title} href={s.kind === "listings" ? s.href : undefined} density={s.kind === "listings" ? "cards" : "tiles"}>

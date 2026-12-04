@@ -84,7 +84,7 @@ async function Content({ params }: { params: Promise<{ token: string }> }) {
 
   const intro = (
     <>
-      <h1 className="text-title-l font-semibold">Rejoindre {inv.organizationName}</h1>
+      <h1 className="font-display text-title-l font-semibold">Rejoindre {inv.organizationName}</h1>
       <p className="mt-2 text-ink-muted">
         Vous êtes invité·e en tant que <strong className="text-ink">{ROLE_LABEL[inv.role].toLowerCase()}</strong>
         {inv.partnerName && <> ({inv.partnerName})</>}

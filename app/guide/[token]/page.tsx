@@ -36,7 +36,7 @@ import { ServiceCatalog, type OpenForm } from "@/components/guide/ServiceCatalog
 import { ReviewForm } from "@/components/guide/ReviewForm";
 import { Countdown } from "@/components/guide/Countdown";
 import { DocumentLang } from "@/components/guide/DocumentLang";
-import { LogoMark } from "@/components/layout/Logo";
+import { LogoMark, Wordmark } from "@/components/layout/Logo";
 import { whatsappNumber } from "@/lib/admin/users";
 import { guestMad } from "@/lib/i18n/format";
 import { MOROCCO_EMERGENCY_NUMBERS } from "@/lib/guide/contacts";
@@ -175,9 +175,9 @@ function GuideView({ guide: g, token, preselect }: { guide: GuestGuide; token: s
         <div aria-hidden className="pointer-events-none absolute -end-24 -top-24 size-80 rounded-full bg-gold/30 blur-3xl" />
         <div className="relative mx-auto max-w-[680px] px-4 pb-8 pt-4 md:px-6">
           <div className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1.5">
-              <LogoMark className="size-7 text-white" />
-              <span className="text-[22px] font-bold tracking-[-0.5px]">sigma</span>
+            <span className="flex items-center gap-2 text-white">
+              <LogoMark className="size-8" />
+              <Wordmark />
             </span>
             <LanguageSwitcher locale={g.locale} token={token} m={m} />
           </div>

@@ -86,9 +86,10 @@ test.describe("desktop 1440", () => {
     expect((await box(page.locator("header > div").first().locator("> div").first())).height).toBe(80); // recon: 80
   });
 
-  test("footer and inspiration use the faint grey surface", async ({ page }) => {
+  test("the footer is the deep brand blue, the inspiration links on sand", async ({ page }) => {
     await page.goto("/");
-    expect(await css(page.locator("footer"), "background-color")).toBe("rgb(247, 247, 247)"); // recon: #F7F7F7
+    expect(await css(page.locator("footer"), "background-color")).toBe("rgb(26, 45, 107)"); // brand-deep: #1A2D6B
+    expect(await css(page.getByRole("heading", { name: "Marrakech, quartier par quartier" }).locator("xpath=ancestor::section[1]"), "background-color")).toBe("rgb(248, 244, 236)"); // sand: #F8F4EC
   });
 });
 

@@ -49,10 +49,10 @@ export default async function Page({ params, searchParams }: PageProps<"/paiemen
       <Header variant="compact" />
       <main className="gutter mx-auto min-h-[60vh] max-w-[720px] pb-16 pt-8" data-testid="balance-page">
         {!b ? (
-          <h1 className="text-display font-semibold">{t.notFound}</h1>
+          <h1 className="title-rule font-display text-display font-semibold">{t.notFound}</h1>
         ) : (
           <>
-            <h1 className="text-display font-semibold">{t.balanceTitle}</h1>
+            <h1 className="title-rule font-display text-display font-semibold">{t.balanceTitle}</h1>
             <p className="mt-2 text-ink-muted">{fill(t.balanceIntro, { from: guestDate(b.checkIn, locale), to: guestDate(b.checkOut, locale) })}</p>
             {due ? (
               <div className="mt-6">

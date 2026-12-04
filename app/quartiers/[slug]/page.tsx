@@ -7,6 +7,7 @@ import { LocaleLink as Link } from "@/components/i18n/SiteI18n";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
+import { BAND_TITLE, PageBand } from "@/components/layout/PageBand";
 import { ListingCard } from "@/components/listing/ListingCard";
 import { fill } from "@/lib/i18n/format";
 import { siteMessages } from "@/lib/i18n/site";
@@ -57,28 +58,30 @@ export default async function Page({ params }: PageProps<"/quartiers/[slug]">) {
   return (
     <GuestShell locale={locale}>
       <Header variant="compact" />
-      <main className="gutter mx-auto max-w-[1180px] pb-24 pt-6" data-testid="neighbourhood-page">
-        <div className="relative -mx-6 overflow-hidden bg-sand px-6 py-10 md:mx-0 md:rounded-xl md:px-12 md:py-14">
-        <div aria-hidden className="sigma-pattern-ink pointer-events-none absolute -end-20 -top-20 size-96 rounded-full opacity-[0.18]" />
-        <div className="relative">
-        <nav aria-label={t.breadcrumb} className="mb-3 text-caption text-ink-muted">
-          <Link href="/homes" className="underline-offset-2 hover:underline">
-            {m.pages.listing.homes}
-          </Link>
-          <span aria-hidden className="mx-1.5">
-            /
-          </span>
-          <span>{place}</span>
-        </nav>
-        <h1 className="font-display text-display md:text-[40px] md:leading-[46px] font-semibold" data-testid="neighbourhood-title">
-          {fill(t.heading, { place })}
-        </h1>
-        <p className="mt-1 text-ink-muted">{placeTagline(page.place, locale)}</p>
-        <div className="mt-6 max-w-[760px] space-y-4 leading-relaxed" data-testid="neighbourhood-text">
+      <PageBand
+        width="page"
+        eyebrow={
+          <nav aria-label={t.breadcrumb} className="normal-case tracking-normal">
+            <Link href="/homes" className="underline-offset-2 hover:underline">
+              {m.pages.listing.homes}
+            </Link>
+            <span aria-hidden className="mx-1.5">
+              /
+            </span>
+            <span>{place}</span>
+          </nav>
+        }
+        title={
+          <h1 className={BAND_TITLE} data-testid="neighbourhood-title">
+            {fill(t.heading, { place })}
+          </h1>
+        }
+        lead={placeTagline(page.place, locale)}
+      />
+      <main className="gutter mx-auto max-w-[1180px] pb-24 pt-10" data-testid="neighbourhood-page">
+        <div className="max-w-[760px] space-y-4 leading-relaxed" data-testid="neighbourhood-text">
           <p className="text-body-l">{own?.intro || fill(t.intro, { place })}</p>
           {own?.body && paragraphs(own.body).map((p, i) => <p key={i}>{p}</p>)}
-        </div>
-        </div>
         </div>
         <section aria-labelledby="homes" className="mt-10">
           <h2 id="homes" className="title-rule mb-5 font-display text-title font-semibold">

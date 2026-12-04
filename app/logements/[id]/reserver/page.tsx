@@ -7,6 +7,7 @@ import { LocaleLink as Link } from "@/components/i18n/SiteI18n";
 import { guestsText } from "@/components/search/summary";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
+import { BAND_TITLE, PageBand } from "@/components/layout/PageBand";
 import { indicativeLine, indicativeRates } from "@/lib/i18n/currency";
 import { fill, guestIsoDate, guestMad, guestPrice, plural } from "@/lib/i18n/format";
 import type { GuestLocale } from "@/lib/i18n/locales";
@@ -123,11 +124,16 @@ export default async function Page({ params, searchParams }: PageProps<"/logemen
   return (
     <GuestShell locale={locale}>
       <Header variant="compact" />
-      <main className="gutter mx-auto min-h-[60vh] max-w-[960px] pb-16 pt-8" data-testid="booking-request">
-        <Link href={back} className="text-caption font-semibold underline underline-offset-2">
-          {t.back}
-        </Link>
-        <h1 className="mb-8 mt-3 font-display text-display md:text-[40px] md:leading-[46px] font-semibold">{t.title}</h1>
+      <PageBand
+        width="form"
+        eyebrow={
+          <Link href={back} className="normal-case tracking-normal underline underline-offset-2">
+            {t.back}
+          </Link>
+        }
+        title={<h1 className={BAND_TITLE}>{t.title}</h1>}
+      />
+      <main className="gutter mx-auto min-h-[60vh] max-w-[960px] pb-16 pt-10" data-testid="booking-request">
         <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_340px]">
           <div>
             {problem || !quote || !parsed.success ? (

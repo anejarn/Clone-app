@@ -7,6 +7,7 @@ import { guestsText } from "@/components/search/summary";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
+import { BAND_TITLE, PageBand } from "@/components/layout/PageBand";
 import { ListingCard } from "@/components/listing/ListingCard";
 import { cn } from "@/lib/cn";
 import { fill, guestNumber, plural } from "@/lib/i18n/format";
@@ -70,18 +71,18 @@ async function Results({ params, searchParams, locale }: PageProps<"/s/[place]/h
           guests: { adults: q.adults, children: q.children, infants: q.infants, pets: q.pets },
         }}
       />
-      <main className="gutter mx-auto max-w-[1760px] pb-16 pt-6">
-        <h1 className="title-rule mb-1 font-display text-title font-semibold">{n === 0 ? t.none : [countLabel(n, t, locale), result.label].filter(Boolean).join(" · ")}</h1>
-        <p className="mb-6 text-ink-muted">
-          {[
-            result.nights ? plural(m.ui.counts.nights, result.nights, locale) : t.noDates,
-            guests || null,
-            // Cards show the stay's total with dates (lib/pricing.ts), the nightly price alone without.
-            result.nights ? (SERVICE_FEE_RATE > 0 ? t.totalPriceWithFee : t.totalPrice) : t.nightlyPrice,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
+      <PageBand
+        title={<h1 className={BAND_TITLE}>{n === 0 ? t.none : [countLabel(n, t, locale), result.label].filter(Boolean).join(" · ")}</h1>}
+        lead={[
+          result.nights ? plural(m.ui.counts.nights, result.nights, locale) : t.noDates,
+          guests || null,
+          // Cards show the stay's total with dates (lib/pricing.ts), the nightly price alone without.
+          result.nights ? (SERVICE_FEE_RATE > 0 ? t.totalPriceWithFee : t.totalPrice) : t.nightlyPrice,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      />
+      <main className="gutter mx-auto max-w-[1760px] pb-16 pt-10">
         {n === 0 ? (
           <div className="max-w-md rounded-xl bg-sand p-8">
             <p className="font-display text-title font-semibold">{t.emptyTitle}</p>

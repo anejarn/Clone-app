@@ -27,7 +27,7 @@ async function Content() {
     <main lang={locale} dir={dir} className="gutter mx-auto flex min-h-dvh max-w-xl flex-col items-start justify-center gap-4" data-testid="not-found">
       <DocumentLang lang={locale} dir={dir} />
       <LogoMark className="size-10 text-brand" />
-      <h1 className="text-display font-semibold">{t.title}</h1>
+      <h1 className="title-rule font-display text-display font-semibold">{t.title}</h1>
       <p className="text-body-l text-ink-muted">{t.body}</p>
       {/* A plain link: a full page load, so the home page starts from a clean document. */}
       <a href={localizeHref("/", locale)} className="font-semibold underline">

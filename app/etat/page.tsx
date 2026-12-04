@@ -43,7 +43,7 @@ export default function Page() {
     <>
       <Header variant="compact" />
       <main className="gutter mx-auto max-w-[640px] py-10 md:py-12">
-        <h1 className="text-title font-semibold">État du service</h1>
+        <h1 className="font-display text-title font-semibold">État du service</h1>
         <Suspense fallback={<p className="mt-6 text-ink-muted">Vérification en cours…</p>}>
           <Status />
         </Suspense>

@@ -56,7 +56,7 @@ export function Header({ variant, initial }: { variant: "home" | "compact"; init
       <header
         data-testid="header"
         className={cn(
-          "fixed inset-x-0 top-0 z-40 border-b border-line-soft",
+          "fixed inset-x-0 top-0 z-40 border-b border-line-soft after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-px after:h-px after:bg-gradient-to-r after:from-transparent after:via-gold/70 after:to-transparent",
           expanded ? "bg-gradient-to-b from-white from-40% to-surface-2" : "bg-white",
           "max-md:bg-white",
         )}

@@ -6,6 +6,7 @@ import { LocaleLink as Link } from "@/components/i18n/SiteI18n";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
+import { BAND_TITLE, PageBand } from "@/components/layout/PageBand";
 import {
   AUTH_BROADCAST_STORAGE_KEY,
   AUTH_SESSION_CACHE_COOKIE,
@@ -68,10 +69,9 @@ export default async function Page() {
   return (
     <GuestShell locale={locale}>
       <Header variant="compact" />
-      <main className="gutter mx-auto max-w-[820px] pb-16 pt-8 md:pt-12">
-        <h1 className="font-display text-display md:text-[40px] md:leading-[46px] font-semibold tracking-[-0.5px] max-md:text-title-l">{h.meta.title}</h1>
-        <p className="mt-3 text-body-l text-ink-muted">{h.intro}</p>
-        <p className="mt-3 text-body-l text-ink-muted" data-testid="help-support-languages">
+      <PageBand width="text" title={<h1 className={BAND_TITLE}>{h.meta.title}</h1>} lead={h.intro} />
+      <main className="gutter mx-auto max-w-[820px] pb-16 pt-8 md:pt-10">
+        <p className="text-body-l text-ink-muted" data-testid="help-support-languages">
           {h.support}
         </p>
 

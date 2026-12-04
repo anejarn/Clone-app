@@ -4,7 +4,7 @@ import { Award, Banknote, Globe, Building2, Hammer, HandPlatter, ChartLine, Cale
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { setInterfaceLocaleAction } from "@/app/admin/langue/actions";
-import { LogoMark } from "@/components/layout/Logo";
+import { LogoMark, Wordmark } from "@/components/layout/Logo";
 import type { AdminPath } from "@/lib/admin/sections";
 import { STAFF_LOCALE_INFO, STAFF_LOCALES, type StaffLocale, type StaffMessages } from "@/lib/i18n/staff";
 import { signOut as signOutEverywhere } from "@/lib/sign-out";
@@ -127,7 +127,7 @@ export function AdminNav({ items, user, locale, t, canSwitchLanguage }: { items:
       <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-5 lg:py-5">
         <Link href="/admin" className="flex items-center gap-2 text-brand" aria-label={t.home}>
           <LogoMark className="size-7" />
-          <span className="text-title-s font-bold tracking-[-0.3px]">sigma</span>
+          <Wordmark className="text-[15px]" />
           <span className="rounded-pill bg-brand-tint px-2 py-0.5 text-micro font-semibold text-brand-strong">{t.brand}</span>
         </Link>
         <div className="flex items-center gap-1 lg:hidden">

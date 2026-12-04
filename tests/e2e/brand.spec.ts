@@ -117,7 +117,7 @@ test("phones show the mark alone, left of the search pill", async ({ page, isMob
   await expect(logo).toHaveAttribute("href", "/fr");
   const mark = logo.locator("svg");
   expect(await mark.boundingBox()).toMatchObject({ width: 30, height: 30 });
-  await expect(logo.getByText("sigma", { exact: true })).toHaveCount(0);
+  await expect(logo.getByText("SIGMA", { exact: true })).toHaveCount(0);
   expect(await logo.evaluate((a) => getComputedStyle(a).color)).toBe(SIGMA_BRAND_RGB);
   const pill = await page.getByRole("button", { name: "Rechercher à Marrakech" }).boundingBox();
   const box = (await logo.boundingBox())!;
@@ -136,10 +136,11 @@ test("the header shows the Sigma mark, with the wordmark from lg up", async ({ p
   const mark = logo.locator("svg");
   await expect(mark).toBeVisible();
   expect(await mark.boundingBox()).toMatchObject({ width: 30, height: 30 });
-  // Drawn as a path in the brand colour: no font, no image.
-  await expect(mark.locator("path")).toHaveAttribute("fill", "currentColor");
+  // Drawn as paths: the gold star, then the letter in the brand colour; no font, no image.
+  await expect(mark.locator("path").last()).toHaveAttribute("fill", "currentColor");
+  await expect(mark.locator("path").first()).toHaveAttribute("stroke", "#D9A441");
   expect(await logo.evaluate((a) => getComputedStyle(a).color)).toBe(SIGMA_BRAND_RGB);
-  const wordmark = logo.getByText("sigma", { exact: true });
+  const wordmark = logo.getByText("SIGMA", { exact: true });
   await expect(wordmark).toBeVisible();
   // Between md and lg: the mark alone.
   await page.setViewportSize({ width: 900, height: 900 });
@@ -151,7 +152,7 @@ test("the 404 page shows the mark", async ({ page }) => {
   await page.goto("/cette-page-n-existe-pas");
   const mark = page.locator("main > svg").first();
   await expect(mark).toBeVisible();
-  await expect(mark.locator("path")).toHaveAttribute("d", /^M7 4h18\.6/);
+  await expect(mark.locator("path").last()).toHaveAttribute("d", /^M7 4h18\.6/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page introuvable");
   await expect(mark).toHaveCSS("color", SIGMA_BRAND_RGB);
 });

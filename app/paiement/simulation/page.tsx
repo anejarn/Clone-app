@@ -25,7 +25,7 @@ export default async function Page({ searchParams }: PageProps<"/paiement/simula
     <main className="mx-auto min-h-screen max-w-[520px] px-4 py-10" data-testid="simulated-bank">
       <div className="rounded-lg border-2 border-dashed border-ink-faint bg-white p-6">
         <p className="text-caption font-semibold uppercase tracking-wide text-ink-muted">Banque simulée · Simulated bank</p>
-        <h1 className="mt-2 text-title font-semibold">Paiement de démonstration</h1>
+        <h1 className="mt-2 font-display text-title font-semibold">Paiement de démonstration</h1>
         <p className="mt-1 text-ink-muted">Aucune carte, aucun débit réel. No card, nothing is charged.</p>
         {!page ? (
           <p role="alert" className="mt-6 text-error" data-testid="simulated-invalid">

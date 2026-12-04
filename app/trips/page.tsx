@@ -9,6 +9,7 @@ import { guestsText } from "@/components/search/summary";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
+import { BAND_TITLE, PageBand } from "@/components/layout/PageBand";
 import { fill, guestDate, guestPrice } from "@/lib/i18n/format";
 import type { GuestLocale } from "@/lib/i18n/locales";
 import { siteMessages, type SiteMessages } from "@/lib/i18n/site";
@@ -37,8 +38,8 @@ export default async function Page() {
   return (
     <GuestShell locale={locale}>
       <Header variant="compact" />
-      <main className="gutter mx-auto min-h-[60vh] max-w-[1120px] pb-16 pt-8">
-        <h1 className="mb-8 font-display text-display md:text-[40px] md:leading-[46px] font-semibold">{m.pages.trips.title}</h1>
+      <PageBand title={<h1 className={BAND_TITLE}>{m.pages.trips.title}</h1>} />
+      <main className="gutter mx-auto min-h-[60vh] max-w-[1120px] pb-16 pt-10">
         <Suspense fallback={<p className="text-ink-muted">{m.pages.trips.loading}</p>}>
           <Trips locale={locale} m={m} />
         </Suspense>

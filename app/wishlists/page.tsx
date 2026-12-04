@@ -3,6 +3,7 @@ import { GuestShell } from "@/components/i18n/GuestShell";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
+import { BAND_TITLE, PageBand } from "@/components/layout/PageBand";
 import { siteMessages } from "@/lib/i18n/site";
 import { guestLocale } from "@/lib/server/guest-locale";
 import { privateMetadata } from "@/lib/server/guest-metadata";
@@ -20,8 +21,8 @@ export default async function Page() {
   return (
     <GuestShell locale={locale}>
       <Header variant="compact" />
-      <main className="gutter mx-auto min-h-[60vh] max-w-[1760px] pb-16 pt-8">
-        <h1 className="mb-8 font-display text-display md:text-[40px] md:leading-[46px] font-semibold">{siteMessages(locale).pages.wishlists.title}</h1>
+      <PageBand title={<h1 className={BAND_TITLE}>{siteMessages(locale).pages.wishlists.title}</h1>} />
+      <main className="gutter mx-auto min-h-[60vh] max-w-[1760px] pb-16 pt-10">
         <SavedGrid />
       </main>
       <Footer />

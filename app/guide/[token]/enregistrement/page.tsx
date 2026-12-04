@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { CheckinForm } from "@/components/guide/CheckinForm";
 import { DocumentLang } from "@/components/guide/DocumentLang";
-import { LogoMark } from "@/components/layout/Logo";
+import { LogoMark, Wordmark } from "@/components/layout/Logo";
 import { countriesIn } from "@/lib/declarations/countries";
 import { matchLocale } from "@/lib/i18n/locales";
 import { fill, messages } from "@/lib/i18n/messages";
@@ -44,9 +44,9 @@ export default async function Page({ params, searchParams }: PageProps<"/guide/[
       <header className="bg-brand text-white">
         <div className="mx-auto max-w-[680px] px-4 pb-6 pt-4 md:px-6">
           <div className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1.5">
-              <LogoMark className="size-7 text-white" />
-              <span className="text-[22px] font-bold tracking-[-0.5px]">sigma</span>
+            <span className="flex items-center gap-2 text-white">
+              <LogoMark className="size-8" />
+              <Wordmark />
             </span>
             <a href={`/guide/${token}?lang=${data.locale}`} className="inline-flex h-10 items-center gap-1.5 rounded-pill bg-white/15 px-3 text-caption font-semibold hover:bg-white/25">
               <ArrowLeft className="size-4" aria-hidden="true" />
